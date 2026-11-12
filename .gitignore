@@ -8,6 +8,8 @@ dist/
 */dist/
 build/
 */build/
+lambda-build/
+*.zip
 
 # Environment & Secrets (Never commit credentials)
 .env

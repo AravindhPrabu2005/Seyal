@@ -9,6 +9,7 @@
     "client": "cd client && npm run dev",
     "dev": "concurrently \"npm run server\" \"npm run client\"",
     "build": "cd client && npm run build",
+    "package:lambda": "node scripts/package-lambda.cjs",
     "start": "cd server && npm start",
     "test": "node test-server.js",
     "install:all": "npm install && cd server && npm install && cd ../client && npm install"
