@@ -662,7 +662,7 @@ export const LandingPage = () => {
                 {/* Download Actions */}
                 <div className="pt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                   <a
-                    href="https://github.com/AravindhPrabu2005/Seyal/releases/download/android-latest/app-release.apk"
+                    href="https://github.com/AravindhPrabu2005/Seyal-Releases/releases/latest/download/app-release.apk"
                     className="px-6 py-3.5 rounded-2xl bg-indigo-500 hover:bg-indigo-400 text-white font-black text-sm shadow-lg shadow-indigo-500/25 transition flex items-center justify-center gap-2.5 active:scale-95 group"
                   >
                     <Download size={18} className="group-hover:translate-y-0.5 transition-transform" />
@@ -673,15 +673,15 @@ export const LandingPage = () => {
                   </a>
 
                   <a
-                    href="https://github.com/AravindhPrabu2005/Seyal/tree/main/mobile"
+                    href="https://github.com/AravindhPrabu2005/Seyal-Releases"
                     target="_blank"
                     rel="noreferrer"
                     className="px-6 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm border border-white/10 backdrop-blur-md transition flex items-center justify-center gap-2.5 active:scale-95"
                   >
                     <Smartphone size={18} />
                     <div className="text-left">
-                      <div className="text-[10px] text-slate-300 font-semibold uppercase leading-none">Universal Native</div>
-                      <div className="text-sm font-black leading-tight">iOS & Android Source</div>
+                      <div className="text-[10px] text-slate-300 font-semibold uppercase leading-none">Public Releases</div>
+                      <div className="text-sm font-black leading-tight">View All Releases</div>
                     </div>
                   </a>
                 </div>
