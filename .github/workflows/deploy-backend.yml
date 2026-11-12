@@ -1,0 +1,65 @@
+name: Deploy Backend to AWS Lambda (Seyal_Server)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'server/**'
+      - '.github/workflows/deploy-backend.yml'
+  workflow_dispatch: # Allows manual trigger from GitHub Actions tab anytime
+
+jobs:
+  deploy:
+    name: Build & Deploy to AWS Lambda
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20.x
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20.x
+          cache: 'npm'
+          cache-dependency-path: 'server/package-lock.json'
+
+      - name: Install Production Dependencies
+        working-directory: server
+        run: |
+          npm ci --omit=dev
+
+      - name: Package Lambda Deployment Artifact
+        working-directory: server
+        run: |
+          mkdir -p dist-lambda
+          cp -r index.js lambda.js package.json src node_modules dist-lambda/
+          cd dist-lambda
+          zip -r ../seyal-lambda.zip . -x "*.git*" "*.env*" "*.DS_Store*"
+          cd ..
+          rm -rf dist-lambda
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-north-1
+
+      - name: Deploy to AWS Lambda (Seyal_Server)
+        run: |
+          aws lambda update-function-code \
+            --function-name Seyal_Server \
+            --zip-file fileb://server/seyal-lambda.zip \
+            --region eu-north-1
+
+      - name: Wait for Lambda Update Completion
+        run: |
+          aws lambda wait function-updated \
+            --function-name Seyal_Server \
+            --region eu-north-1
+
+      - name: Confirm Deployment
+        run: |
+          echo "🎉 Successfully deployed Seyal_Server to AWS Lambda (eu-north-1)!"
