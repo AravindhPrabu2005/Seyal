@@ -71,11 +71,17 @@ jobs:
             --environment "Variables={NODE_ENV=production,JWT_SECRET=seyal_super_secret_jwt_token_key_productivity_2026,MONGODB_URI=\"mongodb://seyalDB:seyalDB@ac-aofn92g-shard-00-00.mmkdxsf.mongodb.net:27017,ac-aofn92g-shard-00-01.mmkdxsf.mongodb.net:27017,ac-aofn92g-shard-00-02.mmkdxsf.mongodb.net:27017/seyal?ssl=true&replicaSet=atlas-o9lu99-shard-0&authSource=admin\"}" \
             --region eu-north-1 || true
 
-      - name: Auto-Configure API Gateway Routes & Permissions
+      - name: Auto-Configure API Gateway Routes, CORS & Permissions
         continue-on-error: true
         run: |
           API_ID="0ghmafww24"
           REGION="eu-north-1"
+
+          echo "=== Configuring API Gateway Native CORS ==="
+          aws apigatewayv2 update-api \
+            --api-id "$API_ID" \
+            --cors-configuration "AllowOrigins=[\"*\"],AllowMethods=[\"GET\",\"POST\",\"PUT\",\"PATCH\",\"DELETE\",\"OPTIONS\"],AllowHeaders=[\"Content-Type\",\"Authorization\",\"X-Requested-With\",\"Accept\",\"Origin\",\"*\"],MaxAge=300" \
+            --region "$REGION" || echo "API Gateway CORS update notice"
 
           echo "=== Fetching API Gateway Integrations ==="
           INTEGRATIONS=$(aws apigatewayv2 get-integrations --api-id "$API_ID" --region "$REGION" --output json)
