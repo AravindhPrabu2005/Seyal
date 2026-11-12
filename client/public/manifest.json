@@ -29,7 +29,7 @@
     }
   ],
   "start_url": "/",
-  "background_color": "#090d16",
+  "background_color": "#ffffff",
   "theme_color": "#6366f1",
   "display": "standalone",
   "orientation": "portrait-primary",

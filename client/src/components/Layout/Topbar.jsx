@@ -19,6 +19,7 @@ import {
   Sparkles,
   HelpCircle,
   Mic,
+  Menu,
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useNotification } from '../../context/NotificationContext';
@@ -165,8 +166,18 @@ export const Topbar = () => {
 
   return (
     <header className="h-14 sm:h-16 px-3 sm:px-6 md:px-8 border-b border-slate-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md flex items-center justify-between sticky top-0 z-20 transition-colors">
-      {/* Title */}
+      {/* Title & Mobile Hamburger Toggle */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0 pr-1">
+        {/* Mobile Hamburger Drawer Trigger */}
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('seyal_toggle_mobile_sidebar'))}
+          className="md:hidden p-1.5 -ml-1 rounded-xl text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition shrink-0"
+          title="Open Navigation Menu"
+        >
+          <Menu size={20} />
+        </button>
+
         <div className="min-w-0">
           <h1 className="text-sm sm:text-base md:text-lg font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-1.5 sm:gap-2 truncate">
             <span className="truncate max-w-[120px] sm:max-w-[200px] md:max-w-none">{pageTitle}</span>

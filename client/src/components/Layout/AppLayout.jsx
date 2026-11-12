@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
-import { MobileNav } from './MobileNav';
 import { PWAInstallPrompt } from './PWAInstallPrompt';
 import { ErrorBoundary } from '../Common/ErrorBoundary';
 import { GlobalSearchModal } from '../Common/GlobalSearchModal';
@@ -94,7 +93,7 @@ export const AppLayout = () => {
   }, [navigate, shortcutsOpen, globalSearchOpen, voiceCaptureOpen]);
 
   return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 transition-colors">
+    <div className="flex min-h-[100dvh] h-[100dvh] bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 transition-colors overflow-hidden">
       <PWAInstallPrompt />
       <GlobalSearchModal
         isOpen={globalSearchOpen}
@@ -111,7 +110,7 @@ export const AppLayout = () => {
       <ErrorBoundary title="Sidebar Error" description="Sidebar navigation encountered an issue.">
         <Sidebar />
       </ErrorBoundary>
-      <div className="flex-1 flex flex-col min-w-0 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:pb-0 h-screen overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
         <ErrorBoundary title="Topbar Navigation" fallback={<div className="h-14 border-b border-slate-200 dark:border-zinc-800 bg-white/50 dark:bg-zinc-900/50" />}>
           <Topbar />
         </ErrorBoundary>
@@ -127,7 +126,6 @@ export const AppLayout = () => {
           </ErrorBoundary>
         </main>
       </div>
-      <MobileNav />
     </div>
   );
 };

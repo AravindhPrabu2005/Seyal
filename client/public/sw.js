@@ -1,9 +1,12 @@
-const CACHE_NAME = 'seyal-v1.0.0';
+const CACHE_NAME = 'seyal-v1.0.2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
   '/manifest.json',
   '/favicon.svg',
+  '/logo.png',
+  '/logo-192.png',
+  '/logo-maskable.png',
 ];
 
 // Install Event
@@ -32,7 +35,7 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// Fetch Event - Network First with Cache Fallback for API / Navigation
+// Fetch Event
 self.addEventListener('fetch', (event) => {
   // Pass API requests through network
   if (event.request.url.includes('/api/')) {
@@ -51,24 +54,36 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-First for static assets, Network-fallback
+  // HTML navigation requests: Always Network-First so PWA updates immediately!
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match('/index.html'))
+    );
+    return;
+  }
+
+  // Stale-While-Revalidate for other assets
   event.respondWith(
     caches.match(event.request).then((cached) => {
-      if (cached) return cached;
-      return fetch(event.request).then((response) => {
-        if (!response || response.status !== 200 || response.type !== 'basic') {
+      const fetchPromise = fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200 && response.type === 'basic') {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
           return response;
-        }
-        const responseToCache = response.clone();
-        caches.open(CACHE_NAME).then((cache) => {
-          cache.put(event.request, responseToCache);
-        });
-        return response;
-      });
-    }).catch(() => {
-      if (event.request.mode === 'navigate') {
-        return caches.match('/index.html');
-      }
+        })
+        .catch(() => cached);
+
+      return cached || fetchPromise;
     })
   );
 });
