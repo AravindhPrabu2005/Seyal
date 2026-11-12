@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
+import { MobileNav } from './MobileNav';
 import { PWAInstallPrompt } from './PWAInstallPrompt';
 import { ErrorBoundary } from '../Common/ErrorBoundary';
 import { GlobalSearchModal } from '../Common/GlobalSearchModal';
@@ -117,14 +118,15 @@ export const AppLayout = () => {
         <main
           className={
             isNotesPage
-              ? 'flex-1 flex flex-col min-w-0 overflow-hidden'
-              : 'flex-1 p-3 sm:p-5 md:p-8 max-w-7xl w-full mx-auto overflow-y-auto'
+              ? 'flex-1 flex flex-col min-w-0 overflow-hidden pb-16 md:pb-0'
+              : 'flex-1 p-3 sm:p-5 md:p-8 pb-24 md:pb-8 max-w-7xl w-full mx-auto overflow-y-auto'
           }
         >
           <ErrorBoundary title="Page Load Error" description="This view encountered an issue. Click below to reload or return to dashboard.">
             <Outlet />
           </ErrorBoundary>
         </main>
+        <MobileNav />
       </div>
     </div>
   );
