@@ -9,6 +9,9 @@ on:
       - 'mobile/**'
       - '.github/workflows/build-android-apk.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     name: Build React Native Android APK
