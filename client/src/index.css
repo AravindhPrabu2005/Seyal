@@ -1,0 +1,314 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --bg-page: #f8fafc;
+    --bg-surface: #ffffff;
+    --bg-card: #ffffff;
+    --border-color: #e2e8f0;
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-muted: #94a3b8;
+  }
+
+  .dark {
+    --bg-page: #09090b;
+    --bg-surface: #121215;
+    --bg-card: #18181b;
+    --border-color: #27272a;
+    --text-primary: #ffffff;
+    --text-secondary: #e4e4e7;
+    --text-muted: #a1a1aa;
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+    background-color: var(--bg-page);
+    color: var(--text-primary);
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  code, pre {
+    font-family: 'JetBrains Mono', monospace;
+  }
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.3);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.5);
+}
+
+/* Design System Utilities */
+.panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+}
+
+.panel-card {
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-color);
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+  transition: all 0.15s ease-in-out;
+}
+.panel-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 4px 12px 0 rgba(0, 0, 0, 0.05);
+}
+.dark .panel-card:hover {
+  border-color: #3f3f46;
+  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.3);
+}
+
+/* Notion-style Document Editor Styles */
+.notion-doc {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, "Apple Color Emoji", Arial, sans-serif, "Segoe UI Emoji", "Segoe UI Symbol";
+}
+
+.notion-content h1 {
+  font-size: 1.875rem;
+  font-weight: 700;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  line-height: 1.25;
+}
+
+.notion-content h2 {
+  font-size: 1.4rem;
+  font-weight: 600;
+  margin-top: 1.25rem;
+  margin-bottom: 0.4rem;
+  line-height: 1.3;
+}
+
+.notion-content h3 {
+  font-size: 1.15rem;
+  font-weight: 600;
+  margin-top: 1rem;
+  margin-bottom: 0.3rem;
+  line-height: 1.35;
+}
+
+.notion-content p {
+  margin-bottom: 0.6rem;
+  line-height: 1.65;
+}
+
+.notion-content ul {
+  list-style-type: disc;
+  padding-left: 1.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.notion-content ol {
+  list-style-type: decimal;
+  padding-left: 1.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.notion-content blockquote {
+  border-left: 3px solid #6366f1;
+  padding-left: 1rem;
+  margin: 0.8rem 0;
+  font-style: italic;
+  opacity: 0.9;
+}
+
+.notion-content pre {
+  background: #09090b;
+  color: #e4e4e7;
+  padding: 0.875rem;
+  border-radius: 0.75rem;
+  font-size: 0.825rem;
+  overflow-x: auto;
+  margin: 0.8rem 0;
+  border: 1px solid #27272a;
+}
+
+/* Explicit text formatting rules to ensure WYSIWYG styles render unmistakably */
+.notion-content b,
+.notion-content strong {
+  font-weight: 700 !important;
+}
+
+.notion-content i,
+.notion-content em {
+  font-style: italic !important;
+}
+
+.notion-content u {
+  text-decoration: underline !important;
+}
+
+.notion-content s,
+.notion-content strike,
+.notion-content del {
+  text-decoration: line-through !important;
+}
+
+.notion-content code:not(pre code) {
+  font-family: 'JetBrains Mono', monospace;
+  background-color: rgba(148, 163, 184, 0.2);
+  color: #6366f1;
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.3rem;
+  font-size: 0.875em;
+}
+.dark .notion-content code:not(pre code) {
+  background-color: rgba(99, 102, 241, 0.15);
+  color: #a5b4fc;
+}
+
+.notion-content mark {
+  background-color: #fef08a;
+  color: #1c1917;
+  padding: 0.1rem 0.25rem;
+  border-radius: 0.25rem;
+}
+.dark .notion-content mark {
+  background-color: #713f12;
+  color: #fef08a;
+}
+
+.notion-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+}
+.notion-content th, .notion-content td {
+  border: 1px solid var(--border-color);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+.notion-content th {
+  background-color: rgba(148, 163, 184, 0.1);
+  font-weight: 600;
+}
+
+.notion-content .callout-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+  border-radius: 0.75rem;
+  background-color: rgba(99, 102, 241, 0.08);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+  margin: 0.8rem 0;
+}
+
+.notion-content .checklist-item {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
+  margin: 0.4rem 0;
+  line-height: 1.6;
+}
+
+.notion-content .checklist-item input[type="checkbox"] {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin-top: 0.2rem;
+  accent-color: #6366f1;
+  cursor: pointer;
+}
+
+.notion-content:focus {
+  outline: none;
+}
+
+/* Empty Editor Placeholder */
+.notion-content:empty:before,
+.notion-content > p:only-child:empty:before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  pointer-events: none;
+  font-style: italic;
+}
+.dark .notion-content:empty:before,
+.dark .notion-content > p:only-child:empty:before {
+  color: #52525b;
+}
+
+/* Color Highlight Classes */
+.notion-content mark.hl-yellow { background-color: #fef08a; color: #1c1917; }
+.notion-content mark.hl-green { background-color: #bbf7d0; color: #064e3b; }
+.notion-content mark.hl-blue { background-color: #bfdbfe; color: #1e3a8a; }
+.notion-content mark.hl-pink { background-color: #fbcfe8; color: #831843; }
+.notion-content mark.hl-purple { background-color: #e9d5ff; color: #581c87; }
+
+.dark .notion-content mark.hl-yellow { background-color: #713f12; color: #fef08a; }
+.dark .notion-content mark.hl-green { background-color: #064e3b; color: #bbf7d0; }
+.dark .notion-content mark.hl-blue { background-color: #1e3a8a; color: #bfdbfe; }
+.dark .notion-content mark.hl-pink { background-color: #831843; color: #fbcfe8; }
+.dark .notion-content mark.hl-purple { background-color: #581c87; color: #e9d5ff; }
+
+/* ======================================================== */
+/* High-Contrast Crisp White Dark Mode Typography           */
+/* ======================================================== */
+.dark body {
+  color: #ffffff;
+}
+
+.dark h1,
+.dark h2,
+.dark h3,
+.dark h4,
+.dark h5,
+.dark h6 {
+  color: #ffffff;
+}
+
+/* Elevate dark mode text tones so descriptions and labels are never dull or washed out */
+.dark .text-slate-900,
+.dark .text-zinc-900,
+.dark .text-slate-800,
+.dark .text-zinc-800 {
+  color: #ffffff !important;
+}
+
+.dark .text-slate-700,
+.dark .text-zinc-700 {
+  color: #f4f4f5 !important;
+}
+
+.dark .text-slate-600,
+.dark .text-zinc-600 {
+  color: #e4e4e7 !important;
+}
+
+.dark .text-slate-500,
+.dark .text-zinc-500 {
+  color: #cbd5e1 !important;
+}
+
+.dark .text-slate-400,
+.dark .text-zinc-400 {
+  color: #d1d5db !important;
+}
+
+.dark .text-slate-300,
+.dark .text-zinc-300 {
+  color: #f3f4f6 !important;
+}
+
+.dark .placeholder-slate-400::placeholder,
+.dark .placeholder-zinc-400::placeholder,
+.dark .placeholder-slate-500::placeholder,
+.dark .placeholder-zinc-500::placeholder {
+  color: #9ca3af !important;
+}

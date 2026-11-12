@@ -1,0 +1,25 @@
+{
+  "short_name": "Seyal",
+  "name": "Seyal - All-in-One Productivity Platform",
+  "description": "Multi-user productivity suite featuring Dashboard, Calendar, Notes, Reminders, Alarms, Todos, Habit Tracker, Focus Timer, and Analytics.",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "192x192 512x512",
+      "purpose": "any"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#090d16",
+  "theme_color": "#6366f1",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "categories": ["productivity", "utilities", "lifestyle"]
+}

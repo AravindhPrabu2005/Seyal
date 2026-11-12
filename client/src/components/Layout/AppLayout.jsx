@@ -1,0 +1,133 @@
+import React, { useState, useEffect } from 'react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Sidebar } from './Sidebar';
+import { Topbar } from './Topbar';
+import { MobileNav } from './MobileNav';
+import { PWAInstallPrompt } from './PWAInstallPrompt';
+import { ErrorBoundary } from '../Common/ErrorBoundary';
+import { GlobalSearchModal } from '../Common/GlobalSearchModal';
+import { ShortcutsModal } from '../Common/ShortcutsModal';
+import { VoiceCaptureModal } from '../Common/VoiceCaptureModal';
+
+export const AppLayout = () => {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isNotesPage = location.pathname.startsWith('/notes');
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [voiceCaptureOpen, setVoiceCaptureOpen] = useState(false);
+
+  useEffect(() => {
+    const handleOpen = () => setGlobalSearchOpen(true);
+    const handleOpenShortcuts = () => setShortcutsOpen(true);
+    const handleOpenVoice = () => setVoiceCaptureOpen(true);
+
+    const handleKeyDown = (e) => {
+      const tag = e.target.tagName;
+      const isInput =
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        e.target.isContentEditable ||
+        e.target.closest('[contenteditable="true"]');
+
+      // Ctrl+K / Cmd+K -> Global Search
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setGlobalSearchOpen((prev) => !prev);
+        return;
+      }
+
+      // Escape -> close modals
+      if (e.key === 'Escape') {
+        if (shortcutsOpen) setShortcutsOpen(false);
+        if (globalSearchOpen) setGlobalSearchOpen(false);
+        if (voiceCaptureOpen) setVoiceCaptureOpen(false);
+        return;
+      }
+
+      // Hotkeys when not typing in an input
+      if (!isInput && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+          e.preventDefault();
+          setShortcutsOpen((prev) => !prev);
+          return;
+        }
+
+        const k = e.key.toLowerCase();
+        if (k === 'v') {
+          e.preventDefault();
+          setVoiceCaptureOpen(true);
+        } else if (k === 'd') {
+          e.preventDefault();
+          navigate('/dashboard');
+        } else if (k === 't') {
+          e.preventDefault();
+          navigate('/todos');
+        } else if (k === 'n') {
+          e.preventDefault();
+          navigate('/notes');
+        } else if (k === 'c') {
+          e.preventDefault();
+          navigate('/calendar');
+        } else if (k === 'h') {
+          e.preventDefault();
+          navigate('/habits');
+        } else if (k === 'p') {
+          e.preventDefault();
+          navigate('/profile');
+        }
+      }
+    };
+
+    window.addEventListener('seyal_open_global_search', handleOpen);
+    window.addEventListener('seyal_open_shortcuts', handleOpenShortcuts);
+    window.addEventListener('seyal_open_voice_capture', handleOpenVoice);
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      window.removeEventListener('seyal_open_global_search', handleOpen);
+      window.removeEventListener('seyal_open_shortcuts', handleOpenShortcuts);
+      window.removeEventListener('seyal_open_voice_capture', handleOpenVoice);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [navigate, shortcutsOpen, globalSearchOpen, voiceCaptureOpen]);
+
+  return (
+    <div className="flex min-h-screen bg-slate-50 dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 transition-colors">
+      <PWAInstallPrompt />
+      <GlobalSearchModal
+        isOpen={globalSearchOpen}
+        onClose={() => setGlobalSearchOpen(false)}
+      />
+      <ShortcutsModal
+        isOpen={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
+      />
+      <VoiceCaptureModal
+        isOpen={voiceCaptureOpen}
+        onClose={() => setVoiceCaptureOpen(false)}
+      />
+      <ErrorBoundary title="Sidebar Error" description="Sidebar navigation encountered an issue.">
+        <Sidebar />
+      </ErrorBoundary>
+      <div className="flex-1 flex flex-col min-w-0 pb-16 md:pb-0 h-screen">
+        <ErrorBoundary title="Topbar Navigation" fallback={<div className="h-14 border-b border-slate-200 dark:border-zinc-800 bg-white/50 dark:bg-zinc-900/50" />}>
+          <Topbar />
+        </ErrorBoundary>
+        <main
+          className={
+            isNotesPage
+              ? 'flex-1 flex flex-col min-w-0 overflow-hidden'
+              : 'flex-1 p-4 md:p-8 max-w-7xl w-full mx-auto overflow-y-auto'
+          }
+        >
+          <ErrorBoundary title="Page Load Error" description="This view encountered an issue. Click below to reload or return to dashboard.">
+            <Outlet />
+          </ErrorBoundary>
+        </main>
+      </div>
+      <MobileNav />
+    </div>
+  );
+};

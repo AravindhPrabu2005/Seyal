@@ -1,0 +1,93 @@
+import mongoose from 'mongoose';
+
+const userSchema = new mongoose.Schema(
+  {
+    name: {
+      type: String,
+      required: [true, 'Please provide your name'],
+      trim: true,
+      maxlength: 60,
+    },
+    email: {
+      type: String,
+      required: [true, 'Please provide an email address'],
+      unique: true,
+      lowercase: true,
+      trim: true,
+      match: [/^\S+@\S+\.\S+$/, 'Please provide a valid email'],
+    },
+    password: {
+      type: String,
+      required: [true, 'Please provide a password'],
+      minlength: 6,
+    },
+    avatar: {
+      type: String,
+      default: '',
+    },
+    coverImage: {
+      type: String,
+      default: '',
+    },
+    bio: {
+      type: String,
+      default: 'Productivity enthusiast using Seyal.',
+    },
+    timezone: {
+      type: String,
+      default: 'UTC',
+    },
+    plan: {
+      type: String,
+      enum: ['individual', 'team', 'enterprise'],
+      default: 'individual',
+    },
+    preferences: {
+      theme: {
+        type: String,
+        enum: ['dark', 'light', 'cyber', 'emerald'],
+        default: 'dark',
+      },
+      soundEnabled: {
+        type: Boolean,
+        default: true,
+      },
+      soundVolume: {
+        type: Number,
+        default: 80,
+      },
+      pomodoroWorkTime: {
+        type: Number,
+        default: 25,
+      },
+      pomodoroShortBreak: {
+        type: Number,
+        default: 5,
+      },
+      pomodoroLongBreak: {
+        type: Number,
+        default: 15,
+      },
+      autoStartBreaks: {
+        type: Boolean,
+        default: false,
+      },
+      notificationsEnabled: {
+        type: Boolean,
+        default: true,
+      },
+    },
+  },
+  {
+    timestamps: true,
+  }
+);
+
+// Remove password from JSON serialization
+userSchema.methods.toJSON = function () {
+  const obj = this.toObject();
+  delete obj.password;
+  return obj;
+};
+
+export default mongoose.models.User || mongoose.model('User', userSchema);
