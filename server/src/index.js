@@ -1,3 +1,4 @@
+// Seyal Productivity Platform Backend API (AWS Lambda + Express)
 import express from 'express';
 import mongoose from 'mongoose';
 import cors from 'cors';
