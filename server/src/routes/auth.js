@@ -159,58 +159,6 @@ router.post('/login', async (req, res) => {
   }
 });
 
-// @route   POST /api/auth/demo
-// @desc    Instant Demo login (clean slate without clutter)
-router.post('/demo', async (req, res) => {
-  try {
-    const demoEmail = 'demo@seyal.app';
-    let user = await userStore.findOne({ email: demoEmail });
-
-    if (!user) {
-      const salt = await bcrypt.genSalt(10);
-      const hashedPassword = await bcrypt.hash('DemoUser123!', salt);
-      user = await userStore.create({
-        name: 'Alex Johnson',
-        email: demoEmail,
-        password: hashedPassword,
-        avatar: 'https://api.dicebear.com/7.x/initials/svg?seed=Alex+Johnson&backgroundColor=0f172a',
-        bio: 'Maker & Builder on Seyal.',
-        preferences: {
-          theme: 'light',
-          soundEnabled: true,
-          soundVolume: 80,
-          pomodoroWorkTime: 25,
-          pomodoroShortBreak: 5,
-          pomodoroLongBreak: 15,
-          autoStartBreaks: false,
-          notificationsEnabled: true,
-        },
-      });
-    }
-
-    // Clear any previous sample data for demo user as requested
-    await clearUserData(user._id || user.id);
-
-    const token = generateToken(user._id || user.id);
-    const userJson = { ...(user.toObject ? user.toObject() : user) };
-    delete userJson.password;
-
-    return res.json({
-      success: true,
-      token,
-      user: userJson,
-      message: 'Logged in as Demo User with a clean workspace.',
-    });
-  } catch (error) {
-    console.error('Demo login error:', error);
-    return res.status(500).json({
-      success: false,
-      message: error.message || 'Server error during demo login.',
-      details: error.stack,
-    });
-  }
-});
-
 // @route   POST /api/auth/clear-data
 // @desc    Clear all user data for current user (todos, notes, habits, etc.)
 router.post('/clear-data', requireAuth, async (req, res) => {

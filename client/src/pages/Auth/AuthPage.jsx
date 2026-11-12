@@ -34,7 +34,7 @@ export const AuthPage = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const { login, register, demoLogin } = useAuth();
+  const { login, register } = useAuth();
   const { toast } = useNotification();
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -68,20 +68,6 @@ export const AuthPage = () => {
       navigate('/dashboard');
     } catch (err) {
       setError(err.message || 'Authentication failed. Please try again.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleDemo = async () => {
-    setError('');
-    setLoading(true);
-    try {
-      await demoLogin();
-      toast('Logged in with Demo Account (Clean slate)!', 'success');
-      navigate('/dashboard');
-    } catch (err) {
-      setError(err.message || 'Demo login failed');
     } finally {
       setLoading(false);
     }
@@ -334,26 +320,7 @@ export const AuthPage = () => {
             </button>
           </form>
 
-          {/* Quick Demo Login */}
-          <div className="relative my-6">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-200 dark:border-zinc-800" />
-            </div>
-            <div className="relative flex justify-center text-[10px] uppercase font-bold tracking-wider">
-              <span className="bg-white dark:bg-zinc-900 px-3 text-slate-400">Or instant test drive</span>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleDemo}
-            disabled={loading}
-            className="w-full py-2.5 px-4 rounded-xl bg-slate-50 dark:bg-zinc-800 hover:bg-slate-100 text-indigo-700 dark:text-indigo-300 border border-slate-200 dark:border-zinc-700 font-semibold text-xs flex items-center justify-center gap-2 transition"
-          >
-            <span>Demo Account (Clean Workspace)</span>
-          </button>
-
-          <div className="mt-6 pt-4 border-t border-slate-100 dark:border-zinc-800/80 flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
+          <div className="mt-8 pt-4 border-t border-slate-100 dark:border-zinc-800/80 flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
             <Link to="/" className="hover:text-indigo-600 dark:hover:text-indigo-400 font-medium transition">
               ← Back to Home
             </Link>

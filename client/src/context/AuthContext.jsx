@@ -57,16 +57,6 @@ export const AuthProvider = ({ children }) => {
     return res;
   };
 
-  const demoLogin = async () => {
-    const res = await api.demoLogin();
-    if (res.success && res.token) {
-      setAuthToken(res.token);
-      setToken(res.token);
-      setUser(res.user);
-    }
-    return res;
-  };
-
   const logout = () => {
     setAuthToken(null);
     setToken(null);
@@ -102,7 +92,6 @@ export const AuthProvider = ({ children }) => {
         isAuthenticated: !!token && !!user,
         login,
         register,
-        demoLogin,
         logout,
         setUser,
         updateProfile,
