@@ -117,6 +117,7 @@ export const TodosPage = () => {
   // Kanban column sorting: 'manual' | 'priority' | 'due_date' | 'alphabetical' | 'created'
   const [sortBy, setSortBy] = useState('manual');
   const [sortOrder, setSortOrder] = useState('asc'); // 'asc' | 'desc'
+  const [mobileKanbanTab, setMobileKanbanTab] = useState('all'); // 'all' | 'todo' | 'in_progress' | 'completed'
 
   // Expandable subtask checklists on cards: { [todoId]: boolean }
   const [expandedCardSubtasks, setExpandedCardSubtasks] = useState({});
@@ -944,134 +945,217 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
       {/* ======================================================== */}
       {/* CENTER WORKSPACE: MAIN TASK STREAM                      */}
       {/* ======================================================== */}
-      <main className="flex-1 flex flex-col min-w-0 space-y-4">
+      <main className="flex-1 flex flex-col min-w-0 space-y-3 sm:space-y-4">
+        {/* MOBILE SMART LISTS & CUSTOM LISTS PILL STRIP */}
+        <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 select-none">
+          {SMART_VIEWS.map((item) => {
+            const Icon = item.icon;
+            const isCurrent = activeView === item.id;
+            let count = 0;
+            if (item.id === 'my_day') count = todos.filter((t) => t.isMyDay && !t.completed).length;
+            else if (item.id === 'important')
+              count = todos.filter((t) => (t.isImportant || t.priority === 'urgent') && !t.completed).length;
+            else if (item.id === 'planned') count = todos.filter((t) => t.dueDate && !t.completed).length;
+            else if (item.id === 'all') count = todos.filter((t) => !t.completed).length;
+            else if (item.id === 'completed') count = todos.filter((t) => t.completed).length;
+
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  setActiveView(item.id);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition shrink-0 ${
+                  isCurrent
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800'
+                }`}
+              >
+                <Icon size={13} className={isCurrent ? 'text-white' : item.color} />
+                <span>{item.label}</span>
+                {count > 0 && (
+                  <span
+                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                      isCurrent
+                        ? 'bg-white/20 text-white'
+                        : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400'
+                    }`}
+                  >
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+          {/* Custom Lists on Mobile */}
+          {customLists.map((cat) => {
+            const isCurrent = activeView === cat;
+            const count = todos.filter((t) => t.category === cat && !t.completed).length;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  setActiveView(cat);
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition shrink-0 ${
+                  isCurrent
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800'
+                }`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-purple-500" />
+                <span>{cat}</span>
+                {count > 0 && <span className="text-[10px] text-slate-400 font-bold">{count}</span>}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setShowNewListModal(true)}
+            className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border border-dashed border-slate-300 dark:border-zinc-700 text-purple-600 dark:text-purple-400 shrink-0"
+          >
+            <Plus size={13} />
+            <span>New List</span>
+          </button>
+        </div>
+
         {/* Header Banner */}
-        <div className="p-5 sm:p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors">
-          <div className="space-y-1">
+        <div className="p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 transition-colors">
+          <div className="space-y-0.5 sm:space-y-1">
             <div className="flex items-center gap-2">
-              <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2.5">
-                {activeView === 'my_day' && <Sun className="text-amber-500 fill-amber-500" size={26} />}
-                {activeView === 'important' && <Star className="text-amber-400 fill-amber-400" size={26} />}
-                {activeView === 'planned' && <CalendarIcon className="text-indigo-500" size={26} />}
-                {activeView === 'completed' && <CheckCircle2 className="text-emerald-500" size={26} />}
-                {activeView === 'all' && <Layers className="text-purple-500" size={26} />}
-                <span>{currentViewLabel}</span>
+              <h1 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2 sm:gap-2.5">
+                {activeView === 'my_day' && <Sun className="text-amber-500 fill-amber-500 shrink-0" size={22} />}
+                {activeView === 'important' && <Star className="text-amber-400 fill-amber-400 shrink-0" size={22} />}
+                {activeView === 'planned' && <CalendarIcon className="text-indigo-500 shrink-0" size={22} />}
+                {activeView === 'completed' && <CheckCircle2 className="text-emerald-500 shrink-0" size={22} />}
+                {activeView === 'all' && <Layers className="text-purple-500 shrink-0" size={22} />}
+                <span className="truncate">{currentViewLabel}</span>
               </h1>
             </div>
             {activeView === 'my_day' ? (
-              <p className="text-xs font-semibold text-slate-500 dark:text-zinc-300">
+              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-300">
                 {todayFormatted} • Focus on today's highest priority goals
               </p>
             ) : (
-              <p className="text-xs font-semibold text-slate-500 dark:text-zinc-300">
+              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-300">
                 {filteredTodos.filter((t) => t.completed).length} of {filteredTodos.length} completed
               </p>
             )}
           </div>
 
           {/* Action Toolbar */}
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Morning Kickoff Plan My Day button */}
-            <button
-              type="button"
-              onClick={() => setShowPlanMyDayModal(true)}
-              className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center gap-1.5 transition shadow-2xs"
-              title="Plan your daily agenda with smart backlog suggestions"
-            >
-              <Sun size={14} className="fill-amber-500 text-amber-500" />
-              <span>Plan My Day</span>
-              {suggestedTasks.length > 0 && (
-                <span className="w-4 h-4 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold">
-                  {suggestedTasks.length > 9 ? '9+' : suggestedTasks.length}
-                </span>
-              )}
-            </button>
-
-            {/* Evening Review button */}
-            <button
-              type="button"
-              onClick={() => {
-                setShowEveningReviewModal(true);
-                if (completedToday.length > 0) {
-                  confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
-                  sounds.playCelebration();
-                }
-              }}
-              className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1.5 transition shadow-2xs"
-              title="Review today's accomplishments and wrap up your day"
-            >
-              <Moon size={14} className="text-indigo-500" />
-              <span className="hidden sm:inline">Evening</span> Review
-            </button>
-
-            {/* Standup Summary Export button (Feature 8) */}
-            <button
-              type="button"
-              onClick={handleOpenStandup}
-              className="px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-bold flex items-center gap-1.5 transition shadow-2xs"
-              title="Generate and copy your 1-click Daily Standup Summary"
-            >
-              <FileText size={14} className="text-purple-600 dark:text-purple-400" />
-              <span>Standup</span>
-            </button>
-
-            {/* Search Input */}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search tasks..."
-                className="bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl py-1.5 pl-8 pr-3 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none w-32 sm:w-44 focus:border-purple-500"
-              />
-            </div>
-
-            {/* Column Sorting Dropdown & Order Toggle (Feature 7) */}
-            <div className="flex items-center gap-1 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl p-0.5">
-              <select
-                value={sortBy}
-                onChange={(e) => {
-                  sounds.playClick();
-                  setSortBy(e.target.value);
-                }}
-                className="bg-transparent text-xs text-slate-700 dark:text-zinc-200 py-1 pl-2 pr-1 outline-none cursor-pointer"
-                title="Sort tasks within Kanban columns"
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            {/* Quick Action Buttons Strip */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
+              {/* Morning Kickoff Plan My Day button */}
+              <button
+                type="button"
+                onClick={() => setShowPlanMyDayModal(true)}
+                className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition shadow-2xs shrink-0"
+                title="Plan your daily agenda with smart backlog suggestions"
               >
-                <option value="manual">Manual Order</option>
-                <option value="priority">Priority</option>
-                <option value="due_date">Due Date</option>
-                <option value="alphabetical">Title (A-Z)</option>
-                <option value="created">Date Created</option>
-              </select>
+                <Sun size={13} className="fill-amber-500 text-amber-500" />
+                <span>Plan Day</span>
+                {suggestedTasks.length > 0 && (
+                  <span className="w-4 h-4 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold">
+                    {suggestedTasks.length > 9 ? '9+' : suggestedTasks.length}
+                  </span>
+                )}
+              </button>
 
-              {sortBy !== 'manual' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sounds.playClick();
-                    setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-                  }}
-                  className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-500 dark:text-zinc-300 transition"
-                  title={sortOrder === 'asc' ? 'Ascending (Click for Descending)' : 'Descending (Click for Ascending)'}
-                >
-                  <ArrowUpDown size={12} className={sortOrder === 'desc' ? 'rotate-180 transition-transform' : 'transition-transform'} />
-                </button>
-              )}
+              {/* Evening Review button */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowEveningReviewModal(true);
+                  if (completedToday.length > 0) {
+                    confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
+                    sounds.playCelebration();
+                  }
+                }}
+                className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition shadow-2xs shrink-0"
+                title="Review today's accomplishments and wrap up your day"
+              >
+                <Moon size={13} className="text-indigo-500" />
+                <span>Review</span>
+              </button>
+
+              {/* Standup Summary Export button (Feature 8) */}
+              <button
+                type="button"
+                onClick={handleOpenStandup}
+                className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition shadow-2xs shrink-0"
+                title="Generate and copy your 1-click Daily Standup Summary"
+              >
+                <FileText size={13} className="text-purple-600 dark:text-purple-400" />
+                <span>Standup</span>
+              </button>
             </div>
 
-            {/* Priority filter */}
-            <select
-              value={selectedPriority}
-              onChange={(e) => setSelectedPriority(e.target.value)}
-              className="bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl py-1.5 px-2.5 text-xs text-slate-700 dark:text-zinc-200 outline-none cursor-pointer"
-            >
-              <option value="All">All Priorities</option>
-              <option value="urgent">Urgent</option>
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
-            </select>
+            {/* Search & Filter Controls */}
+            <div className="flex items-center gap-1.5">
+              {/* Search Input */}
+              <div className="relative flex-1 sm:flex-initial">
+                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search..."
+                  className="w-full sm:w-36 md:w-44 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl py-1.5 pl-7 pr-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500"
+                />
+              </div>
+
+              {/* Column Sorting Dropdown & Order Toggle (Feature 7) */}
+              <div className="flex items-center bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl p-0.5 shrink-0">
+                <select
+                  value={sortBy}
+                  onChange={(e) => {
+                    sounds.playClick();
+                    setSortBy(e.target.value);
+                  }}
+                  className="bg-transparent text-xs text-slate-700 dark:text-zinc-200 py-1 pl-1.5 pr-0.5 outline-none cursor-pointer max-w-[85px] sm:max-w-none"
+                  title="Sort tasks"
+                >
+                  <option value="manual">Manual</option>
+                  <option value="priority">Priority</option>
+                  <option value="due_date">Due Date</option>
+                  <option value="alphabetical">Title</option>
+                  <option value="created">Created</option>
+                </select>
+
+                {sortBy !== 'manual' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sounds.playClick();
+                      setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+                    }}
+                    className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-500 dark:text-zinc-300 transition"
+                    title={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
+                  >
+                    <ArrowUpDown size={11} className={sortOrder === 'desc' ? 'rotate-180 transition-transform' : 'transition-transform'} />
+                  </button>
+                )}
+              </div>
+
+              {/* Priority filter */}
+              <select
+                value={selectedPriority}
+                onChange={(e) => setSelectedPriority(e.target.value)}
+                className="bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl py-1.5 px-2 text-xs text-slate-700 dark:text-zinc-200 outline-none cursor-pointer shrink-0 max-w-[80px] sm:max-w-none"
+              >
+                <option value="All">All</option>
+                <option value="urgent">Urgent</option>
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
+            </div>
           </div>
         </div>
 
@@ -1263,7 +1347,39 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
             </div>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5 items-start">
+          <div className="space-y-3">
+            {/* MOBILE KANBAN COLUMN SEGMENT SELECTOR */}
+            <div className="md:hidden flex items-center p-1 bg-slate-100 dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 gap-1 overflow-x-auto no-scrollbar select-none">
+              <button
+                type="button"
+                onClick={() => setMobileKanbanTab('all')}
+                className={`flex-1 min-w-[70px] py-1.5 px-2 rounded-xl text-xs font-bold text-center transition ${
+                  mobileKanbanTab === 'all'
+                    ? 'bg-white dark:bg-zinc-800 text-purple-600 dark:text-purple-400 shadow-2xs'
+                    : 'text-slate-600 dark:text-zinc-400'
+                }`}
+              >
+                All
+              </button>
+              {kanbanColumns.map((col) => (
+                <button
+                  key={col.id}
+                  type="button"
+                  onClick={() => setMobileKanbanTab(col.id)}
+                  className={`flex-1 min-w-[80px] py-1.5 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                    mobileKanbanTab === col.id
+                      ? 'bg-white dark:bg-zinc-800 text-purple-600 dark:text-purple-400 shadow-2xs'
+                      : 'text-slate-600 dark:text-zinc-400'
+                  }`}
+                >
+                  <span className={`w-1.5 h-1.5 rounded-full ${col.dot}`} />
+                  <span className="truncate">{col.title}</span>
+                  <span className="text-[10px] font-extrabold opacity-70">({col.items.length})</span>
+                </button>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-5 items-start">
             {kanbanColumns.map((col) => (
               <div
                 key={col.id}
@@ -1273,7 +1389,9 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                   const droppedId = e.dataTransfer.getData('text/plain');
                   if (droppedId) handleMoveStatus(droppedId, col.id);
                 }}
-                className={`bg-slate-50/70 dark:bg-zinc-900/50 rounded-3xl p-4 border ${col.color} space-y-3 min-h-[480px] flex flex-col transition-colors shadow-2xs`}
+                className={`bg-slate-50/70 dark:bg-zinc-900/50 rounded-2xl sm:rounded-3xl p-3 sm:p-4 border ${col.color} space-y-3 min-h-[220px] md:min-h-[480px] flex-col transition-colors shadow-2xs ${
+                  mobileKanbanTab !== 'all' && mobileKanbanTab !== col.id ? 'hidden md:flex' : 'flex'
+                }`}
               >
                 {/* Column Header */}
                 <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-zinc-800">
@@ -1579,7 +1697,8 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
               </div>
             ))}
           </div>
-        )}
+        </div>
+      )}
       </main>
 
       {/* ======================================================== */}

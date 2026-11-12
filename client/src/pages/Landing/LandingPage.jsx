@@ -36,6 +36,7 @@ export const LandingPage = () => {
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState('notes');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const PREVIEW_TABS = [
     {
@@ -67,14 +68,14 @@ export const LandingPage = () => {
   return (
     <div className="min-h-screen bg-white dark:bg-zinc-950 text-slate-900 dark:text-zinc-100 selection:bg-indigo-100 selection:text-indigo-900 dark:selection:bg-indigo-900 dark:selection:text-indigo-200 transition-colors">
       {/* 1. TOP NOTION-INSPIRED NAVIGATION */}
-      <header className="sticky top-0 z-50 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md border-b border-slate-200/80 dark:border-zinc-800/80 transition-colors">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <header className="sticky top-0 z-50 bg-white/90 dark:bg-zinc-950/90 backdrop-blur-md border-b border-slate-200/80 dark:border-zinc-800/80 transition-colors">
+        <div className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 h-15 sm:h-16 flex items-center justify-between">
           {/* Brand */}
-          <Link to="/" className="flex items-center gap-3 group">
-            <Logo size={36} showText={true} badge="2.0" />
+          <Link to="/" className="flex items-center gap-2.5 group shrink-0">
+            <Logo size={32} showText={true} badge="2.0" textClassName="text-base sm:text-lg" />
           </Link>
 
-          {/* Nav Links */}
+          {/* Nav Links (Desktop) */}
           <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600 dark:text-zinc-400">
             <a href="#features" className="hover:text-slate-900 dark:hover:text-white transition">
               Features
@@ -91,7 +92,7 @@ export const LandingPage = () => {
           </nav>
 
           {/* Right Action Buttons */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
             <button
               onClick={toggleTheme}
               className="p-2 rounded-xl text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition"
@@ -103,24 +104,24 @@ export const LandingPage = () => {
             {isAuthenticated ? (
               <Link
                 to="/dashboard"
-                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 text-xs font-bold flex items-center gap-1.5 shadow-sm transition"
+                className="px-3 sm:px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 text-xs font-bold flex items-center gap-1 sm:gap-1.5 shadow-sm transition"
               >
-                <span>Go to Workspace</span>
-                <ArrowRight size={14} />
+                <span>Dashboard</span>
+                <ArrowRight size={13} />
               </Link>
             ) : (
               <>
                 <Link
                   to="/auth?mode=login"
-                  className="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition"
+                  className="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800/60 transition"
                 >
                   Log In
                 </Link>
                 <Link
                   to="/auth?mode=register"
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm hover:shadow transition flex items-center gap-1.5"
+                  className="px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shadow-sm hover:shadow transition flex items-center gap-1 sm:gap-1.5 shrink-0"
                 >
-                  <span>Get Seyal Free</span>
+                  <span>Get Free</span>
                   <ArrowRight size={13} />
                 </Link>
               </>
@@ -130,16 +131,16 @@ export const LandingPage = () => {
       </header>
 
       {/* 2. HERO SECTION */}
-      <section className="relative pt-12 pb-20 sm:pt-20 sm:pb-28 overflow-hidden">
+      <section className="relative pt-8 pb-14 sm:pt-20 sm:pb-28 overflow-hidden">
         {/* Subtle radial ambient glows */}
-        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[350px] bg-indigo-500/10 dark:bg-indigo-500/5 blur-[120px] rounded-full pointer-events-none" />
+        <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[320px] sm:w-[600px] h-[250px] sm:h-[350px] bg-indigo-500/10 dark:bg-indigo-500/5 blur-[90px] sm:blur-[120px] rounded-full pointer-events-none" />
 
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10 space-y-6">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative z-10 space-y-4 sm:space-y-6">
           {/* Logo Brand Emblem */}
           <div className="flex justify-center mb-1">
             <div className="relative group">
               <div className="absolute -inset-2 rounded-3xl bg-gradient-to-r from-red-500 via-green-500 via-amber-400 to-blue-500 opacity-25 group-hover:opacity-50 blur-lg transition duration-700 animate-pulse" />
-              <div className="relative w-20 h-20 rounded-2xl bg-white p-2 shadow-xl border border-slate-200/90 dark:border-zinc-700/80 flex items-center justify-center transform group-hover:scale-105 transition duration-300">
+              <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-white p-2 shadow-xl border border-slate-200/90 dark:border-zinc-700/80 flex items-center justify-center transform group-hover:scale-105 transition duration-300">
                 <img
                   src="/logo.png"
                   alt="Seyal Logo"
@@ -150,44 +151,44 @@ export const LandingPage = () => {
           </div>
 
           {/* Pill Badge */}
-          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-2xs">
-            <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span className="text-xs font-bold text-slate-700 dark:text-zinc-300">
-              Seyal 2.0 • Unified Productivity for Individuals, Teams & Enterprises
+          <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-2xs max-w-full">
+            <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+            <span className="text-[11px] sm:text-xs font-bold text-slate-700 dark:text-zinc-300 truncate">
+              Seyal 2.0 • Unified Productivity Platform
             </span>
           </div>
 
-          {/* Main Notion-Style Headline */}
-          <h1 className="text-4xl sm:text-6xl md:text-7xl font-black tracking-tight text-slate-900 dark:text-white leading-[1.08]">
+          {/* Main Notion-Style Headline (Responsive sizes for mobile) */}
+          <h1 className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-black tracking-tight text-slate-900 dark:text-white leading-[1.12] sm:leading-[1.08]">
             Think, write, organize, and execute together.
           </h1>
 
           {/* Subtitle */}
-          <p className="max-w-2xl mx-auto text-base sm:text-lg text-slate-600 dark:text-zinc-400 font-normal leading-relaxed">
+          <p className="max-w-2xl mx-auto text-sm sm:text-base md:text-lg text-slate-600 dark:text-zinc-400 font-normal leading-relaxed px-2">
             Seyal unites your private focus, Notion-grade documents, task manager, calendar, alarms, and team collaboration into one seamless workspace.
           </p>
 
-          {/* 4 Pillars of Seyal Logo Identity */}
-          <div className="flex flex-wrap items-center justify-center gap-2 pt-1 max-w-xl mx-auto">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-900/40">
-              <span className="w-2 h-2 rounded-full bg-rose-500" /> Focus & Tasks
+          {/* 4 Pillars of Seyal Logo Identity (Mobile responsive grid) */}
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-2 pt-1 max-w-md sm:max-w-xl mx-auto px-2">
+            <span className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 border border-rose-200/80 dark:border-rose-900/40">
+              <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" /> Focus & Tasks
             </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-900/40">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" /> Habit Streaks
+            <span className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-900/40">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" /> Habit Streaks
             </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-900/40">
-              <span className="w-2 h-2 rounded-full bg-amber-500" /> Time & Alarms
+            <span className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-900/40">
+              <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" /> Time & Alarms
             </span>
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-900/40">
-              <span className="w-2 h-2 rounded-full bg-blue-500" /> Notes & Docs
+            <span className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-900/40">
+              <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0" /> Notes & Docs
             </span>
           </div>
 
-          {/* Dual CTAs */}
-          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+          {/* Dual CTAs (Full width and thumb-friendly on mobile) */}
+          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 max-w-sm sm:max-w-none mx-auto">
             <Link
               to={isAuthenticated ? '/dashboard' : '/auth?mode=register'}
-              className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-md hover:shadow-lg hover:-translate-y-0.5 transition flex items-center justify-center gap-2 group"
+              className="px-6 py-3.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-sm shadow-md hover:shadow-lg transition flex items-center justify-center gap-2 group active:scale-95"
             >
               <span>{isAuthenticated ? 'Open Dashboard' : 'Get Started Free'}</span>
               <ArrowRight size={16} className="group-hover:translate-x-0.5 transition-transform" />
@@ -195,7 +196,7 @@ export const LandingPage = () => {
 
             <Link
               to="/pricing"
-              className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 font-bold text-sm border border-slate-200 dark:border-zinc-800 shadow-2xs transition flex items-center justify-center gap-2"
+              className="px-6 py-3.5 rounded-2xl bg-slate-100 dark:bg-zinc-900 hover:bg-slate-200 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 font-bold text-sm border border-slate-200 dark:border-zinc-800 shadow-2xs transition flex items-center justify-center gap-2 active:scale-95"
             >
               <span>Explore All 3 Plans</span>
               <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-400 font-extrabold">
@@ -204,15 +205,15 @@ export const LandingPage = () => {
             </Link>
           </div>
 
-          <p className="text-xs text-slate-400 dark:text-zinc-500 pt-1">
+          <p className="text-[11px] sm:text-xs text-slate-400 dark:text-zinc-500 pt-1">
             No credit card required • Instant setup • Private personal space included
           </p>
         </div>
 
         {/* 3. INTERACTIVE PRODUCT PREVIEW SHOWCASE */}
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 mt-12 sm:mt-16 relative z-10">
-          {/* Switcher Tabs */}
-          <div className="flex items-center justify-center gap-2 p-1.5 max-w-2xl mx-auto bg-slate-100 dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 mb-6 overflow-x-auto">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 mt-10 sm:mt-16 relative z-10">
+          {/* Switcher Tabs (Scrollable on small phones) */}
+          <div className="flex items-center gap-1.5 p-1.5 max-w-2xl mx-auto bg-slate-100 dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 mb-4 sm:mb-6 overflow-x-auto no-scrollbar">
             {PREVIEW_TABS.map((tab) => {
               const Icon = tab.icon;
               const isSelected = activeTab === tab.id;
@@ -220,7 +221,7 @@ export const LandingPage = () => {
                 <button
                   key={tab.id}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap shrink-0 ${
                     isSelected
                       ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-sm border border-slate-200/60 dark:border-zinc-700'
                       : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
@@ -234,44 +235,44 @@ export const LandingPage = () => {
           </div>
 
           {/* Mock Window Container */}
-          <div className="rounded-3xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 shadow-2xl overflow-hidden backdrop-blur-xl">
+          <div className="rounded-2xl sm:rounded-3xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 shadow-2xl overflow-hidden backdrop-blur-xl">
             {/* Multi-Color Brand Hairline Top Accent */}
             <div className="h-1 w-full bg-gradient-to-r from-red-500 via-green-500 via-amber-400 to-blue-500" />
 
             {/* Window Titlebar */}
-            <div className="h-10 px-4 bg-slate-100/90 dark:bg-zinc-950/80 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
-              <div className="flex items-center gap-2">
-                <div className="w-3 h-3 rounded-full bg-rose-400" />
-                <div className="w-3 h-3 rounded-full bg-amber-400" />
-                <div className="w-3 h-3 rounded-full bg-emerald-400" />
-                <span className="ml-2 font-mono text-[11px] text-slate-400 dark:text-zinc-500">
+            <div className="h-10 px-3 sm:px-4 bg-slate-100/90 dark:bg-zinc-950/80 border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <div className="w-2.5 h-2.5 rounded-full bg-rose-400" />
+                <div className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                <div className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+                <span className="ml-1 sm:ml-2 font-mono text-[10px] sm:text-[11px] text-slate-400 dark:text-zinc-500">
                   app.seyal.workspace / {activeTab}
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+              <div className="hidden sm:flex items-center gap-2 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
                 <span>{PREVIEW_TABS.find((t) => t.id === activeTab)?.tagline}</span>
               </div>
             </div>
 
             {/* Window Content Display */}
-            <div className="p-6 sm:p-8 min-h-[380px] flex flex-col justify-center">
+            <div className="p-4 sm:p-8 min-h-[320px] sm:min-h-[380px] flex flex-col justify-center">
               {activeTab === 'notes' && (
-                <div className="space-y-4 max-w-3xl mx-auto w-full animate-fadeIn">
+                <div className="space-y-3 sm:space-y-4 max-w-3xl mx-auto w-full animate-fadeIn">
                   {/* Mock Note Banner */}
-                  <div className="h-28 rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 relative p-4 flex items-end shadow-xs">
-                    <span className="text-3xl bg-white dark:bg-zinc-900 p-2 rounded-2xl shadow-sm">
+                  <div className="h-20 sm:h-28 rounded-2xl bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 relative p-3 sm:p-4 flex items-end shadow-xs">
+                    <span className="text-2xl sm:text-3xl bg-white dark:bg-zinc-900 p-1.5 sm:p-2 rounded-2xl shadow-sm">
                       🚀
                     </span>
                   </div>
                   <div>
-                    <h3 className="text-2xl font-black text-slate-900 dark:text-white">
+                    <h3 className="text-lg sm:text-2xl font-black text-slate-900 dark:text-white leading-tight">
                       Q4 Strategic Roadmap & Architecture
                     </h3>
-                    <p className="text-xs text-slate-400 mt-1">
+                    <p className="text-[11px] sm:text-xs text-slate-400 mt-1">
                       Edited 2m ago by Alex Johnson • 3 Collaborators with live edit access
                     </p>
                   </div>
-                  <div className="space-y-2 text-sm text-slate-700 dark:text-zinc-300">
+                  <div className="space-y-2 text-xs sm:text-sm text-slate-700 dark:text-zinc-300">
                     <p className="font-semibold text-slate-900 dark:text-zinc-100">
                       Key Deliverables & Objectives
                     </p>
@@ -286,7 +287,7 @@ export const LandingPage = () => {
                       </div>
                       <div className="flex items-center gap-2 text-xs">
                         <input type="checkbox" className="rounded text-indigo-600" readOnly />
-                        <span>Interactive canvas cropper with 3:1 aspect ratio banner recommendation</span>
+                        <span>Interactive canvas cropper with 3:1 banner recommendation</span>
                       </div>
                     </div>
                   </div>
@@ -294,46 +295,46 @@ export const LandingPage = () => {
               )}
 
               {activeTab === 'tasks' && (
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 max-w-4xl mx-auto w-full animate-fadeIn">
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4 max-w-4xl mx-auto w-full animate-fadeIn">
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 space-y-2.5 sm:space-y-3">
                     <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-zinc-300">
                       <span>To-Do (4)</span>
                       <span className="w-2 h-2 rounded-full bg-slate-400" />
                     </div>
-                    <div className="p-3 bg-white dark:bg-zinc-900 rounded-xl border border-slate-200 dark:border-zinc-700 shadow-2xs space-y-2">
+                    <div className="p-3 bg-white dark:bg-zinc-900 rounded-xl border border-slate-200 dark:border-zinc-700 shadow-2xs space-y-1.5">
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-rose-50 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
                         High Priority
                       </span>
                       <p className="text-xs font-bold text-slate-900 dark:text-white">Review Security Audits</p>
-                      <p className="text-[11px] text-slate-400">Assigned to Sarah M. • Due Tomorrow</p>
+                      <p className="text-[10px] sm:text-[11px] text-slate-400">Assigned to Sarah M. • Due Tomorrow</p>
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 space-y-3">
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 space-y-2.5 sm:space-y-3">
                     <div className="flex items-center justify-between text-xs font-bold text-amber-600 dark:text-amber-400">
                       <span>In Progress (2)</span>
                       <span className="w-2 h-2 rounded-full bg-amber-500" />
                     </div>
-                    <div className="p-3 bg-white dark:bg-zinc-900 rounded-xl border border-slate-200 dark:border-zinc-700 shadow-2xs space-y-2">
+                    <div className="p-3 bg-white dark:bg-zinc-900 rounded-xl border border-slate-200 dark:border-zinc-700 shadow-2xs space-y-1.5">
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400">
                         Development
                       </span>
                       <p className="text-xs font-bold text-slate-900 dark:text-white">Implement Team Analytics</p>
-                      <p className="text-[11px] text-slate-400">Assigned to Dev Squad • 75% complete</p>
+                      <p className="text-[10px] sm:text-[11px] text-slate-400">Assigned to Dev Squad • 75% complete</p>
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 space-y-3">
+                  <div className="p-3.5 sm:p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 space-y-2.5 sm:space-y-3">
                     <div className="flex items-center justify-between text-xs font-bold text-emerald-600 dark:text-emerald-400">
                       <span>Completed (8)</span>
                       <span className="w-2 h-2 rounded-full bg-emerald-500" />
                     </div>
-                    <div className="p-3 bg-white dark:bg-zinc-900 rounded-xl border border-slate-200 dark:border-zinc-700 shadow-2xs space-y-2">
+                    <div className="p-3 bg-white dark:bg-zinc-900 rounded-xl border border-slate-200 dark:border-zinc-700 shadow-2xs space-y-1.5">
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
                         Done
                       </span>
                       <p className="text-xs font-bold text-slate-900 dark:text-white">Notion Landing Page Design</p>
-                      <p className="text-[11px] text-emerald-600">Shipped with 0 defects</p>
+                      <p className="text-[10px] sm:text-[11px] text-emerald-600">Shipped with 0 defects</p>
                     </div>
                   </div>
                 </div>
@@ -429,27 +430,27 @@ export const LandingPage = () => {
       </section>
 
       {/* 4. VALUE PROPOSITION PILLARS */}
-      <section id="features" className="py-20 bg-slate-50/70 dark:bg-zinc-900/40 border-y border-slate-200/80 dark:border-zinc-800/80">
+      <section id="features" className="py-12 sm:py-20 bg-slate-50/70 dark:bg-zinc-900/40 border-y border-slate-200/80 dark:border-zinc-800/80">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-14 space-y-3">
+          <div className="text-center max-w-2xl mx-auto mb-8 sm:mb-14 space-y-2.5 sm:space-y-3">
             <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
               High-Craft Engineering
             </span>
-            <h2 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
+            <h2 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
               Crafted for individual focus. Built for enterprise scale.
             </h2>
-            <p className="text-sm text-slate-600 dark:text-zinc-400">
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-400">
               Unlike clunky legacy tools, Seyal delivers instant responsiveness, offline-readiness, and uncompromising privacy.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
             {/* Pillar 1 */}
-            <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
+            <div className="p-5 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-3 sm:space-y-4">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
                 <Shield size={22} />
               </div>
-              <h3 className="font-extrabold text-lg text-slate-900 dark:text-white">
+              <h3 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white">
                 Personal Workspace Stays 100% Private
               </h3>
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
@@ -462,11 +463,11 @@ export const LandingPage = () => {
             </div>
 
             {/* Pillar 2 */}
-            <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
+            <div className="p-5 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-3 sm:space-y-4">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
                 <Layers size={22} />
               </div>
-              <h3 className="font-extrabold text-lg text-slate-900 dark:text-white">
+              <h3 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white">
                 Notion-Style Rich Docs & Collaboration
               </h3>
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
@@ -479,11 +480,11 @@ export const LandingPage = () => {
             </div>
 
             {/* Pillar 3 */}
-            <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold">
+            <div className="p-5 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-3 sm:space-y-4">
+              <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-2xl bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold">
                 <Building2 size={22} />
               </div>
-              <h3 className="font-extrabold text-lg text-slate-900 dark:text-white">
+              <h3 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white">
                 Multi-Team Governance & Analytics
               </h3>
               <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
@@ -499,13 +500,13 @@ export const LandingPage = () => {
       </section>
 
       {/* 5. THE 3 PLANS PREVIEW SECTION */}
-      <section id="solutions" className="py-20 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 mb-12">
+      <section id="solutions" className="py-12 sm:py-20 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 mb-8 sm:mb-12">
           <div>
             <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
               Scalable Tiers
             </span>
-            <h2 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight mt-1">
+            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight mt-1">
               Choose the tier that matches your mission
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-1">
@@ -515,7 +516,7 @@ export const LandingPage = () => {
 
           <Link
             to="/pricing"
-            className="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold flex items-center gap-1.5 shadow-sm hover:scale-105 transition shrink-0"
+            className="w-full sm:w-auto text-center px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-zinc-900 text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm hover:scale-105 transition shrink-0"
           >
             <span>View Full Pricing Matrix</span>
             <ArrowRight size={14} />
@@ -523,9 +524,9 @@ export const LandingPage = () => {
         </div>
 
         {/* 3 Plan Cards Snapshot */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6">
           {/* Plan 1: Individual */}
-          <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex flex-col justify-between hover:border-slate-300 dark:hover:border-zinc-700 transition shadow-2xs">
+          <div className="p-5 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex flex-col justify-between hover:border-slate-300 dark:hover:border-zinc-700 transition shadow-2xs">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Individual</span>
@@ -551,7 +552,7 @@ export const LandingPage = () => {
           </div>
 
           {/* Plan 2: Team */}
-          <div className="p-6 rounded-3xl bg-indigo-50/40 dark:bg-indigo-950/20 border-2 border-indigo-600 flex flex-col justify-between shadow-lg relative">
+          <div className="p-5 sm:p-6 rounded-2xl sm:rounded-3xl bg-indigo-50/40 dark:bg-indigo-950/20 border-2 border-indigo-600 flex flex-col justify-between shadow-lg relative">
             <div className="absolute -top-3 right-6 px-2.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black tracking-wide uppercase">
               Popular for Teams
             </div>
@@ -581,7 +582,7 @@ export const LandingPage = () => {
           </div>
 
           {/* Plan 3: Enterprise */}
-          <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex flex-col justify-between hover:border-slate-300 dark:hover:border-zinc-700 transition shadow-2xs">
+          <div className="p-5 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 flex flex-col justify-between hover:border-slate-300 dark:hover:border-zinc-700 transition shadow-2xs">
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold uppercase tracking-wider text-purple-600 dark:text-purple-400">Enterprise</span>
@@ -618,12 +619,12 @@ export const LandingPage = () => {
         <div className="absolute top-1/2 left-1/4 -translate-y-1/2 w-72 h-72 bg-red-500/10 blur-[100px] pointer-events-none rounded-full" />
         <div className="absolute top-1/2 right-1/4 -translate-y-1/2 w-72 h-72 bg-blue-500/10 blur-[100px] pointer-events-none rounded-full" />
 
-        <div className="py-20 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-6 relative z-10">
+        <div className="py-14 sm:py-20 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-5 sm:space-y-6 relative z-10">
           {/* Official Seyal Logo with 4-Color Ambient Aura */}
           <div className="flex justify-center">
             <div className="relative group">
               <div className="absolute -inset-2 rounded-3xl bg-gradient-to-r from-red-500 via-green-500 via-amber-400 to-blue-500 opacity-40 group-hover:opacity-75 blur-xl transition duration-500" />
-              <div className="relative w-16 h-16 rounded-2xl bg-white p-2 shadow-2xl flex items-center justify-center transform group-hover:scale-105 transition duration-300">
+              <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white p-2 shadow-2xl flex items-center justify-center transform group-hover:scale-105 transition duration-300">
                 <img
                   src="/logo.png"
                   alt="Seyal Logo"
@@ -633,24 +634,24 @@ export const LandingPage = () => {
             </div>
           </div>
 
-          <h2 className="text-3xl sm:text-5xl font-black tracking-tight leading-tight">
+          <h2 className="text-2xl sm:text-4xl md:text-5xl font-black tracking-tight leading-tight">
             Ready to upgrade your personal and team workflow?
           </h2>
-          <p className="text-slate-400 max-w-xl mx-auto text-sm sm:text-base">
+          <p className="text-slate-400 max-w-xl mx-auto text-xs sm:text-base">
             Join thousands of professionals, makers, and squads using Seyal for peak focus, organized documents, and execution.
           </p>
 
-          <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 max-w-sm sm:max-w-none mx-auto">
             <Link
               to={isAuthenticated ? '/dashboard' : '/auth?mode=register'}
-              className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-white hover:bg-slate-100 text-slate-900 font-extrabold text-sm shadow-md transition flex items-center justify-center gap-2"
+              className="px-6 py-3.5 rounded-2xl bg-white hover:bg-slate-100 text-slate-900 font-extrabold text-sm shadow-md transition flex items-center justify-center gap-2 active:scale-95"
             >
               <span>{isAuthenticated ? 'Open Seyal Workspace' : 'Get Started Free'}</span>
               <ArrowRight size={16} />
             </Link>
             <Link
               to="/pricing"
-              className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm backdrop-blur-sm transition flex items-center justify-center gap-2"
+              className="px-6 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm backdrop-blur-sm transition flex items-center justify-center gap-2 active:scale-95"
             >
               <span>Compare All 3 Plans</span>
             </Link>
@@ -659,15 +660,15 @@ export const LandingPage = () => {
       </section>
 
       {/* 7. FOOTER */}
-      <footer className="border-t border-slate-200 dark:border-zinc-800 py-12 bg-white dark:bg-zinc-950 text-xs text-slate-500 dark:text-zinc-500">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <footer className="border-t border-slate-200 dark:border-zinc-800 py-8 sm:py-12 bg-white dark:bg-zinc-950 text-xs text-slate-500 dark:text-zinc-500">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
           <div className="flex items-center gap-3">
             <Logo size={26} showText={true} />
             <span>•</span>
             <span>செயல் — Unified Action & Peak Execution</span>
           </div>
 
-          <div className="flex items-center gap-6 font-medium">
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-4 sm:gap-6 font-medium">
             <Link to="/pricing" className="hover:text-slate-900 dark:hover:text-white transition">
               Pricing Plans
             </Link>

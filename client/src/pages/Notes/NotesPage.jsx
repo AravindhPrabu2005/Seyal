@@ -167,6 +167,7 @@ export const NotesPage = () => {
   const [showTemplatesModal, setShowTemplatesModal] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [saveStatus, setSaveStatus] = useState('Saved');
+  const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
 
   // Team Workspaces & Space Separation (Personal vs Team)
   const [teams, setTeams] = useState([]);
@@ -2274,7 +2275,7 @@ export const NotesPage = () => {
               className={`p-1.5 rounded-lg transition ${
                 note.isPinned
                   ? 'text-amber-500 bg-amber-50 dark:bg-amber-950/40'
-                  : 'text-slate-400 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-zinc-800 opacity-0 group-hover:opacity-100'
+                  : 'text-slate-400 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-zinc-800 opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
               }`}
               title={note.isPinned ? 'Unpin note' : 'Pin note to top'}
             >
@@ -2290,7 +2291,7 @@ export const NotesPage = () => {
                   setActiveMenuNoteId(isMenuOpen ? null : note._id);
                 }}
                 className={`p-1.5 rounded-lg text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition ${
-                  isMenuOpen ? 'opacity-100 text-purple-600 dark:text-purple-400 bg-slate-100 dark:bg-zinc-800' : 'opacity-0 group-hover:opacity-100'
+                  isMenuOpen ? 'opacity-100 text-purple-600 dark:text-purple-400 bg-slate-100 dark:bg-zinc-800' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
                 }`}
                 title="More note actions"
               >
@@ -2449,7 +2450,7 @@ export const NotesPage = () => {
                   className={`p-1.5 rounded-xl transition ${
                     note.isPinned
                       ? 'text-amber-500 bg-amber-50 dark:bg-amber-950/40'
-                      : 'text-slate-400 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-zinc-800 opacity-0 group-hover:opacity-100'
+                      : 'text-slate-400 hover:text-amber-500 hover:bg-slate-100 dark:hover:bg-zinc-800 opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
                   }`}
                   title={note.isPinned ? 'Unpin note' : 'Pin note to top'}
                 >
@@ -2465,7 +2466,7 @@ export const NotesPage = () => {
                       setActiveMenuNoteId(isMenuOpen ? null : note._id);
                     }}
                     className={`p-1.5 rounded-xl text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition ${
-                      isMenuOpen ? 'opacity-100 text-purple-600 dark:text-purple-400 bg-slate-100 dark:bg-zinc-800' : 'opacity-0 group-hover:opacity-100'
+                      isMenuOpen ? 'opacity-100 text-purple-600 dark:text-purple-400 bg-slate-100 dark:bg-zinc-800' : 'opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
                     }`}
                     title="More actions"
                   >
@@ -2663,24 +2664,24 @@ export const NotesPage = () => {
         /* NOTES DIRECTORY / HUB (CHOOSE NOTE TO OPEN)   */
         /* ============================================== */
         <div className="flex-1 flex flex-col h-full bg-slate-50/60 dark:bg-zinc-950 overflow-y-auto">
-          <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 md:px-10 py-6 sm:py-8 space-y-5">
+          <div className="max-w-7xl mx-auto w-full px-3.5 sm:px-6 md:px-10 py-4 sm:py-8 space-y-3.5 sm:space-y-5">
             {/* 0. SPACE SELECTOR: Personal Space vs Team Space */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-1.5 bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-2xl shadow-2xs">
-              <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-zinc-800/80 rounded-xl">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-1 sm:p-1.5 bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-2xl shadow-2xs">
+              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-zinc-800/80 rounded-xl w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => {
                     setActiveSpace('personal');
                     setSelectedFolderFilter('all');
                   }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 transition ${
+                  className={`flex-1 sm:flex-initial px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
                     activeSpace === 'personal'
                       ? 'bg-white dark:bg-zinc-900 text-purple-600 dark:text-purple-400 shadow-2xs'
                       : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   <User size={13} />
-                  <span>Personal Space</span>
+                  <span>Personal<span className="hidden xs:inline"> Space</span></span>
                   <span
                     className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                       activeSpace === 'personal'
@@ -2698,14 +2699,14 @@ export const NotesPage = () => {
                     setActiveSpace('team');
                     setSelectedFolderFilter('all');
                   }}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-2 transition ${
+                  className={`flex-1 sm:flex-initial px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
                     activeSpace === 'team'
                       ? 'bg-purple-600 text-white shadow-2xs'
                       : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   <Users size={13} />
-                  <span>Team Space</span>
+                  <span>Team<span className="hidden xs:inline"> Space</span></span>
                   <span
                     className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                       activeSpace === 'team'
@@ -2722,14 +2723,14 @@ export const NotesPage = () => {
               {activeSpace === 'team' ? (
                 <div className="flex items-center gap-2 pr-2">
                   {teams.length > 0 ? (
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
                       <span className="text-[11px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider hidden sm:inline">
                         Active Team:
                       </span>
                       <select
                         value={selectedTeamId}
                         onChange={(e) => setSelectedTeamId(e.target.value)}
-                        className="bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 text-xs font-bold rounded-xl px-2.5 py-1.5 outline-none cursor-pointer shadow-2xs"
+                        className="bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 text-xs font-bold rounded-xl px-2.5 py-1.5 outline-none cursor-pointer shadow-2xs flex-1 sm:flex-initial"
                       >
                         {teams.map((t) => (
                           <option key={t._id} value={t._id}>
@@ -2759,20 +2760,20 @@ export const NotesPage = () => {
             </div>
 
             {/* 1. SaaS Quick Actions, Templates, Omnibar Search & Controls */}
-            <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3 pb-3 border-b border-slate-200/80 dark:border-zinc-800">
-              {/* Left: Quick Starters */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0 shrink-0">
+            <div className="flex flex-col gap-3 pb-3 border-b border-slate-200/80 dark:border-zinc-800">
+              {/* Row 1: Primary New Note + Horizontal Quick Starters */}
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-0.5 select-none">
                 <button
                   type="button"
                   onClick={() => handleCreateNewPage()}
-                  className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition shrink-0"
+                  className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition shrink-0 active:scale-95"
                   title="Create Blank Note (Ctrl+N)"
                 >
                   <Plus size={15} />
                   <span>{activeSpace === 'team' ? 'New Team Note' : 'New Note'}</span>
                 </button>
 
-                <div className="h-5 w-[1px] bg-slate-200 dark:bg-zinc-800 mx-1 hidden sm:block" />
+                <div className="h-5 w-[1px] bg-slate-200 dark:bg-zinc-800 mx-0.5 shrink-0" />
 
                 {/* 1-Click Starters */}
                 <button
@@ -2826,18 +2827,18 @@ export const NotesPage = () => {
                 </button>
               </div>
 
-              {/* Right: Search Omnibar + Sort & View Toggle */}
-              <div className="flex items-center gap-2 flex-1 lg:justify-end">
+              {/* Row 2: Search Omnibar + Sort & View Toggle */}
+              <div className="flex items-center gap-2">
                 {/* Search Omnibar */}
-                <div className="flex-1 max-w-lg min-w-[220px] relative group">
-                  <Search size={14} className="absolute left-3.5 top-2.5 text-slate-400 group-focus-within:text-purple-600 transition" />
+                <div className="flex-1 relative group">
+                  <Search size={14} className="absolute left-3 top-2.5 text-slate-400 group-focus-within:text-purple-600 transition" />
                   <input
                     ref={searchInputRef}
                     type="text"
-                    placeholder="Search notes... (Ctrl+K or /)"
+                    placeholder="Search notes..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="w-full bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-xl pl-9 pr-16 py-1.5 text-xs text-slate-900 dark:text-zinc-100 placeholder-slate-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/15 transition shadow-2xs"
+                    className="w-full bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-xl pl-8 pr-8 py-1.5 text-xs text-slate-900 dark:text-zinc-100 placeholder-slate-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/15 transition shadow-2xs"
                   />
                   {search ? (
                     <button
@@ -2867,13 +2868,13 @@ export const NotesPage = () => {
                 <select
                   value={hubSortOrder}
                   onChange={(e) => setHubSortOrder(e.target.value)}
-                  className="bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 text-xs font-semibold rounded-xl px-2.5 py-1.5 outline-none cursor-pointer shadow-2xs hover:border-purple-400 dark:hover:border-purple-500 transition shrink-0"
+                  className="bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 text-xs font-semibold rounded-xl px-2 py-1.5 outline-none cursor-pointer shadow-2xs hover:border-purple-400 dark:hover:border-purple-500 transition shrink-0 max-w-[100px] sm:max-w-none"
                   title="Sort notes list"
                 >
-                  <option value="recent">Recently Edited</option>
-                  <option value="newest">Recently Created</option>
-                  <option value="az">Alphabetical (A → Z)</option>
-                  <option value="za">Alphabetical (Z → A)</option>
+                  <option value="recent">Recent</option>
+                  <option value="newest">Newest</option>
+                  <option value="az">A → Z</option>
+                  <option value="za">Z → A</option>
                 </select>
 
                 {/* Layout Switcher */}
@@ -2906,120 +2907,112 @@ export const NotesPage = () => {
               </div>
             </div>
 
-            {/* 2. Navigation Filters & Dedicated Folder Section */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 overflow-x-auto pb-1 select-none">
-              {/* Category Filters */}
-              <div className="flex items-center gap-1.5 overflow-x-auto">
-                <button
-                  type="button"
-                  onClick={() => setSelectedFolderFilter('all')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
-                    selectedFolderFilter === 'all'
-                      ? 'bg-purple-600 text-white shadow-xs'
-                      : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  All Notes ({currentSpaceNotes.length})
-                </button>
+            {/* 2. Navigation Filters & Dedicated Folder Section (Unified smooth pill strip) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 select-none">
+              <button
+                type="button"
+                onClick={() => setSelectedFolderFilter('all')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition shrink-0 ${
+                  selectedFolderFilter === 'all'
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800'
+                }`}
+              >
+                All ({currentSpaceNotes.length})
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => setSelectedFolderFilter('shared')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 ${
-                    selectedFolderFilter === 'shared'
-                      ? 'bg-purple-600 text-white shadow-xs'
-                      : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  <Users size={13} />
-                  <span>Shared ({sharedNotes.length})</span>
-                </button>
+              <button
+                type="button"
+                onClick={() => setSelectedFolderFilter('pinned')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 shrink-0 ${
+                  selectedFolderFilter === 'pinned'
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800'
+                }`}
+              >
+                <Pin size={12} className={selectedFolderFilter === 'pinned' ? 'fill-white' : 'fill-amber-500 text-amber-500'} />
+                <span>Pinned ({pinnedNotes.length})</span>
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => setSelectedFolderFilter('pinned')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 ${
-                    selectedFolderFilter === 'pinned'
-                      ? 'bg-purple-600 text-white shadow-xs'
-                      : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  <Pin size={13} className={selectedFolderFilter === 'pinned' ? 'fill-white' : 'fill-amber-500 text-amber-500'} />
-                  <span>Pinned ({pinnedNotes.length})</span>
-                </button>
+              <button
+                type="button"
+                onClick={() => setSelectedFolderFilter('shared')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 shrink-0 ${
+                  selectedFolderFilter === 'shared'
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800'
+                }`}
+              >
+                <Users size={12} />
+                <span>Shared ({sharedNotes.length})</span>
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => setSelectedFolderFilter('unfiled')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition ${
-                    selectedFolderFilter === 'unfiled'
-                      ? 'bg-purple-600 text-white shadow-xs'
-                      : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  Direct ({unfiledCount})
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedFolderFilter('unfiled')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition shrink-0 ${
+                  selectedFolderFilter === 'unfiled'
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800'
+                }`}
+              >
+                Direct ({unfiledCount})
+              </button>
 
-              {/* Dedicated Folders Strip */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pt-1 sm:pt-0">
-                <div className="hidden md:flex items-center gap-1 text-[11px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider pl-1">
-                  <Folder size={12} className="text-purple-500" />
-                  <span>Folders:</span>
-                </div>
+              <div className="h-4 w-[1px] bg-slate-200 dark:bg-zinc-800 mx-0.5 shrink-0" />
 
-                {customFolders.map((f) => {
-                  const count = getFolderNoteCount(f);
-                  const isSelected = selectedFolderFilter === f;
-                  return (
-                    <div
-                      key={f}
-                      className={`group flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+              {/* Dedicated Folders in Strip */}
+              {customFolders.map((f) => {
+                const count = getFolderNoteCount(f);
+                const isSelected = selectedFolderFilter === f;
+                return (
+                  <div
+                    key={f}
+                    className={`group flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
+                      isSelected
+                        ? 'bg-purple-600 text-white shadow-xs'
+                        : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800'
+                    }`}
+                    onClick={() => setSelectedFolderFilter(f)}
+                  >
+                    <Folder size={12} className={isSelected ? 'text-white' : 'text-purple-500'} />
+                    <span>{f}</span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
                         isSelected
-                          ? 'bg-purple-600 text-white shadow-xs'
-                          : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400'
                       }`}
-                      onClick={() => setSelectedFolderFilter(f)}
                     >
-                      <Folder size={12} className={isSelected ? 'text-white' : 'text-purple-500'} />
-                      <span>{f}</span>
-                      <span
-                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                          isSelected
-                            ? 'bg-white/20 text-white'
-                            : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400'
-                        }`}
-                      >
-                        {count}
-                      </span>
+                      {count}
+                    </span>
 
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setFolderToDelete(f);
-                        }}
-                        className={`opacity-0 group-hover:opacity-100 p-0.5 rounded transition ${
-                          isSelected ? 'hover:text-rose-200' : 'hover:text-rose-600 text-slate-400'
-                        }`}
-                        title={`Delete folder ${f}`}
-                      >
-                        <Trash2 size={11} />
-                      </button>
-                    </div>
-                  );
-                })}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setFolderToDelete(f);
+                      }}
+                      className={`p-0.5 rounded transition ${
+                        isSelected ? 'hover:text-rose-200 text-white/80' : 'hover:text-rose-600 text-slate-400'
+                      }`}
+                      title={`Delete folder ${f}`}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
+                );
+              })}
 
-                <button
-                  type="button"
-                  onClick={() => setShowNewFolderModal(true)}
-                  className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 border border-dashed border-purple-300 dark:border-purple-800 transition flex items-center gap-1"
-                  title="Add custom folder"
-                >
-                  <Plus size={12} />
-                  <span>Folder</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setShowNewFolderModal(true)}
+                className="px-2.5 py-1.5 rounded-xl text-xs font-semibold text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-950/40 border border-dashed border-purple-300 dark:border-purple-800 transition flex items-center gap-1 shrink-0"
+                title="Add custom folder"
+              >
+                <Plus size={12} />
+                <span>Folder</span>
+              </button>
             </div>
 
             {/* 3. Jump Back In (Recent Documents) - Strictly 3 to 4 notes */}
@@ -3336,18 +3329,19 @@ export const NotesPage = () => {
         /* ============================================== */
         <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-zinc-950 h-full overflow-hidden relative">
           {/* Document Header & Action Bar */}
-          <div className="h-14 border-b border-slate-200/80 dark:border-zinc-800/80 px-2 sm:px-4 md:px-8 flex items-center justify-between gap-2 shrink-0 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md relative z-30 overflow-x-auto no-scrollbar">
+          <div className="h-14 border-b border-slate-200/80 dark:border-zinc-800/80 px-2 sm:px-4 md:px-8 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md relative z-30">
+            {/* Left: Back + Sidebar Toggle + Title Breadcrumbs */}
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               {/* Back to Notes Homepage */}
               <button
                 type="button"
                 onClick={handleBackToHub}
-                className="px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition shadow-2xs group shrink-0"
+                className="px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition shadow-2xs group shrink-0 active:scale-95"
                 title="Back to Notes Homepage"
               >
-                <ArrowLeft size={14} className="group-hover:-translate-x-0.5 transition" />
+                <ArrowLeft size={15} className="group-hover:-translate-x-0.5 transition" />
                 <span className="hidden sm:inline">Notes Home</span>
-                <span className="inline sm:hidden">Back</span>
+                <span className="inline sm:hidden text-[11px]">Back</span>
               </button>
 
               {/* Sidebar Open/Close Toggle Button */}
@@ -3364,15 +3358,16 @@ export const NotesPage = () => {
                 {sidebarOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
               </button>
 
-              <div className="flex items-center gap-1.5 text-xs text-slate-400 dark:text-zinc-500 min-w-0">
-                <span className="font-semibold text-slate-600 dark:text-zinc-300">Seyal</span>
-                <span>/</span>
-                <div className="flex items-center gap-1">
+              {/* Breadcrumbs / Note Title */}
+              <div className="flex items-center gap-1 sm:gap-1.5 text-xs text-slate-400 dark:text-zinc-500 min-w-0">
+                <span className="hidden md:inline font-semibold text-slate-600 dark:text-zinc-300">Seyal</span>
+                <span className="hidden md:inline">/</span>
+                <div className="hidden sm:flex items-center gap-1">
                   <select
                     value={activeNote.folder || ''}
                     onChange={(e) => updateActiveNoteField('folder', e.target.value)}
                     disabled={!canEditNote}
-                    className="bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 font-semibold rounded-md px-1.5 py-0.5 outline-none cursor-pointer transition"
+                    className="bg-transparent hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 font-semibold rounded-md px-1.5 py-0.5 outline-none cursor-pointer transition text-xs"
                   >
                     <option value="">Direct / Unfiled</option>
                     {customFolders.map((f) => (
@@ -3381,248 +3376,316 @@ export const NotesPage = () => {
                       </option>
                     ))}
                   </select>
+                  <span>/</span>
                 </div>
-                <span>/</span>
-                <span className="font-bold text-slate-900 dark:text-zinc-100 truncate max-w-[140px] md:max-w-[220px]">
+                <span className="font-bold text-slate-900 dark:text-zinc-100 truncate max-w-[100px] xs:max-w-[140px] sm:max-w-[180px] md:max-w-[220px]">
                   {activeNote.title || 'Untitled'}
                 </span>
-              </div>
-
-              <div className="hidden lg:flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-[11px] font-medium text-slate-500 dark:text-zinc-400">
+                {/* Save status dot */}
                 <span
-                  className={`w-1.5 h-1.5 rounded-full ${
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                     saveStatus === 'Saved'
                       ? 'bg-emerald-500'
                       : saveStatus === 'Saving...'
                       ? 'bg-amber-500 animate-pulse'
                       : 'bg-rose-500'
                   }`}
+                  title={`Status: ${saveStatus}`}
                 />
-                <span>{saveStatus}</span>
               </div>
 
-              {/* REFRESH / COLLABORATIVE SYNC BUTTON */}
+              {/* Save status pill on larger screens */}
+              <div className="hidden lg:flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-[11px] font-medium text-slate-500 dark:text-zinc-400">
+                <span>{saveStatus}</span>
+              </div>
+            </div>
+
+            {/* Right: Actions */}
+            <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+              {/* Desktop Only stats & controls */}
               <button
                 type="button"
                 onClick={handleSyncNote}
                 disabled={isSyncing}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-semibold flex items-center gap-1.5 transition shadow-2xs shrink-0"
-                title="Refresh and sync latest edits from collaborators"
+                className="hidden sm:flex px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-semibold items-center gap-1.5 transition shadow-2xs shrink-0"
+                title="Refresh and sync latest edits"
               >
                 <RefreshCw size={13} className={isSyncing ? 'animate-spin text-indigo-600' : ''} />
-                <span className="hidden sm:inline">{isSyncing ? 'Syncing...' : 'Sync'}</span>
+                <span className="hidden md:inline">{isSyncing ? 'Syncing...' : 'Sync'}</span>
               </button>
-            </div>
 
-              <div className="flex items-center gap-1.5 shrink-0">
-                <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-zinc-500 px-2 py-1 rounded-lg">
-                  <BookOpen size={12} />
-                  <span>{wordCount} words</span>
-                  <span>•</span>
-                  <span>{readingTime} min</span>
-                </div>
+              <div className="hidden lg:flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-zinc-500 px-2 py-1 rounded-lg">
+                <BookOpen size={12} />
+                <span>{wordCount} words</span>
+              </div>
 
-                <button
-                  onClick={() => setIsComfortableWidth(!isComfortableWidth)}
-                  className="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400 transition"
-                  title={isComfortableWidth ? 'Full-Bleed Width' : 'Focused Centered Width'}
-                >
-                  {isComfortableWidth ? <Maximize2 size={15} /> : <Minimize2 size={15} />}
-                </button>
+              <button
+                onClick={() => setIsComfortableWidth(!isComfortableWidth)}
+                className="hidden sm:flex p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 dark:text-zinc-400 transition"
+                title={isComfortableWidth ? 'Full-Bleed Width' : 'Focused Centered Width'}
+              >
+                {isComfortableWidth ? <Maximize2 size={15} /> : <Minimize2 size={15} />}
+              </button>
 
-                <button
-                  onClick={(e) => handleTogglePinNote(activeNote._id, e)}
-                  className={`p-1.5 rounded-xl transition ${
-                    activeNote.isPinned
-                      ? 'text-amber-500 bg-amber-50 dark:bg-amber-950/40'
-                      : 'text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200'
-                  }`}
-                  title={activeNote.isPinned ? 'Unpin' : 'Pin note'}
-                >
-                  <Pin size={15} className={activeNote.isPinned ? 'fill-amber-500' : ''} />
-                </button>
+              {/* Quick Pin (Both Mobile & Desktop) */}
+              <button
+                onClick={(e) => handleTogglePinNote(activeNote._id, e)}
+                className={`p-1.5 rounded-xl transition ${
+                  activeNote.isPinned
+                    ? 'text-amber-500 bg-amber-50 dark:bg-amber-950/40'
+                    : 'text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200'
+                }`}
+                title={activeNote.isPinned ? 'Unpin' : 'Pin note'}
+              >
+                <Pin size={15} className={activeNote.isPinned ? 'fill-amber-500' : ''} />
+              </button>
 
-                {/* Connected App Bridge: Send to Kanban To-Do */}
+              {/* Connected App Bridge: Send to Kanban To-Do (Desktop) */}
+              <button
+                type="button"
+                onClick={handleCreateTaskFromNote}
+                className="hidden md:flex px-2.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:hover:bg-purple-900/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60 transition items-center gap-1.5 text-xs font-bold shadow-2xs"
+                title="Create a connected Kanban task from this note"
+              >
+                <CheckSquare size={13} className="text-purple-600 dark:text-purple-400" />
+                <span>Send to To-Do</span>
+              </button>
+
+              {/* Export Dropdown (Desktop) */}
+              <div className="hidden sm:block relative" ref={exportMenuRef}>
                 <button
                   type="button"
-                  onClick={handleCreateTaskFromNote}
-                  className="px-2.5 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:hover:bg-purple-900/50 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60 transition flex items-center gap-1.5 text-xs font-bold shadow-2xs"
-                  title="Create a connected Kanban task from this note"
+                  onClick={() => setShowExportMenu((prev) => !prev)}
+                  className="px-2 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-300 transition flex items-center gap-1 text-xs font-semibold"
+                  title="Export note to PDF, Markdown, or HTML"
                 >
-                  <CheckSquare size={13} className="text-purple-600 dark:text-purple-400" />
-                  <span className="hidden sm:inline">Send to To-Do</span>
+                  <Download size={14} className="text-purple-600 dark:text-purple-400" />
+                  <span className="hidden md:inline">Export</span>
+                  <ChevronDown size={11} className="text-slate-400" />
                 </button>
 
-                {/* Notion-style Document Export Dropdown */}
-                <div className="relative" ref={exportMenuRef}>
-                  <button
-                    type="button"
-                    onClick={() => setShowExportMenu((prev) => !prev)}
-                    className="px-2 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-300 transition flex items-center gap-1 text-xs font-semibold"
-                    title="Export note to PDF, Markdown, or HTML"
+                {showExportMenu && (
+                  <div
+                    className="absolute right-0 top-full mt-1.5 w-60 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-100 backdrop-blur-md"
+                    onClick={(e) => e.stopPropagation()}
                   >
-                    <Download size={14} className="text-purple-600 dark:text-purple-400" />
-                    <span className="hidden sm:inline">Export</span>
-                    <ChevronDown size={11} className="text-slate-400" />
-                  </button>
+                    <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 border-b border-slate-100 dark:border-zinc-800/80 mb-1">
+                      Export & Share Document
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleExport('pdf')}
+                      className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-purple-50 dark:hover:bg-purple-950/50 hover:text-purple-600 dark:hover:text-purple-400 flex items-center gap-2.5 transition"
+                    >
+                      <Printer size={14} className="text-purple-500 shrink-0" />
+                      <div>
+                        <p className="leading-tight font-bold">Print / PDF</p>
+                        <p className="text-[10px] text-slate-400 font-normal">Save cleanly as PDF document</p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleExport('markdown')}
+                      className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 hover:text-indigo-600 dark:hover:text-indigo-400 flex items-center gap-2.5 transition"
+                    >
+                      <FileDown size={14} className="text-indigo-500 shrink-0" />
+                      <div>
+                        <p className="leading-tight font-bold">Markdown (.md)</p>
+                        <p className="text-[10px] text-slate-400 font-normal">Clean Markdown for GitHub/docs</p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleExport('html')}
+                      className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center gap-2.5 transition"
+                    >
+                      <Globe size={14} className="text-emerald-500 shrink-0" />
+                      <div>
+                        <p className="leading-tight font-bold">HTML Webpage (.html)</p>
+                        <p className="text-[10px] text-slate-400 font-normal">Standalone styled HTML</p>
+                      </div>
+                    </button>
+                    <div className="my-1 border-t border-slate-100 dark:border-zinc-800" />
+                    <button
+                      type="button"
+                      onClick={() => handleExport('copy-link')}
+                      className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-amber-50 dark:hover:bg-amber-950/50 hover:text-amber-600 dark:hover:text-amber-400 flex items-center gap-2.5 transition"
+                    >
+                      <Share2 size={14} className="text-amber-500 shrink-0" />
+                      <div>
+                        <p className="leading-tight font-bold">{activeNote.isPublic ? 'Copy Public Web Link' : 'Publish & Copy Link'}</p>
+                        <p className="text-[10px] text-slate-400 font-normal">Share live read-only link</p>
+                      </div>
+                    </button>
+                  </div>
+                )}
+              </div>
 
-                  {showExportMenu && (
+              {/* Share Button (Both Mobile & Desktop) */}
+              <button
+                onClick={() => {
+                  setShareTab('team');
+                  setShowShareModal(true);
+                }}
+                className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition ${
+                  activeNote.team || activeNote.collaborators?.length > 0 || activeNote.isPublic
+                    ? 'bg-purple-50 border-purple-200 text-purple-700 dark:bg-purple-950/40 dark:border-purple-800 dark:text-purple-300'
+                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700'
+                }`}
+                title="Share note"
+              >
+                <Users size={14} />
+                <span className="hidden xs:inline">Share</span>
+                {activeNote.collaborators?.length > 0 && (
+                  <span className="text-[10px] font-bold">({activeNote.collaborators.length})</span>
+                )}
+              </button>
+
+              {/* Desktop Delete button */}
+              {canDeleteNote && (
+                <button
+                  onClick={() => setNoteToDelete(activeNote)}
+                  className="hidden sm:flex p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition"
+                  title="Delete Note"
+                >
+                  <Trash2 size={15} />
+                </button>
+              )}
+
+              {/* Mobile "•••" More Actions Menu Button */}
+              <div className="sm:hidden relative">
+                <button
+                  type="button"
+                  onClick={() => setMobileActionsOpen(!mobileActionsOpen)}
+                  className="p-1.5 rounded-xl text-slate-500 hover:text-purple-600 dark:text-zinc-400 dark:hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition active:scale-95"
+                  title="More actions"
+                >
+                  <MoreVertical size={16} />
+                </button>
+
+                {/* Mobile Dropdown Menu */}
+                {mobileActionsOpen && (
+                  <>
                     <div
-                      className="absolute right-0 top-full mt-1.5 w-60 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-2xl p-1.5 z-50 animate-in fade-in zoom-in-95 duration-100 backdrop-blur-md"
+                      className="fixed inset-0 z-40 bg-black/40 backdrop-blur-xs"
+                      onClick={() => setMobileActionsOpen(false)}
+                    />
+                    <div
+                      className="fixed inset-x-3 bottom-20 z-50 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-2xl p-4 space-y-2 animate-in slide-in-from-bottom-5 duration-200 max-h-[75vh] overflow-y-auto"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 border-b border-slate-100 dark:border-zinc-800/80 mb-1">
-                        Export & Share Document
+                      <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-zinc-800">
+                        <div className="flex items-center gap-2">
+                          <span className="text-base">{activeNote.icon || '📝'}</span>
+                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate max-w-[200px]">
+                            {activeNote.title || 'Untitled'}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => setMobileActionsOpen(false)}
+                          className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200"
+                        >
+                          <X size={15} />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => handleExport('pdf')}
-                        className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-purple-50 dark:hover:bg-purple-950/50 hover:text-purple-600 dark:hover:text-purple-400 flex items-center gap-2.5 transition"
-                      >
-                        <Printer size={14} className="text-purple-500 shrink-0" />
-                        <div>
-                          <p className="leading-tight font-bold">Print / PDF</p>
-                          <p className="text-[10px] text-slate-400 font-normal">Save cleanly as PDF document</p>
+
+                      <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileActionsOpen(false);
+                            handleCreateTaskFromNote();
+                          }}
+                          className="flex items-center gap-2 p-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 text-xs font-semibold"
+                        >
+                          <CheckSquare size={14} className="text-purple-600" />
+                          <span>Send to To-Do</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileActionsOpen(false);
+                            handleSyncNote();
+                          }}
+                          className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 text-xs font-semibold"
+                        >
+                          <RefreshCw size={14} />
+                          <span>Sync Edits</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileActionsOpen(false);
+                            handleExport('pdf');
+                          }}
+                          className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 text-xs font-semibold"
+                        >
+                          <Printer size={14} />
+                          <span>Export PDF</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileActionsOpen(false);
+                            handleExport('markdown');
+                          }}
+                          className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 text-xs font-semibold"
+                        >
+                          <FileDown size={14} />
+                          <span>Export .md</span>
+                        </button>
+                      </div>
+
+                      {/* Folder selector on mobile */}
+                      <div className="pt-2 border-t border-slate-100 dark:border-zinc-800">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 block mb-1">
+                          Folder / Category
+                        </label>
+                        <select
+                          value={activeNote.folder || ''}
+                          onChange={(e) => updateActiveNoteField('folder', e.target.value)}
+                          disabled={!canEditNote}
+                          className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl p-2 text-xs font-semibold text-slate-800 dark:text-zinc-100 outline-none"
+                        >
+                          <option value="">Direct / Unfiled</option>
+                          {customFolders.map((f) => (
+                            <option key={f} value={f}>
+                              📁 {f}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* Document Stats */}
+                      <div className="flex items-center justify-between text-[11px] text-slate-400 dark:text-zinc-500 pt-1">
+                        <span>{wordCount} words • {readingTime} min read</span>
+                        <span>{saveStatus}</span>
+                      </div>
+
+                      {canDeleteNote && (
+                        <div className="pt-2 border-t border-slate-100 dark:border-zinc-800">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMobileActionsOpen(false);
+                              setNoteToDelete(activeNote);
+                            }}
+                            className="w-full flex items-center justify-center gap-2 p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 text-xs font-bold"
+                          >
+                            <Trash2 size={14} />
+                            <span>Delete Document</span>
+                          </button>
                         </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleExport('markdown')}
-                        className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 hover:text-indigo-600 dark:hover:text-indigo-400 flex items-center gap-2.5 transition"
-                      >
-                        <FileDown size={14} className="text-indigo-500 shrink-0" />
-                        <div>
-                          <p className="leading-tight font-bold">Markdown (.md)</p>
-                          <p className="text-[10px] text-slate-400 font-normal">Clean Markdown for GitHub/docs</p>
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleExport('html')}
-                        className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 hover:text-emerald-600 dark:hover:text-emerald-400 flex items-center gap-2.5 transition"
-                      >
-                        <Globe size={14} className="text-emerald-500 shrink-0" />
-                        <div>
-                          <p className="leading-tight font-bold">HTML Webpage (.html)</p>
-                          <p className="text-[10px] text-slate-400 font-normal">Standalone styled HTML</p>
-                        </div>
-                      </button>
-                      <div className="my-1 border-t border-slate-100 dark:border-zinc-800" />
-                      <button
-                        type="button"
-                        onClick={() => handleExport('copy-link')}
-                        className="w-full text-left px-2.5 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-zinc-200 hover:bg-amber-50 dark:hover:bg-amber-950/50 hover:text-amber-600 dark:hover:text-amber-400 flex items-center gap-2.5 transition"
-                      >
-                        <Share2 size={14} className="text-amber-500 shrink-0" />
-                        <div>
-                          <p className="leading-tight font-bold">{activeNote.isPublic ? 'Copy Public Web Link' : 'Publish & Copy Link'}</p>
-                          <p className="text-[10px] text-slate-400 font-normal">Share live read-only link with anyone</p>
-                        </div>
-                      </button>
+                      )}
                     </div>
-                  )}
-                </div>
-
-                {/* View Only Indicator */}
-                {!canEditNote && (
-                  <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 text-xs font-bold border border-amber-200 dark:border-amber-800/60 shadow-2xs">
-                    <Eye size={12} />
-                    <span>View Only</span>
-                  </div>
-                )}
-
-                {/* Collaborators Avatar Stack */}
-                {((activeNote.collaborators && activeNote.collaborators.length > 0) || !isOwner) && (
-                  <div
-                    onClick={() => {
-                      setShareTab('people');
-                      setShowShareModal(true);
-                    }}
-                    className="flex items-center -space-x-1.5 cursor-pointer hover:opacity-85 transition px-1"
-                    title="View collaborators"
-                  >
-                    <div
-                      className="w-6 h-6 rounded-full bg-gradient-to-tr from-amber-500 to-amber-600 text-white font-bold text-[10px] flex items-center justify-center ring-2 ring-white dark:ring-zinc-950 shadow-2xs"
-                      title={`Owner: ${activeNote.ownerInfo?.name || (isOwner ? 'You' : 'Document Owner')}`}
-                    >
-                      {activeNote.ownerInfo?.name ? activeNote.ownerInfo.name.charAt(0).toUpperCase() : 'O'}
-                    </div>
-                    {(activeNote.collaborators || []).slice(0, 3).map((collab) => (
-                      <div
-                        key={collab.email}
-                        className="w-6 h-6 rounded-full bg-gradient-to-tr from-indigo-500 to-violet-500 text-white font-bold text-[10px] flex items-center justify-center ring-2 ring-white dark:ring-zinc-950 shadow-2xs"
-                        title={`${collab.name || collab.email} (${collab.role === 'full' ? 'Full access' : collab.role === 'edit' ? 'Can edit' : 'Can view'})`}
-                      >
-                        {(collab.name || collab.email).charAt(0).toUpperCase()}
-                      </div>
-                    ))}
-                    {(activeNote.collaborators || []).length > 3 && (
-                      <div className="w-6 h-6 rounded-full bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-200 font-bold text-[9px] flex items-center justify-center ring-2 ring-white dark:ring-zinc-950">
-                        +{activeNote.collaborators.length - 3}
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                {/* Team or Personal Space Pill */}
-                {activeNote.team ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShareTab('team');
-                      setShowShareModal(true);
-                    }}
-                    className="px-2.5 py-1 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:hover:bg-purple-900/60 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-bold flex items-center gap-1.5 transition shadow-2xs"
-                    title="Shared with entire team workspace. Click to manage."
-                  >
-                    <Users size={12} />
-                    <span className="hidden sm:inline">Team:</span>
-                    <span>{activeNote.team.name || 'Team'}</span>
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShareTab('team');
-                      setShowShareModal(true);
-                    }}
-                    className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-600 dark:text-zinc-300 text-xs font-medium flex items-center gap-1.5 transition shadow-2xs"
-                    title="Private personal document. Click to share with team."
-                  >
-                    <Lock size={12} className="text-purple-500" />
-                    <span className="hidden sm:inline">Personal</span>
-                  </button>
-                )}
-
-                {/* Notion Style Share Button */}
-                <button
-                  onClick={() => {
-                    setShareTab('team');
-                    setShowShareModal(true);
-                  }}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition ${
-                    activeNote.team || activeNote.collaborators?.length > 0 || activeNote.isPublic
-                      ? 'bg-purple-50 border-purple-200 text-purple-700 dark:bg-purple-950/40 dark:border-purple-800 dark:text-purple-300'
-                      : 'bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700'
-                  }`}
-                >
-                  <Users size={13} />
-                  <span>
-                    Share{activeNote.collaborators?.length > 0 ? ` (${activeNote.collaborators.length})` : ''}
-                  </span>
-                </button>
-
-                {canDeleteNote && (
-                  <button
-                    onClick={() => setNoteToDelete(activeNote)}
-                    className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition"
-                    title="Delete Note"
-                  >
-                    <Trash2 size={15} />
-                  </button>
+                  </>
                 )}
               </div>
             </div>
+          </div>
 
             {/* Read-Only Notice Bar */}
             {!canEditNote && (
@@ -3755,7 +3818,7 @@ export const NotesPage = () => {
 
             {/* FORMATTING TOOLBAR (Hidden in View-Only Mode) */}
             {canEditNote && (
-            <div className="sticky top-0 z-10 border-b border-slate-200/80 dark:border-zinc-800/80 px-4 md:px-8 py-2 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md flex items-center gap-1 overflow-x-auto select-none shadow-2xs">
+            <div className="sticky top-0 z-10 border-b border-slate-200/80 dark:border-zinc-800/80 px-2 sm:px-4 md:px-8 py-1.5 sm:py-2 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md flex items-center gap-1 overflow-x-auto no-scrollbar select-none shadow-2xs">
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
@@ -4079,26 +4142,27 @@ export const NotesPage = () => {
             {/* SCROLLABLE DOCUMENT CANVAS */}
             <div className="flex-1 overflow-y-auto">
               <div
-                className={`mx-auto transition-all duration-300 pb-24 ${
-                  isComfortableWidth ? 'max-w-4xl px-6 md:px-12 pt-4' : 'w-full px-6 md:px-16 pt-4'
+                className={`mx-auto transition-all duration-300 pb-28 md:pb-24 ${
+                  isComfortableWidth ? 'max-w-4xl px-3.5 sm:px-6 md:px-12 pt-3 sm:pt-4' : 'w-full px-3.5 sm:px-6 md:px-16 pt-3 sm:pt-4'
                 }`}
               >
-                {/* PROPORTIONAL, COMPACT COVER BANNER (h-28 to h-36) */}
+                {/* PROPORTIONAL, COMPACT COVER BANNER (h-24 to h-36) */}
                 {activeNote.cover && activeNote.cover !== 'none' && (
                   <div
-                    className="h-28 md:h-36 rounded-2xl w-full mb-3 relative group overflow-hidden shadow-xs border border-slate-200/60 dark:border-zinc-800"
+                    className="h-24 sm:h-28 md:h-36 rounded-xl sm:rounded-2xl w-full mb-3 relative group overflow-hidden shadow-xs border border-slate-200/60 dark:border-zinc-800"
                     style={{ background: activeNote.cover }}
                   >
                     <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-black/10" />
 
                     {canEditNote && (
-                      <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition">
+                      <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
                         <button
                           onClick={() => setShowCoverPicker(true)}
                           className="px-2.5 py-1 rounded-xl bg-black/60 hover:bg-black/85 text-white text-xs font-semibold backdrop-blur-xs flex items-center gap-1 transition shadow-xs"
                         >
                           <Palette size={12} />
-                          <span>Change Cover</span>
+                          <span className="hidden xs:inline">Change Cover</span>
+                          <span className="inline xs:hidden">Cover</span>
                         </button>
 
                         <button
@@ -4242,7 +4306,7 @@ export const NotesPage = () => {
                   onChange={(e) => updateActiveNoteField('title', e.target.value)}
                   disabled={!canEditNote}
                   placeholder="Untitled Document"
-                  className={`w-full text-2xl md:text-4xl font-black text-slate-900 dark:text-white bg-transparent outline-none placeholder-slate-300 dark:placeholder-zinc-700 tracking-tight my-1 ${
+                  className={`w-full text-xl sm:text-3xl md:text-4xl font-black text-slate-900 dark:text-white bg-transparent outline-none placeholder-slate-300 dark:placeholder-zinc-700 tracking-tight my-1 ${
                     !canEditNote ? 'cursor-default' : ''
                   }`}
                 />
