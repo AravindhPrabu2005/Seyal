@@ -60,15 +60,17 @@ jobs:
           path: mobile/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
 
-      - name: Create or Update GitHub Release
+      - name: Publish to Public Seyal-Releases Repo
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
         with:
-          tag_name: android-latest
-          name: "Seyal Android App Release"
-          body: "Official Android APK build for Seyal - Unified Productivity Platform (Tasks, Notes, Habits, Focus, Alarms)."
+          repository: AravindhPrabu2005/Seyal-Releases
+          tag_name: v2.0.0
+          name: "Seyal Android App v2.0.0"
+          body: "Official Android APK release for Seyal — All-in-One Productivity Platform (Tasks, Notes, Habits, Focus, Alarms)."
           draft: false
           prerelease: false
+          make_latest: true
           files: mobile/android/app/build/outputs/apk/release/app-release.apk
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.RELEASES_PAT || secrets.GITHUB_TOKEN }}
