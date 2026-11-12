@@ -104,35 +104,6 @@ app.get(['/api/health', '/health'], (req, res) => {
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
     database: mongoose.connection.readyState === 1 ? 'connected (Atlas)' : 'fallback/offline',
-    dbError: lastDbError,
-  });
-});
-
-app.get('/api/diagnostics', async (req, res) => {
-  let dbError = lastDbError;
-  let dbSuccess = false;
-  try {
-    const conn = await connectDB();
-    dbSuccess = !!conn && mongoose.connection.readyState === 1;
-  } catch (err) {
-    dbError = { message: err.message, stack: err.stack };
-  }
-
-  let demoError = null;
-  try {
-    const demoUser = await userStore.findOne({ email: 'demo@seyal.app' });
-  } catch (err) {
-    demoError = { message: err.message, stack: err.stack };
-  }
-
-  res.json({
-    nodeVersion: process.version,
-    readyState: mongoose.connection.readyState,
-    dbSuccess,
-    dbError: dbError || lastDbError,
-    demoError,
-    hasMongoUriEnv: !!process.env.MONGODB_URI,
-    envKeys: Object.keys(process.env).filter(k => !k.includes('SECRET') && !k.includes('KEY')),
   });
 });
 
