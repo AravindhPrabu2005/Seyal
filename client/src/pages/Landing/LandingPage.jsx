@@ -25,6 +25,9 @@ import {
   Sliders,
   Play,
   Flame,
+  Smartphone,
+  Download,
+  Apple,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -77,6 +80,10 @@ export const LandingPage = () => {
 
           {/* Nav Links (Desktop) */}
           <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600 dark:text-zinc-400">
+            <a href="#download-app" className="hover:text-slate-900 dark:hover:text-white transition flex items-center gap-1.5">
+              <Smartphone size={15} className="text-indigo-600 dark:text-indigo-400" />
+              <span>Mobile App</span>
+            </a>
             <a href="#features" className="hover:text-slate-900 dark:hover:text-white transition">
               Features
             </a>
@@ -610,7 +617,133 @@ export const LandingPage = () => {
         </div>
       </section>
 
-      {/* 6. BOTTOM CALL TO ACTION */}
+      {/* 6. NATIVE MOBILE APP (REACT NATIVE APK & IOS) */}
+      <section id="download-app" className="py-14 sm:py-20 bg-slate-50 dark:bg-zinc-900/60 border-t border-b border-slate-200 dark:border-zinc-800">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="bg-gradient-to-br from-indigo-900 via-slate-900 to-zinc-950 rounded-3xl p-6 sm:p-12 text-white shadow-2xl border border-indigo-500/20 relative overflow-hidden">
+            {/* Ambient glows */}
+            <div className="absolute top-0 right-0 w-96 h-96 bg-indigo-500/10 blur-[100px] pointer-events-none rounded-full" />
+            <div className="absolute bottom-0 left-0 w-96 h-96 bg-emerald-500/10 blur-[100px] pointer-events-none rounded-full" />
+
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+              <div className="lg:col-span-7 space-y-5">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-xs font-bold">
+                  <Smartphone size={14} />
+                  <span>React Native • Android APK & iOS</span>
+                </div>
+
+                <h2 className="text-2xl sm:text-4xl font-black tracking-tight leading-tight">
+                  Carry your entire productivity OS right in your pocket.
+                </h2>
+
+                <p className="text-slate-300 text-xs sm:text-sm leading-relaxed max-w-xl">
+                  Built natively from the ground up for high-speed touch interactions. Lightning-fast task check-ins, Notion-grade offline notes, habit streaks, full-screen Pomodoro focus timer, and auditory alarms synced across all devices with AWS Lambda.
+                </p>
+
+                <div className="grid grid-cols-2 gap-3 pt-2 text-xs font-semibold text-slate-200">
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+                    <span>Real-time AWS Cloud Sync</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+                    <span>Native Smooth Gestures</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+                    <span>Vibration & Sound Feedback</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <CheckCircle2 size={15} className="text-emerald-400 shrink-0" />
+                    <span>100% Free & Open Ecosystem</span>
+                  </div>
+                </div>
+
+                {/* Download Actions */}
+                <div className="pt-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                  <a
+                    href="https://github.com/AravindhPrabu2005/Seyal/releases/download/android-latest/app-release.apk"
+                    className="px-6 py-3.5 rounded-2xl bg-indigo-500 hover:bg-indigo-400 text-white font-black text-sm shadow-lg shadow-indigo-500/25 transition flex items-center justify-center gap-2.5 active:scale-95 group"
+                  >
+                    <Download size={18} className="group-hover:translate-y-0.5 transition-transform" />
+                    <div className="text-left">
+                      <div className="text-[10px] text-indigo-100 font-semibold uppercase leading-none">Direct Download</div>
+                      <div className="text-sm font-black leading-tight">Android APK (.apk)</div>
+                    </div>
+                  </a>
+
+                  <a
+                    href="https://github.com/AravindhPrabu2005/Seyal/tree/main/mobile"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-6 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm border border-white/10 backdrop-blur-md transition flex items-center justify-center gap-2.5 active:scale-95"
+                  >
+                    <Smartphone size={18} />
+                    <div className="text-left">
+                      <div className="text-[10px] text-slate-300 font-semibold uppercase leading-none">Universal Native</div>
+                      <div className="text-sm font-black leading-tight">iOS & Android Source</div>
+                    </div>
+                  </a>
+                </div>
+
+                <p className="text-[11px] text-slate-400">
+                  Version 2.0.0 Native • Signed Universal Release • Compatible with Android 8.0+ & iOS 14+
+                </p>
+              </div>
+
+              {/* Phone Mockup Graphic */}
+              <div className="lg:col-span-5 flex justify-center">
+                <div className="relative w-64 sm:w-72 bg-zinc-900 border-4 border-zinc-700 rounded-[40px] p-3 shadow-2xl">
+                  {/* Speaker Notch */}
+                  <div className="w-20 h-4 bg-zinc-800 rounded-full mx-auto mb-3" />
+                  
+                  {/* Screen Content Preview */}
+                  <div className="bg-slate-900 rounded-[30px] p-4 space-y-3 border border-zinc-800">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-6 h-6 rounded-lg bg-indigo-600 flex items-center justify-center text-[10px] font-black">S</div>
+                        <span className="text-xs font-bold text-white">Seyal Mobile</span>
+                      </div>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono">AWS LIVE</span>
+                    </div>
+
+                    <div className="bg-zinc-800/80 p-2.5 rounded-xl border border-zinc-700/60">
+                      <div className="text-[10px] text-slate-400">Daily Streak</div>
+                      <div className="text-sm font-extrabold text-amber-400">🔥 12 Days Unbroken</div>
+                    </div>
+
+                    <div className="bg-zinc-800/80 p-2.5 rounded-xl border border-zinc-700/60 space-y-1.5">
+                      <div className="text-[10px] text-slate-400">Next Priority Task</div>
+                      <div className="text-xs font-bold text-white flex items-center gap-1.5">
+                        <span className="w-3.5 h-3.5 rounded bg-emerald-500 text-[9px] flex items-center justify-center text-black font-black">✓</span>
+                        <span>Deploy cross-platform mobile</span>
+                      </div>
+                    </div>
+
+                    <div className="bg-indigo-950/60 p-2.5 rounded-xl border border-indigo-800/40 text-center">
+                      <div className="text-lg font-black text-white">25:00</div>
+                      <div className="text-[9px] font-bold text-indigo-300 uppercase tracking-wide">Deep Focus Interval</div>
+                    </div>
+
+                    {/* Bottom Nav Simulation */}
+                    <div className="pt-2 border-t border-zinc-800 flex justify-between text-[11px] text-slate-400 px-2">
+                      <span className="text-indigo-400 font-bold">Tasks</span>
+                      <span>Docs</span>
+                      <span>Habits</span>
+                      <span>Focus</span>
+                      <span>Profile</span>
+                    </div>
+                  </div>
+                  {/* Home indicator bar */}
+                  <div className="w-24 h-1 bg-zinc-600 rounded-full mx-auto mt-3" />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 7. BOTTOM CALL TO ACTION */}
       <section className="relative bg-slate-900 text-white overflow-hidden">
         {/* Multi-Color Brand Hairline Top Accent */}
         <div className="h-1 w-full bg-gradient-to-r from-red-500 via-green-500 via-amber-400 to-blue-500" />
@@ -672,6 +805,10 @@ export const LandingPage = () => {
             <Link to="/pricing" className="hover:text-slate-900 dark:hover:text-white transition">
               Pricing Plans
             </Link>
+            <a href="#download-app" className="hover:text-slate-900 dark:hover:text-white transition flex items-center gap-1.5">
+              <Smartphone size={15} className="text-indigo-600 dark:text-indigo-400" />
+              <span>Mobile App</span>
+            </a>
             <a href="#features" className="hover:text-slate-900 dark:hover:text-white transition">
               Features
             </a>
