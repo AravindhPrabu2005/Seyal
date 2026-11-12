@@ -44,7 +44,7 @@ export const MobileNav = () => {
   return (
     <>
       {/* Bottom Sticky Nav for Mobile */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-zinc-950/95 border-t border-slate-200 dark:border-zinc-800 backdrop-blur-xl px-2 py-1.5 flex items-center justify-around">
+      <div className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-zinc-950/95 border-t border-slate-200 dark:border-zinc-800 backdrop-blur-xl px-2 pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] flex items-center justify-around shadow-lg">
         {PRIMARY_NAV.map((item) => {
           const Icon = item.icon;
           return (
@@ -88,11 +88,11 @@ export const MobileNav = () => {
       {menuOpen && (
         <div
           onClick={() => setMenuOpen(false)}
-          className="md:hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex flex-col justify-end p-4 animate-fade-in"
+          className="md:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex flex-col justify-end p-3 animate-fade-in"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 mb-14 shadow-2xl space-y-3"
+            className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 mb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] shadow-2xl space-y-3 max-h-[85vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-zinc-800">
               <Logo size={24} showText={true} textClassName="text-sm" />

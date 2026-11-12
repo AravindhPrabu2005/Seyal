@@ -164,25 +164,21 @@ export const Topbar = () => {
   const pageTitle = TITLES[location.pathname] || 'Seyal';
 
   return (
-    <header className="h-16 px-4 md:px-8 border-b border-slate-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md flex items-center justify-between sticky top-0 z-20 transition-colors">
+    <header className="h-14 sm:h-16 px-3 sm:px-6 md:px-8 border-b border-slate-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md flex items-center justify-between sticky top-0 z-20 transition-colors">
       {/* Title */}
-      <div className="flex items-center gap-3">
-        <div>
-          <h1 className="text-base md:text-lg font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-2">
-            <span>{pageTitle}</span>
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0 pr-1">
+        <div className="min-w-0">
+          <h1 className="text-sm sm:text-base md:text-lg font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-1.5 sm:gap-2 truncate">
+            <span className="truncate max-w-[120px] sm:max-w-[200px] md:max-w-none">{pageTitle}</span>
             {workspaceType === 'enterprise' ? (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800">
-                🏢 {activeOrg?.name || 'Enterprise Org'}
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 shrink-0">
+                🏢 {activeOrg?.name || 'Org'}
               </span>
             ) : workspaceType === 'team' ? (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                👥 {activeTeam?.name || 'Team Workspace'}
+              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
+                👥 {activeTeam?.name || 'Team'}
               </span>
-            ) : (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800">
-                🔒 Private Space
-              </span>
-            )}
+            ) : null}
           </h1>
           <p className="hidden md:block text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
             {currentTime.toLocaleDateString('en-US', {
@@ -203,16 +199,16 @@ export const Topbar = () => {
       </div>
 
       {/* Action Controls */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1 sm:gap-2 shrink-0">
         {/* Global Workspace Search Button */}
         <button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent('seyal_open_global_search'))}
-          title="Global Search across Notes, Tasks, Habits, Calendar & Actions (Ctrl+K)"
-          className="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800/80 border border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 text-xs font-medium transition cursor-pointer group"
+          title="Global Search (Ctrl+K)"
+          className="flex items-center gap-2 p-1.5 sm:px-3 sm:py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800/80 border border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 text-xs font-medium transition cursor-pointer group"
         >
           <Search size={14} className="text-purple-600 dark:text-purple-400 group-hover:scale-110 transition-transform" />
-          <span className="hidden md:inline">Search anything...</span>
+          <span className="hidden md:inline">Search...</span>
           <kbd className="hidden lg:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-bold bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded text-slate-400 dark:text-zinc-500 shadow-2xs">
             Ctrl K
           </kbd>
@@ -223,7 +219,7 @@ export const Topbar = () => {
           type="button"
           onClick={() => setShowPopover((prev) => !prev)}
           title="Open Quick Countdown Timer & Precision Stopwatch"
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition text-xs font-semibold cursor-pointer ${
+          className={`flex items-center gap-1.5 p-1.5 sm:px-3 sm:py-1.5 rounded-xl border transition text-xs font-semibold cursor-pointer ${
             timerRunning
               ? 'bg-amber-50 dark:bg-amber-950/60 border-amber-300 dark:border-amber-700 text-amber-700 dark:text-amber-300 animate-pulse'
               : swRunning
@@ -244,40 +240,21 @@ export const Topbar = () => {
           ) : (
             <>
               <Timer size={14} className="text-indigo-600 dark:text-indigo-400" />
-              <span className="hidden sm:inline">Timer & Stopwatch</span>
+              <span className="hidden sm:inline">Timer</span>
             </>
           )}
-        </button>
-
-        {/* Sound toggle */}
-        <button
-          onClick={() => setSoundEnabled(!soundEnabled)}
-          title={soundEnabled ? 'Mute Audio Chimes' : 'Enable Audio Chimes'}
-          className={`p-2 rounded-xl border transition ${
-            soundEnabled
-              ? 'bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-indigo-600 dark:text-indigo-400'
-              : 'bg-transparent border-transparent text-slate-400 dark:text-zinc-600'
-          }`}
-        >
-          {soundEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}
         </button>
 
         {/* 1-Click Clean Light / Dark Mode Toggle */}
         <button
           onClick={toggleTheme}
           title={isDark ? 'Switch to Clean White Light Mode' : 'Switch to Dark Mode'}
-          className="p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white transition flex items-center gap-1.5 text-xs font-semibold"
+          className="p-1.5 sm:p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white transition flex items-center gap-1.5 text-xs font-semibold"
         >
           {isDark ? (
-            <>
-              <Sun size={15} className="text-amber-400" />
-              <span className="hidden sm:inline">Light</span>
-            </>
+            <Sun size={15} className="text-amber-400" />
           ) : (
-            <>
-              <Moon size={15} className="text-indigo-600" />
-              <span className="hidden sm:inline">Dark</span>
-            </>
+            <Moon size={15} className="text-indigo-600" />
           )}
         </button>
 
@@ -286,39 +263,52 @@ export const Topbar = () => {
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent('seyal_open_voice_capture'))}
           title="Voice Quick-Capture & Audio Memo"
-          className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800/80 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer group"
+          className="p-1.5 sm:p-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800/80 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 transition cursor-pointer group"
         >
-          <Mic size={16} className="group-hover:scale-110 transition text-rose-500" />
+          <Mic size={15} className="group-hover:scale-110 transition text-rose-500" />
         </button>
 
-        {/* Keyboard Shortcuts Trigger */}
+        {/* Sound toggle (Hidden on small mobile screens to keep Topbar uncluttered) */}
+        <button
+          onClick={() => setSoundEnabled(!soundEnabled)}
+          title={soundEnabled ? 'Mute Audio Chimes' : 'Enable Audio Chimes'}
+          className={`hidden sm:flex p-2 rounded-xl border transition ${
+            soundEnabled
+              ? 'bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-indigo-600 dark:text-indigo-400'
+              : 'bg-transparent border-transparent text-slate-400 dark:text-zinc-600'
+          }`}
+        >
+          {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+        </button>
+
+        {/* Keyboard Shortcuts Trigger (Desktop only) */}
         <button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent('seyal_open_shortcuts'))}
           title="Keyboard Shortcuts (?)"
-          className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800/80 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
+          className="hidden md:flex p-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800/80 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
         >
-          <HelpCircle size={16} />
+          <HelpCircle size={15} />
         </button>
 
-        {/* Push Notification permission */}
+        {/* Push Notification permission (Tablet & Desktop) */}
         <button
           onClick={requestBrowserPermission}
           title="Enable Notifications"
-          className="p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition"
+          className="hidden md:flex p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition"
         >
-          <Bell size={16} />
+          <Bell size={15} />
         </button>
 
         {/* Profile Avatar */}
         <div
           onClick={() => navigate('/profile')}
-          className="cursor-pointer ml-1 flex items-center gap-2 p-1 pl-1.5 pr-2.5 rounded-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-600 transition"
+          className="cursor-pointer ml-0.5 sm:ml-1 flex items-center gap-1.5 p-0.5 sm:p-1 sm:pr-2.5 rounded-full bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-slate-400 dark:hover:border-zinc-600 transition"
         >
           <img
             src={user?.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${user?.name || 'User'}`}
             alt={user?.name}
-            className="w-7 h-7 rounded-full bg-slate-200 dark:bg-zinc-800 object-cover"
+            className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-slate-200 dark:bg-zinc-800 object-cover"
           />
           <span className="hidden sm:inline text-xs font-bold text-slate-800 dark:text-zinc-200">
             {user?.name?.split(' ')[0] || 'User'}

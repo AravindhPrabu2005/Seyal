@@ -3336,17 +3336,18 @@ export const NotesPage = () => {
         /* ============================================== */
         <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-zinc-950 h-full overflow-hidden relative">
           {/* Document Header & Action Bar */}
-          <div className="h-14 border-b border-slate-200/80 dark:border-zinc-800/80 px-4 md:px-8 flex items-center justify-between gap-4 shrink-0 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md relative z-30">
-            <div className="flex items-center gap-2 min-w-0">
+          <div className="h-14 border-b border-slate-200/80 dark:border-zinc-800/80 px-2 sm:px-4 md:px-8 flex items-center justify-between gap-2 shrink-0 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md relative z-30 overflow-x-auto no-scrollbar">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               {/* Back to Notes Homepage */}
               <button
                 type="button"
                 onClick={handleBackToHub}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-bold flex items-center gap-1.5 transition shadow-2xs group shrink-0"
+                className="px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition shadow-2xs group shrink-0"
                 title="Back to Notes Homepage"
               >
                 <ArrowLeft size={14} className="group-hover:-translate-x-0.5 transition" />
-                <span>Notes Home</span>
+                <span className="hidden sm:inline">Notes Home</span>
+                <span className="inline sm:hidden">Back</span>
               </button>
 
               {/* Sidebar Open/Close Toggle Button */}

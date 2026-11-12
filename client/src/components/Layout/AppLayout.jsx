@@ -111,7 +111,7 @@ export const AppLayout = () => {
       <ErrorBoundary title="Sidebar Error" description="Sidebar navigation encountered an issue.">
         <Sidebar />
       </ErrorBoundary>
-      <div className="flex-1 flex flex-col min-w-0 pb-16 md:pb-0 h-screen">
+      <div className="flex-1 flex flex-col min-w-0 pb-[calc(4.25rem+env(safe-area-inset-bottom,0px))] md:pb-0 h-screen overflow-hidden">
         <ErrorBoundary title="Topbar Navigation" fallback={<div className="h-14 border-b border-slate-200 dark:border-zinc-800 bg-white/50 dark:bg-zinc-900/50" />}>
           <Topbar />
         </ErrorBoundary>
@@ -119,7 +119,7 @@ export const AppLayout = () => {
           className={
             isNotesPage
               ? 'flex-1 flex flex-col min-w-0 overflow-hidden'
-              : 'flex-1 p-4 md:p-8 max-w-7xl w-full mx-auto overflow-y-auto'
+              : 'flex-1 p-3 sm:p-5 md:p-8 max-w-7xl w-full mx-auto overflow-y-auto'
           }
         >
           <ErrorBoundary title="Page Load Error" description="This view encountered an issue. Click below to reload or return to dashboard.">

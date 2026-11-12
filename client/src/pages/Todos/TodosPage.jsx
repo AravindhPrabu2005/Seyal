@@ -1586,7 +1586,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
       {/* RIGHT SLIDING DRAWER: MICROSOFT TO DO TASK INSPECTOR    */}
       {/* ======================================================== */}
       {activeTodo && (
-        <aside className="w-80 md:w-96 bg-white dark:bg-zinc-900 border-l border-slate-200 dark:border-zinc-800 fixed md:static inset-y-0 right-0 z-40 p-5 shadow-2xl md:shadow-none flex flex-col justify-between overflow-y-auto animate-in slide-in-from-right duration-200">
+        <aside className="w-full sm:w-80 md:w-96 bg-white dark:bg-zinc-900 border-l border-slate-200 dark:border-zinc-800 fixed md:static inset-y-0 right-0 z-50 p-4 sm:p-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-5 shadow-2xl md:shadow-none flex flex-col justify-between overflow-y-auto animate-in slide-in-from-right duration-200">
           <div className="space-y-5">
             {/* Drawer Header with Checkbox and Title */}
             <div className="flex items-start gap-3 border-b border-slate-100 dark:border-zinc-800 pb-4">

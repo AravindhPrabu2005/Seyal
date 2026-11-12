@@ -4,10 +4,22 @@
   "description": "Multi-user productivity suite featuring Dashboard, Calendar, Notes, Reminders, Alarms, Todos, Habit Tracker, Focus Timer, and Analytics.",
   "icons": [
     {
+      "src": "/logo-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
       "src": "/logo.png",
       "type": "image/png",
       "sizes": "512x512",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/logo-maskable.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
     },
     {
       "src": "/favicon.svg",

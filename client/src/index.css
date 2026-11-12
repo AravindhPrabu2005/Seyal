@@ -312,3 +312,30 @@
 .dark .placeholder-zinc-500::placeholder {
   color: #9ca3af !important;
 }
+
+/* Mobile Safe Area & Touch-Friendly Enhancements */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (max-width: 640px) {
+  input, select, textarea, button {
+    touch-action: manipulation;
+  }
+  
+  /* Prevent iOS / Android font auto-zoom on inputs */
+  input[type="text"],
+  input[type="email"],
+  input[type="password"],
+  input[type="date"],
+  input[type="time"],
+  input[type="search"],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
