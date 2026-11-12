@@ -1,45 +1,57 @@
 import mongoose from 'mongoose';
 import { setMongoActive } from '../storage/dataStore.js';
 
-let isConnecting = false;
 export let lastDbError = null;
+let cachedPromise = null;
+
+const DEFAULT_CLOUD_URI =
+  'mongodb://seyalDB:seyalDB@ac-aofn92g-shard-00-00.mmkdxsf.mongodb.net:27017,ac-aofn92g-shard-00-01.mmkdxsf.mongodb.net:27017,ac-aofn92g-shard-00-02.mmkdxsf.mongodb.net:27017/seyal?ssl=true&replicaSet=atlas-o9lu99-shard-0&authSource=admin';
 
 export const connectDB = async () => {
-  // Reuse existing connection if ready (crucial for AWS Lambda warm starts)
+  // If already connected (readyState 1), reuse connection immediately
   if (mongoose.connection.readyState === 1) {
     setMongoActive(true);
     return mongoose.connection;
   }
 
-  if (isConnecting) {
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    if (mongoose.connection.readyState === 1) {
-      setMongoActive(true);
-      return mongoose.connection;
+  // If a connection is already in flight, wait on the same promise
+  if (cachedPromise) {
+    try {
+      const conn = await cachedPromise;
+      if (mongoose.connection.readyState === 1) {
+        setMongoActive(true);
+        return conn;
+      }
+    } catch (e) {
+      cachedPromise = null;
     }
   }
 
-  const DEFAULT_CLOUD_URI =
-    'mongodb://seyalDB:seyalDB@ac-aofn92g-shard-00-00.mmkdxsf.mongodb.net:27017,ac-aofn92g-shard-00-01.mmkdxsf.mongodb.net:27017,ac-aofn92g-shard-00-02.mmkdxsf.mongodb.net:27017/seyal?ssl=true&replicaSet=atlas-o9lu99-shard-0&authSource=admin';
-
   const uri = process.env.MONGODB_URI || DEFAULT_CLOUD_URI;
-  
+
+  cachedPromise = (async () => {
+    try {
+      console.log(`[Seyal DB] Connecting to MongoDB Atlas...`);
+      const conn = await mongoose.connect(uri, {
+        serverSelectionTimeoutMS: 15000,
+        bufferCommands: true,
+      });
+      setMongoActive(true);
+      lastDbError = null;
+      console.log(`[Seyal DB] MongoDB Connected successfully: ${conn.connection.host}`);
+      return conn;
+    } catch (error) {
+      cachedPromise = null;
+      setMongoActive(false);
+      lastDbError = `${error.name}: ${error.message}`;
+      console.warn(`[Seyal DB] MongoDB connection error (${error.message}).`);
+      throw error;
+    }
+  })();
+
   try {
-    isConnecting = true;
-    console.log(`[Seyal DB] Connecting to MongoDB...`);
-    const conn = await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 8000,
-      bufferCommands: false,
-    });
-    setMongoActive(true);
-    isConnecting = false;
-    console.log(`[Seyal DB] MongoDB Connected successfully: ${conn.connection.host}`);
-    return conn;
+    return await cachedPromise;
   } catch (error) {
-    lastDbError = `${error.name}: ${error.message}`;
-    isConnecting = false;
-    setMongoActive(false);
-    console.warn(`[Seyal DB] MongoDB not reachable (${error.message}).`);
-    console.log(`[Seyal DB] Switching seamlessly to Embedded Datastore.`);
+    return null;
   }
 };

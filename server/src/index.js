@@ -88,6 +88,14 @@ if (process.env.NODE_ENV !== 'production') {
   app.use(morgan('dev'));
 }
 
+// Ensure DB is connected before handling API operations
+app.use(async (req, res, next) => {
+  if (req.url.startsWith('/api') && req.url !== '/api/health') {
+    await connectDB();
+  }
+  next();
+});
+
 // Health check and root status
 app.get(['/api/health', '/health'], (req, res) => {
   res.json({
