@@ -81,6 +81,37 @@ async function testLambdaHandler() {
   }
   console.log('✅ Stage-prefixed /default_stage/api/health returned 200 OK!');
 
+  // Test newly configured AWS route: /default/Seyal_Server/api/health
+  const mockSeyalServerEvent = {
+    version: '2.0',
+    routeKey: 'ANY /Seyal_Server/{proxy+}',
+    rawPath: '/default/Seyal_Server/api/health',
+    rawQueryString: '',
+    headers: {
+      accept: 'application/json',
+      host: '0ghmafww24.execute-api.eu-north-1.amazonaws.com',
+    },
+    requestContext: {
+      http: {
+        method: 'GET',
+        path: '/default/Seyal_Server/api/health',
+        protocol: 'HTTP/1.1',
+      },
+      stage: 'default',
+    },
+    isBase64Encoded: false,
+  };
+
+  console.log('\n3. Invoking handler with /default/Seyal_Server/api/health...');
+  const res3 = await handler(mockSeyalServerEvent, mockContext);
+  console.log('Seyal_Server Path Status:', res3.statusCode);
+  console.log('Seyal_Server Path Body:', res3.body);
+
+  if (res3.statusCode !== 200) {
+    throw new Error(`Expected status 200 but got ${res3.statusCode}`);
+  }
+  console.log('✅ /default/Seyal_Server/api/health returned 200 OK!');
+
   console.log('\n🎉 ALL LAMBDA SIMULATION TESTS PASSED!');
   process.exit(0);
 }

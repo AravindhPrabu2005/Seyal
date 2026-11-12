@@ -46,11 +46,20 @@ const PORT = process.env.PORT || 5000;
 // Connect to Database (with intelligent fallback)
 connectDB();
 
-// API Gateway stage prefix stripper middleware (handles /default_stage/api/... seamlessly)
+// Universal API Gateway Stage & Function Prefix Stripper (handles /default/Seyal_Server/api/..., /default_stage/..., etc.)
 app.use((req, res, next) => {
-  if (req.url.startsWith('/default_stage/')) {
-    req.url = req.url.slice('/default_stage'.length);
-  } else if (req.url === '/default_stage') {
+  const apiIndex = req.url.indexOf('/api');
+  if (apiIndex > 0) {
+    req.url = req.url.slice(apiIndex);
+  } else if (
+    req.url === '/default/Seyal_Server' ||
+    req.url === '/default/Seyal_Server/' ||
+    req.url === '/Seyal_Server' ||
+    req.url === '/Seyal_Server/' ||
+    req.url === '/default' ||
+    req.url === '/default/' ||
+    req.url.startsWith('/default_stage')
+  ) {
     req.url = '/';
   }
   next();
@@ -78,12 +87,13 @@ app.get(['/api/health', '/health'], (req, res) => {
   });
 });
 
-app.get('/', (req, res) => {
+app.get(['/', '/api'], (req, res) => {
   res.json({
     status: 'online',
     product: 'Seyal Productivity Platform API',
     version: '1.0.0',
     documentation: '/api/health',
+    database: mongoose.connection.readyState === 1 ? 'connected (Atlas)' : 'fallback/offline',
   });
 });
 

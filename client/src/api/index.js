@@ -1,4 +1,23 @@
-const API_BASE = import.meta.env.VITE_API_URL || '/api';
+// Cloud AWS Lambda API URL
+const CLOUD_API_BASE = 'https://0ghmafww24.execute-api.eu-north-1.amazonaws.com/default/Seyal_Server/api';
+
+// Automatic Environment Detection:
+// - If running on localhost / 127.0.0.1: uses local '/api' (proxied to http://localhost:5000)
+// - If running in the cloud (e.g. seyal-pro.vercel.app): automatically calls AWS Lambda
+const getApiBase = () => {
+  if (import.meta.env.VITE_API_URL) {
+    return import.meta.env.VITE_API_URL;
+  }
+  if (typeof window !== 'undefined') {
+    const host = window.location.hostname;
+    if (host === 'localhost' || host === '127.0.0.1' || host.startsWith('192.168.')) {
+      return '/api';
+    }
+  }
+  return CLOUD_API_BASE;
+};
+
+const API_BASE = getApiBase();
 
 export const getAuthToken = () => localStorage.getItem('seyal_token');
 export const setAuthToken = (token) => {
