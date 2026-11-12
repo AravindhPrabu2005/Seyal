@@ -60,6 +60,17 @@ jobs:
             --function-name Seyal_Server \
             --region eu-north-1
 
+      - name: Optimize Lambda Configuration & Environment Variables
+        continue-on-error: true
+        run: |
+          echo "Updating Seyal_Server Lambda configuration (30s timeout, 512MB memory, production environment)..."
+          aws lambda update-function-configuration \
+            --function-name Seyal_Server \
+            --timeout 30 \
+            --memory-size 512 \
+            --environment "Variables={NODE_ENV=production,JWT_SECRET=seyal_super_secret_jwt_token_key_productivity_2026,MONGODB_URI=\"mongodb://seyalDB:seyalDB@ac-aofn92g-shard-00-00.mmkdxsf.mongodb.net:27017,ac-aofn92g-shard-00-01.mmkdxsf.mongodb.net:27017,ac-aofn92g-shard-00-02.mmkdxsf.mongodb.net:27017/seyal?ssl=true&replicaSet=atlas-o9lu99-shard-0&authSource=admin\"}" \
+            --region eu-north-1 || true
+
       - name: Auto-Configure API Gateway Routes & Permissions
         continue-on-error: true
         run: |

@@ -18,13 +18,16 @@ export const connectDB = async () => {
     }
   }
 
-  const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/seyal';
+  const DEFAULT_CLOUD_URI =
+    'mongodb://seyalDB:seyalDB@ac-aofn92g-shard-00-00.mmkdxsf.mongodb.net:27017,ac-aofn92g-shard-00-01.mmkdxsf.mongodb.net:27017,ac-aofn92g-shard-00-02.mmkdxsf.mongodb.net:27017/seyal?ssl=true&replicaSet=atlas-o9lu99-shard-0&authSource=admin';
+
+  const uri = process.env.MONGODB_URI || DEFAULT_CLOUD_URI;
   
   try {
     isConnecting = true;
     console.log(`[Seyal DB] Connecting to MongoDB...`);
     const conn = await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 5000,
+      serverSelectionTimeoutMS: 8000,
       bufferCommands: false,
     });
     setMongoActive(true);
