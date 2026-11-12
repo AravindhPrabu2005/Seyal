@@ -205,7 +205,8 @@ router.post('/demo', async (req, res) => {
     console.error('Demo login error:', error);
     return res.status(500).json({
       success: false,
-      message: 'Server error during demo login.',
+      message: error.message || 'Server error during demo login.',
+      details: error.stack,
     });
   }
 });

@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { setMongoActive } from '../storage/dataStore.js';
 
 let isConnecting = false;
+export let lastDbError = null;
 
 export const connectDB = async () => {
   // Reuse existing connection if ready (crucial for AWS Lambda warm starts)
@@ -35,6 +36,7 @@ export const connectDB = async () => {
     console.log(`[Seyal DB] MongoDB Connected successfully: ${conn.connection.host}`);
     return conn;
   } catch (error) {
+    lastDbError = `${error.name}: ${error.message}`;
     isConnecting = false;
     setMongoActive(false);
     console.warn(`[Seyal DB] MongoDB not reachable (${error.message}).`);
