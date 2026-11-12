@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import cors from 'cors';
 import morgan from 'morgan';
 import dotenv from 'dotenv';
@@ -45,6 +46,16 @@ const PORT = process.env.PORT || 5000;
 // Connect to Database (with intelligent fallback)
 connectDB();
 
+// API Gateway stage prefix stripper middleware (handles /default_stage/api/... seamlessly)
+app.use((req, res, next) => {
+  if (req.url.startsWith('/default_stage/')) {
+    req.url = req.url.slice('/default_stage'.length);
+  } else if (req.url === '/default_stage') {
+    req.url = '/';
+  }
+  next();
+});
+
 // Middleware
 app.use(cors({
   origin: true,
@@ -56,13 +67,23 @@ if (process.env.NODE_ENV !== 'production') {
   app.use(morgan('dev'));
 }
 
-// Health check
-app.get('/api/health', (req, res) => {
+// Health check and root status
+app.get(['/api/health', '/health'], (req, res) => {
   res.json({
     status: 'online',
     product: 'Seyal - All-in-One Productivity Platform',
     timestamp: new Date().toISOString(),
     uptime: process.uptime(),
+    database: mongoose.connection.readyState === 1 ? 'connected (Atlas)' : 'fallback/offline',
+  });
+});
+
+app.get('/', (req, res) => {
+  res.json({
+    status: 'online',
+    product: 'Seyal Productivity Platform API',
+    version: '1.0.0',
+    documentation: '/api/health',
   });
 });
 
@@ -216,9 +237,15 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Start Server (Only when run directly, not in serverless / AWS Lambda)
-const isLambda = !!process.env.AWS_LAMBDA_FUNCTION_NAME || !!process.env.LAMBDA_TASK_ROOT;
-if (!isLambda) {
+// Start Server (Only when run directly from CLI, e.g. "node src/index.js")
+import { pathToFileURL } from 'url';
+const isDirectRun = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+const isServerless =
+  !!process.env.AWS_LAMBDA_FUNCTION_NAME ||
+  !!process.env.LAMBDA_TASK_ROOT ||
+  !!process.env.IS_SERVERLESS;
+
+if (isDirectRun && !isServerless) {
   app.listen(PORT, () => {
     console.log(`🚀 [Seyal Server] Running smoothly on http://localhost:${PORT}`);
   });

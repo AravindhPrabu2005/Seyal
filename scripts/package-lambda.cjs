@@ -31,7 +31,8 @@ const copyRecursive = (src, dest) => {
   }
 };
 
-console.log('1. Copying source files (lambda.js, src/, package.json)...');
+console.log('1. Copying source files (index.js, lambda.js, src/, package.json)...');
+fs.copyFileSync(path.join(serverDir, 'index.js'), path.join(buildDir, 'index.js'));
 fs.copyFileSync(path.join(serverDir, 'lambda.js'), path.join(buildDir, 'lambda.js'));
 fs.copyFileSync(path.join(serverDir, 'package.json'), path.join(buildDir, 'package.json'));
 if (fs.existsSync(path.join(serverDir, 'package-lock.json'))) {
