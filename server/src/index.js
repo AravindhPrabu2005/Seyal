@@ -216,7 +216,12 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Start Server
-app.listen(PORT, () => {
-  console.log(`🚀 [Seyal Server] Running smoothly on http://localhost:${PORT}`);
-});
+// Start Server (Only when run directly, not in serverless / AWS Lambda)
+const isLambda = !!process.env.AWS_LAMBDA_FUNCTION_NAME || !!process.env.LAMBDA_TASK_ROOT;
+if (!isLambda) {
+  app.listen(PORT, () => {
+    console.log(`🚀 [Seyal Server] Running smoothly on http://localhost:${PORT}`);
+  });
+}
+
+export default app;
