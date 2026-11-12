@@ -60,6 +60,55 @@ jobs:
             --function-name Seyal_Server \
             --region eu-north-1
 
+      - name: Auto-Configure API Gateway Routes & Permissions
+        continue-on-error: true
+        run: |
+          API_ID="0ghmafww24"
+          REGION="eu-north-1"
+
+          echo "=== Fetching API Gateway Integrations ==="
+          INTEGRATIONS=$(aws apigatewayv2 get-integrations --api-id "$API_ID" --region "$REGION" --output json)
+          echo "$INTEGRATIONS"
+
+          INTEGRATION_ID=$(echo "$INTEGRATIONS" | jq -r '.Items[0].IntegrationId // empty')
+          echo "Found Integration ID: $INTEGRATION_ID"
+
+          if [ -n "$INTEGRATION_ID" ]; then
+            echo "=== Fetching Current Routes ==="
+            ROUTES=$(aws apigatewayv2 get-routes --api-id "$API_ID" --region "$REGION" --output json)
+            echo "$ROUTES"
+
+            if ! echo "$ROUTES" | grep -q 'Seyal_Server/{proxy+}'; then
+              echo "Creating route: ANY /Seyal_Server/{proxy+}"
+              aws apigatewayv2 create-route \
+                --api-id "$API_ID" \
+                --route-key "ANY /Seyal_Server/{proxy+}" \
+                --target "integrations/$INTEGRATION_ID" \
+                --region "$REGION" || true
+            fi
+
+            if ! echo "$ROUTES" | grep -q '\$default'; then
+              echo "Creating route: \$default"
+              aws apigatewayv2 create-route \
+                --api-id "$API_ID" \
+                --route-key '$default' \
+                --target "integrations/$INTEGRATION_ID" \
+                --region "$REGION" || true
+            fi
+
+            ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text 2>/dev/null || echo "")
+            if [ -n "$ACCOUNT_ID" ]; then
+              echo "Adding Lambda invoke permission for API Gateway..."
+              aws lambda add-permission \
+                --function-name Seyal_Server \
+                --statement-id "apigateway-proxy-permission" \
+                --action lambda:InvokeFunction \
+                --principal apigateway.amazonaws.com \
+                --source-arn "arn:aws:execute-api:$REGION:$ACCOUNT_ID:$API_ID/*/*" \
+                --region "$REGION" || true
+            fi
+          fi
+
       - name: Confirm Deployment
         run: |
           echo "🎉 Successfully deployed Seyal_Server to AWS Lambda (eu-north-1)!"

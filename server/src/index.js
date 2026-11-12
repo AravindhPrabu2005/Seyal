@@ -47,21 +47,29 @@ const PORT = process.env.PORT || 5000;
 // Connect to Database (with intelligent fallback)
 connectDB();
 
-// Universal API Gateway Stage & Function Prefix Stripper (handles /default/Seyal_Server/api/..., /default_stage/..., etc.)
+// Universal API Gateway Stage & Function Prefix Stripper
 app.use((req, res, next) => {
+  const prefixes = [
+    '/default/Seyal_Server',
+    '/default_stage/Seyal_Server',
+    '/default_stage',
+    '/default',
+    '/Seyal_Server',
+  ];
+  for (const prefix of prefixes) {
+    if (req.url === prefix || req.url === prefix + '/') {
+      req.url = '/';
+      break;
+    }
+    if (req.url.startsWith(prefix + '/')) {
+      req.url = req.url.slice(prefix.length);
+      break;
+    }
+  }
+
   const apiIndex = req.url.indexOf('/api');
   if (apiIndex > 0) {
     req.url = req.url.slice(apiIndex);
-  } else if (
-    req.url === '/default/Seyal_Server' ||
-    req.url === '/default/Seyal_Server/' ||
-    req.url === '/Seyal_Server' ||
-    req.url === '/Seyal_Server/' ||
-    req.url === '/default' ||
-    req.url === '/default/' ||
-    req.url.startsWith('/default_stage')
-  ) {
-    req.url = '/';
   }
   next();
 });
@@ -70,7 +78,10 @@ app.use((req, res, next) => {
 app.use(cors({
   origin: true,
   credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
 }));
+app.options('*', cors());
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
 if (process.env.NODE_ENV !== 'production') {
