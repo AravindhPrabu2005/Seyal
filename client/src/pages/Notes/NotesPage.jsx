@@ -3521,23 +3521,23 @@ export const NotesPage = () => {
                 )}
               </div>
 
-              {/* Share Button (Both Mobile & Desktop) */}
+              {/* Share Button (Distinct & Prominent on Mobile & Desktop) */}
               <button
                 onClick={() => {
-                  setShareTab('team');
+                  setShareTab('web');
                   setShowShareModal(true);
                 }}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 border transition ${
-                  activeNote.team || activeNote.collaborators?.length > 0 || activeNote.isPublic
-                    ? 'bg-purple-50 border-purple-200 text-purple-700 dark:bg-purple-950/40 dark:border-purple-800 dark:text-purple-300'
-                    : 'bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 border-slate-200 dark:border-zinc-700'
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition active:scale-95 ${
+                  activeNote.isPublic
+                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                    : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:border-indigo-800/80 dark:text-indigo-300'
                 }`}
-                title="Share note"
+                title="Share & Publish note"
               >
-                <Users size={14} />
-                <span className="hidden xs:inline">Share</span>
-                {activeNote.collaborators?.length > 0 && (
-                  <span className="text-[10px] font-bold">({activeNote.collaborators.length})</span>
+                <Share2 size={14} className={activeNote.isPublic ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'} />
+                <span>Share</span>
+                {activeNote.isPublic && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" title="Published to web" />
                 )}
               </button>
 
@@ -3590,6 +3590,19 @@ export const NotesPage = () => {
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMobileActionsOpen(false);
+                            setShareTab('web');
+                            setShowShareModal(true);
+                          }}
+                          className="flex items-center gap-2 p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-xs font-bold border border-indigo-200/80 dark:border-indigo-800/60"
+                        >
+                          <Share2 size={14} className="text-indigo-600 dark:text-indigo-400" />
+                          <span>Share / Publish</span>
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => {
@@ -5409,6 +5422,19 @@ export const NotesPage = () => {
                         <span>{copiedLink ? 'Copied' : 'Copy Web Link'}</span>
                       </button>
                     </div>
+
+                    {/* WhatsApp 1-Tap Direct Share */}
+                    <a
+                      href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
+                        (activeNote.title || 'Note') + ' — ' + publicUrl
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition active:scale-95"
+                    >
+                      <Share2 size={14} />
+                      <span>Share Directly to WhatsApp</span>
+                    </a>
 
                     <a
                       href={publicUrl}

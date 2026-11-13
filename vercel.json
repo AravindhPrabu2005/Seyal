@@ -3,6 +3,10 @@
   "outputDirectory": "client/dist",
   "rewrites": [
     {
+      "source": "/share/note/:shareId",
+      "destination": "/api/share-note?shareId=:shareId"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
