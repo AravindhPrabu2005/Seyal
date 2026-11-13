@@ -43,8 +43,10 @@ import {
 import confetti from 'canvas-confetti';
 import { api } from '../../api';
 import { useNotification } from '../../context/NotificationContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { sounds } from '../../utils/audio';
 import { parseNaturalLanguageTask } from '../../utils/nlpTaskParser';
+import { TeamTodosView } from '../../components/Teams/TeamTodosView';
 
 // Microsoft To Do Smart Views
 const SMART_VIEWS = [
@@ -56,6 +58,13 @@ const SMART_VIEWS = [
 ];
 
 export const TodosPage = () => {
+  const { workspaceType } = useWorkspace();
+  const isTeamWorkspace = workspaceType === 'team' || workspaceType === 'enterprise';
+
+  if (isTeamWorkspace) {
+    return <TeamTodosView />;
+  }
+
   const { toast } = useNotification();
   const location = useLocation();
   const navigate = useNavigate();

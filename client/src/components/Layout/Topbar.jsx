@@ -162,7 +162,12 @@ export const Topbar = () => {
     return () => clearInterval(timer);
   }, []);
 
-  const pageTitle = TITLES[location.pathname] || 'Seyal';
+  let pageTitle = TITLES[location.pathname] || 'Seyal';
+  if (location.pathname === '/todos') {
+    pageTitle = workspaceType === 'team' || workspaceType === 'enterprise'
+      ? `${activeTeam?.name || 'Team'} Work & Tasks`
+      : 'Personal To-Do';
+  }
 
   return (
     <header className="h-14 sm:h-16 px-3 sm:px-6 md:px-8 border-b border-slate-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md flex items-center justify-between sticky top-0 z-20 transition-colors">
