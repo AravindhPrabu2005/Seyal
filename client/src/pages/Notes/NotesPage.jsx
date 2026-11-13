@@ -171,54 +171,26 @@ export const NotesPage = () => {
   const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
 
   // Team Workspaces & Space Separation (Personal vs Team)
+  // Team Workspaces & Space Separation (Strictly Isolated by Workspace Context)
   const { workspaceType, activeTeamId, activeTeam, teams: contextTeams } = useWorkspace();
   const [teams, setTeams] = useState([]);
-  const [activeSpace, setActiveSpace] = useState(() => {
-    return workspaceType === 'team' || workspaceType === 'enterprise' ? 'team' : 'personal';
-  });
-  const [selectedTeamId, setSelectedTeamId] = useState(() => activeTeamId || '');
   const [sharingTeam, setSharingTeam] = useState(false);
 
-  // Synchronize when the user switches workspaces in the main sidebar
-  useEffect(() => {
-    if (workspaceType === 'team' || workspaceType === 'enterprise') {
-      setActiveSpace('team');
-      if (activeTeamId) setSelectedTeamId(activeTeamId);
-    } else {
-      setActiveSpace('personal');
-    }
-  }, [workspaceType, activeTeamId]);
+  const isTeamWorkspace = workspaceType === 'team' || workspaceType === 'enterprise';
+  const activeSpace = isTeamWorkspace ? 'team' : 'personal';
+  const selectedTeamId = isTeamWorkspace ? (activeTeamId || teams[0]?._id || null) : null;
 
   useEffect(() => {
     if (contextTeams && contextTeams.length > 0) {
       setTeams(contextTeams);
-      if (!selectedTeamId) setSelectedTeamId(activeTeamId || contextTeams[0]._id);
     }
-  }, [contextTeams, activeTeamId]);
+  }, [contextTeams]);
 
-  const handleSwitchSpace = (newSpace) => {
-    sounds.playClick();
-    setActiveSpace(newSpace);
-    setSelectedFolderFilter('all');
-    if (activeNote) {
-      const isTeam = Boolean(activeNote.team || activeNote.teamId);
-      if ((newSpace === 'personal' && isTeam) || (newSpace === 'team' && !isTeam)) {
-        setSelectedNoteId(null);
-        navigate('/notes');
-      }
-    }
-  };
-
-  const handleSelectTeam = (tId) => {
-    setSelectedTeamId(tId);
-    if (activeNote) {
-      const noteTeamId = (activeNote.team?._id || activeNote.team || activeNote.teamId)?.toString();
-      if (noteTeamId !== tId.toString()) {
-        setSelectedNoteId(null);
-        navigate('/notes');
-      }
-    }
-  };
+  // Synchronize when switching workspaces in sidebar
+  useEffect(() => {
+    setSelectedNoteId(null);
+    fetchNotes();
+  }, [workspaceType, activeTeamId]);
 
   // Search Engine & Spotlight (Ctrl+K)
   const [searchScope, setSearchScope] = useState('all'); // 'all' | 'title' | 'content'
@@ -347,7 +319,13 @@ export const NotesPage = () => {
 
   const fetchNotes = async () => {
     try {
-      const res = await api.getNotes();
+      const isTeam = workspaceType === 'team' || workspaceType === 'enterprise';
+      const targetTeamId = isTeam ? (activeTeamId || teams[0]?._id) : null;
+      const params = isTeam
+        ? { space: 'team', ...(targetTeamId ? { teamId: targetTeamId } : {}) }
+        : { space: 'personal' };
+
+      const res = await api.getNotes(params);
       let list = res.data || [];
 
       // Support opening specific note via URL param e.g. /notes?id=xyz or /notes?share=n_xyz
@@ -3028,93 +3006,44 @@ export const NotesPage = () => {
         /* ============================================== */
         <div className="flex-1 flex flex-col h-full bg-slate-50/60 dark:bg-zinc-950 overflow-y-auto">
           <div className="max-w-7xl mx-auto w-full px-3.5 sm:px-6 md:px-10 py-4 sm:py-8 space-y-3.5 sm:space-y-5">
-            {/* 0. SPACE SELECTOR: Personal Space vs Team Space */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-1 sm:p-1.5 bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-2xl shadow-2xs">
-              <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-zinc-800/80 rounded-xl w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => handleSwitchSpace('personal')}
-                  className={`flex-1 sm:flex-initial px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                    activeSpace === 'personal'
-                      ? 'bg-white dark:bg-zinc-900 text-purple-600 dark:text-purple-400 shadow-2xs'
-                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <User size={13} />
-                  <span>Personal<span className="hidden xs:inline"> Space</span></span>
-                  <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                      activeSpace === 'personal'
-                        ? 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300'
-                        : 'bg-slate-200 dark:bg-zinc-700 text-slate-600 dark:text-zinc-400'
-                    }`}
-                  >
-                    {personalNotesCount}
-                  </span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSwitchSpace('team')}
-                  className={`flex-1 sm:flex-initial px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                    activeSpace === 'team'
-                      ? 'bg-purple-600 text-white shadow-2xs'
-                      : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <Users size={13} />
-                  <span>Team<span className="hidden xs:inline"> Space</span></span>
-                  <span
-                    className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                      activeSpace === 'team'
-                        ? 'bg-purple-700 text-purple-100'
-                        : 'bg-slate-200 dark:bg-zinc-700 text-slate-600 dark:text-zinc-400'
-                    }`}
-                  >
-                    {teamNotesCount}
-                  </span>
-                </button>
+            {/* Dedicated Workspace Hub Header (100% Isolated) */}
+            {isTeamWorkspace ? (
+              <div className="flex items-center justify-between p-3 bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-2xl shadow-2xs">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 flex items-center justify-center font-bold text-sm">
+                    {activeTeam?.icon || '👥'}
+                  </div>
+                  <div>
+                    <h2 className="text-xs font-bold text-slate-900 dark:text-zinc-100">
+                      {activeTeam?.name || 'Team Workspace'} Documents
+                    </h2>
+                    <p className="text-[10px] text-slate-400 dark:text-zinc-500">
+                      Collaborative knowledge base for team members
+                    </p>
+                  </div>
+                </div>
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300">
+                  {currentSpaceNotes.length} team documents
+                </span>
               </div>
-
-              {/* Space Context Details & Switcher */}
-              {activeSpace === 'team' ? (
-                <div className="flex items-center gap-2 pr-2">
-                  {teams.length > 0 ? (
-                    <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
-                      <span className="text-[11px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider hidden sm:inline">
-                        Active Team:
-                      </span>
-                      <select
-                        value={selectedTeamId}
-                        onChange={(e) => handleSelectTeam(e.target.value)}
-                        className="bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 text-xs font-bold rounded-xl px-2.5 py-1.5 outline-none cursor-pointer shadow-2xs flex-1 sm:flex-initial"
-                      >
-                        {teams.map((t) => (
-                          <option key={t._id} value={t._id}>
-                            {t.icon || '👥'} {t.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => navigate('/team/dashboard')}
-                      className="text-xs font-bold text-purple-600 dark:text-purple-400 hover:underline flex items-center gap-1"
-                    >
-                      <Plus size={12} /> Create Team Workspace
-                    </button>
-                  )}
+            ) : (
+              <div className="flex items-center justify-between p-3 bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-2xl shadow-2xs">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-zinc-800 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+                    <FileText size={16} />
+                  </div>
+                  <div>
+                    <h2 className="text-xs font-bold text-slate-900 dark:text-zinc-100">Personal Notes</h2>
+                    <p className="text-[10px] text-slate-400 dark:text-zinc-500">
+                      Private documents and personal knowledge base
+                    </p>
+                  </div>
                 </div>
-              ) : (
-                <div className="flex items-center gap-1.5 text-xs text-slate-400 dark:text-zinc-500 pr-2">
-                  <Lock size={12} className="text-purple-500" />
-                  <span className="text-[11px] font-medium hidden sm:inline">
-                    Personal notes are private to you only
-                  </span>
-                </div>
-              )}
-            </div>
+                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400">
+                  {currentSpaceNotes.length} notes
+                </span>
+              </div>
+            )}
 
             {/* 1. SaaS Quick Actions, Templates, Omnibar Search & Controls */}
             <div className="flex flex-col gap-3 pb-3 border-b border-slate-200/80 dark:border-zinc-800">
