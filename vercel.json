@@ -7,7 +7,7 @@
       "destination": "/api/share-note?shareId=:shareId"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ]
