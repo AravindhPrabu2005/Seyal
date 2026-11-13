@@ -18,6 +18,8 @@ import {
   Lock,
   X,
   DollarSign,
+  CreditCard,
+  Ticket,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -53,6 +55,13 @@ const ENTERPRISE_NAV = [
   { path: '/team/members', label: 'Members Directory', icon: Users },
 ];
 
+const SALES_NAV = [
+  { path: '/sales?tab=overview', label: 'Overview & Velocity', icon: BarChart3, tab: 'overview' },
+  { path: '/sales?tab=crm', label: 'Customer CRM & Storage', icon: Users, tab: 'crm' },
+  { path: '/sales?tab=pricing', label: 'Pricing & Plans', icon: CreditCard, tab: 'pricing' },
+  { path: '/sales?tab=coupons', label: 'Coupons & Discounts', icon: Ticket, tab: 'coupons' },
+];
+
 export const Sidebar = () => {
   const { user, logout } = useAuth();
   const { workspaceType, switchWorkspace } = useWorkspace();
@@ -84,18 +93,15 @@ export const Sidebar = () => {
     navigate('/auth');
   };
 
-  const isSalesUser = user?.role === 'sales' || user?.email === 'sales@email.com' || user?.role === 'admin';
+  const isSalesOnly = user?.role === 'sales' || user?.email === 'sales@email.com';
 
-  let baseNav =
-    workspaceType === 'enterprise'
-      ? ENTERPRISE_NAV
-      : workspaceType === 'team'
-      ? TEAM_NAV
-      : PERSONAL_NAV;
-
-  const navItems = isSalesUser
-    ? [{ path: '/sales', label: 'Sales & CRM Hub', icon: DollarSign }, ...baseNav]
-    : baseNav;
+  const navItems = isSalesOnly
+    ? SALES_NAV
+    : workspaceType === 'enterprise'
+    ? ENTERPRISE_NAV
+    : workspaceType === 'team'
+    ? TEAM_NAV
+    : PERSONAL_NAV;
 
   return (
     <>
@@ -152,26 +158,42 @@ export const Sidebar = () => {
         {/* Multi-Color Brand Hairline Accent */}
         <div className="h-0.5 w-full bg-gradient-to-r from-red-500 via-green-500 via-amber-400 to-blue-500 opacity-60 rounded-full mb-3" />
 
-        {/* Workspace Switcher */}
-        <WorkspaceSwitcher className="mb-3" />
-
-        {workspaceType !== 'personal' && (
-          <div className="mb-3 px-1">
-            <button
-              onClick={() => {
-                switchWorkspace('personal');
-                setMobileOpen(false);
-              }}
-              className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-50/80 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200/60 dark:border-indigo-800/40 transition"
-              title="Personal tasks, habits, alarms, and notes are kept strictly private to you"
-            >
-              <span className="flex items-center gap-1.5">
-                <Lock className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
-                <span>Private Workspace</span>
+        {/* Workspace Switcher or Sales Console Badge */}
+        {isSalesOnly ? (
+          <div className="mb-3 px-3 py-2.5 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/40">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                Sales & Revenue Console
               </span>
-              <span className="text-[10px] font-bold opacity-75">Switch →</span>
-            </button>
+            </div>
+            <p className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5">
+              Customer CRM & Pricing Operations
+            </p>
           </div>
+        ) : (
+          <>
+            <WorkspaceSwitcher className="mb-3" />
+
+            {workspaceType !== 'personal' && (
+              <div className="mb-3 px-1">
+                <button
+                  onClick={() => {
+                    switchWorkspace('personal');
+                    setMobileOpen(false);
+                  }}
+                  className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-indigo-50/80 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border border-indigo-200/60 dark:border-indigo-800/40 transition"
+                  title="Personal tasks, habits, alarms, and notes are kept strictly private to you"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Lock className="w-3 h-3 text-indigo-600 dark:text-indigo-400" />
+                    <span>Private Workspace</span>
+                  </span>
+                  <span className="text-[10px] font-bold opacity-75">Switch →</span>
+                </button>
+              </div>
+            )}
+          </>
         )}
 
         {/* Navigation List */}
@@ -218,46 +240,48 @@ export const Sidebar = () => {
           })}
         </nav>
 
-        {/* Workspace Plan Tier Card */}
-        <div className="pt-2">
-          <div
-            onClick={() => {
-              setMobileOpen(false);
-              navigate('/pricing');
-            }}
-            className="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500 transition cursor-pointer group shadow-2xs"
-            title="Change or explore workspace plans"
-          >
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                Workspace Tier
-              </span>
-              <span
-                className={`text-[9px] font-extrabold px-1.5 py-0.2 rounded uppercase ${
-                  user?.plan === 'enterprise'
-                    ? 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300'
+        {/* Workspace Plan Tier Card (Consumer Only) */}
+        {!isSalesOnly && (
+          <div className="pt-2">
+            <div
+              onClick={() => {
+                setMobileOpen(false);
+                navigate('/pricing');
+              }}
+              className="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-indigo-500 transition cursor-pointer group shadow-2xs"
+              title="Change or explore workspace plans"
+            >
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                  Workspace Tier
+                </span>
+                <span
+                  className={`text-[9px] font-extrabold px-1.5 py-0.2 rounded uppercase ${
+                    user?.plan === 'enterprise'
+                      ? 'bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300'
+                      : user?.plan === 'team'
+                      ? 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
+                      : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                  }`}
+                >
+                  {user?.plan || 'Free'}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-slate-800 dark:text-zinc-200 truncate pr-1">
+                  {user?.plan === 'enterprise'
+                    ? 'Enterprise Org'
                     : user?.plan === 'team'
-                    ? 'bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300'
-                    : 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
-                }`}
-              >
-                {user?.plan || 'Free'}
-              </span>
-            </div>
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-slate-800 dark:text-zinc-200 truncate pr-1">
-                {user?.plan === 'enterprise'
-                  ? 'Enterprise Org'
-                  : user?.plan === 'team'
-                  ? 'Team Workspace'
-                  : 'Individual Plan'}
-              </span>
-              <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold group-hover:underline shrink-0">
-                Change →
-              </span>
+                    ? 'Team Workspace'
+                    : 'Individual Plan'}
+                </span>
+                <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-semibold group-hover:underline shrink-0">
+                  Change →
+                </span>
+              </div>
             </div>
           </div>
-        </div>
+        )}
 
         {/* User Footer Profile */}
         <div className="pt-3 mt-2 border-t border-slate-200 dark:border-zinc-800">

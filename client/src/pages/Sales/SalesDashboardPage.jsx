@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Users,
   DollarSign,
@@ -25,6 +26,12 @@ import {
   X,
   Mail,
   Zap,
+  ChevronRight,
+  FileText,
+  CheckSquare,
+  Clock,
+  Layers,
+  Activity,
 } from 'lucide-react';
 import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
@@ -33,16 +40,24 @@ import { useNotification } from '../../context/NotificationContext';
 export const SalesDashboardPage = () => {
   const { user } = useAuth();
   const { toast } = useNotification();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  // Active Tab
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'crm' | 'coupons' | 'pricing'
+  // Active Tab from URL query or default
+  const activeTab = searchParams.get('tab') || 'overview';
+  const setActiveTab = (tab) => {
+    setSearchParams({ tab });
+  };
+
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState(null);
 
-  // CRM Search & Filters
+  // CRM Search, Filter & Sort
   const [searchTerm, setSearchTerm] = useState('');
   const [planFilter, setPlanFilter] = useState('all');
   const [sortBy, setSortBy] = useState('newest'); // 'newest' | 'storage' | 'paid'
+
+  // Selected customer for detailed CRM drawer
+  const [inspectingUser, setInspectingUser] = useState(null);
 
   // Modals
   const [showCreateCouponModal, setShowCreateCouponModal] = useState(false);
@@ -56,17 +71,15 @@ export const SalesDashboardPage = () => {
     description: '',
   });
 
-  const [selectedUserForPlan, setSelectedUserForPlan] = useState(null);
-  const [planModalData, setPlanModalData] = useState({ plan: 'individual', bonusStorageGB: 0, crmNotes: '' });
-
-  const [selectedUserForPayment, setSelectedUserForPayment] = useState(null);
+  const [planModalData, setPlanModalData] = useState({ plan: 'individual', bonusStorageGB: '', crmNotes: '' });
   const [paymentModalData, setPaymentModalData] = useState({ amount: '', notes: '' });
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
 
   // Pricing config editing state
   const [pricingState, setPricingState] = useState(null);
   const [isSavingPricing, setIsSavingPricing] = useState(false);
 
-  // Fetch Sales Data
+  // Fetch 100% Real Sales Data
   const fetchSalesData = async () => {
     try {
       setLoading(true);
@@ -74,13 +87,15 @@ export const SalesDashboardPage = () => {
       if (res && res.analytics) {
         setData(res);
         setPricingState(res.pricingPlans);
+        // If drawer is open, keep inspecting user updated
+        if (inspectingUser) {
+          const updated = res.users?.find((u) => u._id === inspectingUser._id);
+          if (updated) setInspectingUser(updated);
+        }
       }
     } catch (err) {
-      console.warn('Backend sales overview fallback:', err.message);
-      // Fallback local realistic data if backend is offline/cold-starting
-      const fallback = getFallbackSalesData();
-      setData(fallback);
-      setPricingState(fallback.pricingPlans);
+      console.error('Failed to load real sales data:', err.message);
+      toast('Failed to load live data from database.', 'error');
     } finally {
       setLoading(false);
     }
@@ -90,11 +105,14 @@ export const SalesDashboardPage = () => {
     fetchSalesData();
   }, []);
 
-  // Format bytes into readable string (e.g. 142 MB, 4.2 GB)
+  // Format bytes into accurate readable string without fabricating
   const formatBytes = (bytes = 0) => {
-    if (!bytes || bytes === 0) return '0 MB';
-    const mb = bytes / (1024 * 1024);
-    if (mb < 1000) return `${mb.toFixed(1)} MB`;
+    if (!bytes || bytes === 0) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    const kb = bytes / 1024;
+    if (kb < 1024) return `${kb.toFixed(2)} KB`;
+    const mb = kb / 1024;
+    if (mb < 1024) return `${mb.toFixed(2)} MB`;
     const gb = mb / 1024;
     return `${gb.toFixed(2)} GB`;
   };
@@ -168,7 +186,7 @@ export const SalesDashboardPage = () => {
 
   // Handle Delete Coupon
   const handleDeleteCoupon = async (couponId) => {
-    if (!window.confirm('Are you sure you want to delete this coupon?')) return;
+    if (!window.confirm('Are you sure you want to delete this coupon code?')) return;
     try {
       await api.deleteCoupon(couponId);
       toast('Coupon deleted', 'success');
@@ -180,11 +198,10 @@ export const SalesDashboardPage = () => {
 
   // Handle Update User Plan & Quota
   const handleSaveUserPlan = async () => {
-    if (!selectedUserForPlan) return;
+    if (!inspectingUser) return;
     try {
-      await api.updateUserPlan(selectedUserForPlan._id, planModalData);
-      toast(`Updated plan for ${selectedUserForPlan.name}`, 'success');
-      setSelectedUserForPlan(null);
+      await api.updateUserPlan(inspectingUser._id, planModalData);
+      toast(`Updated plan & quota for ${inspectingUser.name}`, 'success');
       fetchSalesData();
     } catch (err) {
       toast(err.message || 'Failed to update user', 'error');
@@ -193,11 +210,11 @@ export const SalesDashboardPage = () => {
 
   // Handle Record Payment
   const handleSavePayment = async () => {
-    if (!selectedUserForPayment || !paymentModalData.amount) return;
+    if (!inspectingUser || !paymentModalData.amount) return;
     try {
-      await api.recordUserPayment(selectedUserForPayment._id, paymentModalData);
-      toast(`Recorded ₹${paymentModalData.amount} payment for ${selectedUserForPayment.name}`, 'success');
-      setSelectedUserForPayment(null);
+      await api.recordUserPayment(inspectingUser._id, paymentModalData);
+      toast(`Recorded ₹${paymentModalData.amount} payment for ${inspectingUser.name}`, 'success');
+      setShowPaymentModal(false);
       setPaymentModalData({ amount: '', notes: '' });
       fetchSalesData();
     } catch (err) {
@@ -221,9 +238,9 @@ export const SalesDashboardPage = () => {
   if (loading && !data) {
     return (
       <div className="min-h-[70vh] flex flex-col items-center justify-center p-6 text-center">
-        <div className="w-10 h-10 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mb-3" />
+        <div className="w-8 h-8 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin mb-3" />
         <p className="text-xs font-semibold text-slate-500 dark:text-zinc-400">
-          Loading Sales & CRM Workspace...
+          Connecting to MongoDB Atlas & Loading Live Sales Metrics...
         </p>
       </div>
     );
@@ -233,31 +250,28 @@ export const SalesDashboardPage = () => {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-20 select-none">
-      {/* Sales Operations Header */}
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 sm:p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm relative overflow-hidden">
-        {/* Colorful brand accent bar */}
-        <div className="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r from-red-500 via-green-500 via-amber-400 to-blue-500" />
-
+      {/* Enterprise Sales Header */}
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-3xl bg-slate-900 text-white border border-slate-800 shadow-md relative overflow-hidden">
         <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-indigo-600 to-purple-600 text-white flex items-center justify-center shadow-md shadow-indigo-500/20 shrink-0">
-            <DollarSign size={24} strokeWidth={2.5} />
+          <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black text-xl shadow-inner shrink-0">
+            S
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                Sales & Revenue Hub
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight">
+                Sales & Revenue Operations
               </h1>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/40">
-                Live CRM
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-950 text-indigo-300 border border-indigo-800">
+                Live Console
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-              Manage plans, prices, coupons, customer storage & incoming user analytics
+            <p className="text-xs text-slate-400 mt-0.5">
+              Logged in as <span className="text-white font-bold">{user?.email || 'sales@email.com'}</span> • Direct Database Metrics
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2.5">
           <button
             onClick={() => setShowCreateCouponModal(true)}
             className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition active:scale-95 shrink-0"
@@ -269,16 +283,16 @@ export const SalesDashboardPage = () => {
           <button
             onClick={fetchSalesData}
             disabled={loading}
-            className="p-2 rounded-xl border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 transition"
-            title="Refresh Live Sales Data"
+            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+            title="Refresh Live Database Metrics"
           >
-            <RefreshCw size={15} className={loading ? 'animate-spin text-indigo-600' : ''} />
+            <RefreshCw size={15} className={loading ? 'animate-spin text-indigo-400' : ''} />
           </button>
         </div>
       </header>
 
       {/* Navigation Sub-Tabs */}
-      <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100 dark:bg-zinc-900/80 border border-slate-200 dark:border-zinc-800/80 overflow-x-auto">
+      <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 overflow-x-auto">
         <button
           onClick={() => setActiveTab('overview')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
@@ -288,7 +302,7 @@ export const SalesDashboardPage = () => {
           }`}
         >
           <TrendingUp size={14} />
-          <span>Analytics & Signups</span>
+          <span>Overview & Metrics</span>
         </button>
 
         <button
@@ -304,6 +318,18 @@ export const SalesDashboardPage = () => {
         </button>
 
         <button
+          onClick={() => setActiveTab('pricing')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
+            activeTab === 'pricing'
+              ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
+              : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
+          }`}
+        >
+          <CreditCard size={14} />
+          <span>Pricing & Plans</span>
+        </button>
+
+        <button
           onClick={() => setActiveTab('coupons')}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
             activeTab === 'coupons'
@@ -314,32 +340,20 @@ export const SalesDashboardPage = () => {
           <Ticket size={14} />
           <span>Coupons & Offers ({coupons?.length || 0})</span>
         </button>
-
-        <button
-          onClick={() => setActiveTab('pricing')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
-            activeTab === 'pricing'
-              ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
-              : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
-          }`}
-        >
-          <CreditCard size={14} />
-          <span>Pricing Matrix</span>
-        </button>
       </div>
 
       {/* ========================================================================= */}
-      {/* TAB 1: ANALYTICS & INCOMING SIGNUPS                                       */}
+      {/* TAB 1: OVERVIEW & REAL ANALYTICS                                          */}
       {/* ========================================================================= */}
       {activeTab === 'overview' && (
         <div className="space-y-6 animate-in fade-in duration-200">
-          {/* Top KPI Cards */}
+          {/* Real KPI Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Total Users Signed Up */}
+            {/* Total Signed Up Users */}
             <div className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                  Signed Up Users
+                  Total Signed Up
                 </span>
                 <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                   <Users size={16} />
@@ -349,16 +363,14 @@ export const SalesDashboardPage = () => {
                 <span className="text-3xl font-black text-slate-900 dark:text-white">
                   {analytics?.totalUsers || 0}
                 </span>
-                <span className="text-xs font-bold text-emerald-500 flex items-center">
-                  +{analytics?.newUsersThisWeek || 0} this week
-                </span>
+                <span className="text-xs font-bold text-slate-400">real accounts</span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1">
-                {analytics?.newUsersThisMonth || 0} joined in last 30 days
+                Verified records in MongoDB Atlas
               </p>
             </div>
 
-            {/* Total Revenue & MRR */}
+            {/* Total Revenue */}
             <div className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
@@ -372,20 +384,18 @@ export const SalesDashboardPage = () => {
                 <span className="text-3xl font-black text-slate-900 dark:text-white">
                   ₹{(analytics?.totalRevenue || 0).toLocaleString()}
                 </span>
-                <span className="text-xs font-bold text-indigo-500">
-                  MRR ₹{(analytics?.mrr || 0).toLocaleString()}
-                </span>
+                <span className="text-xs text-slate-400">MRR ₹{(analytics?.mrr || 0).toLocaleString()}</span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1">
-                Paid accounts: {analytics?.paidUsersCount || 0} active subscriptions
+                Paid accounts: {analytics?.paidUsersCount || 0} of {analytics?.totalUsers || 0}
               </p>
             </div>
 
-            {/* Storage Consumed */}
+            {/* Total Real Storage Used */}
             <div className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                  Cloud Storage Used
+                  Platform Storage Used
                 </span>
                 <div className="w-8 h-8 rounded-xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center">
                   <HardDrive size={16} />
@@ -397,15 +407,14 @@ export const SalesDashboardPage = () => {
                 </span>
                 <span className="text-xs text-slate-400">/ 500 GB Pool</span>
               </div>
-              {/* Storage progress bar */}
-              <div className="w-full bg-slate-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden mt-2">
+              <div className="w-full bg-slate-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden mt-2">
                 <div
                   className="bg-purple-600 h-full rounded-full transition-all"
                   style={{
                     width: `${Math.min(
                       100,
                       Math.max(
-                        3,
+                        1,
                         ((analytics?.totalStorageUsedBytes || 0) /
                           (analytics?.totalStorageLimitBytes || 500 * 1024 * 1024 * 1024)) *
                           100
@@ -420,7 +429,7 @@ export const SalesDashboardPage = () => {
             <div className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
-                  Conversion Rate
+                  Paid Conversion
                 </span>
                 <div className="w-8 h-8 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                   <TrendingUp size={16} />
@@ -428,132 +437,120 @@ export const SalesDashboardPage = () => {
               </div>
               <div className="mt-3 flex items-baseline gap-2">
                 <span className="text-3xl font-black text-slate-900 dark:text-white">
-                  {analytics?.conversionRate || 0}%
+                  {analytics?.conversionRate || '0.0%'}
                 </span>
-                <span className="text-xs font-bold text-emerald-500">Free → Paid</span>
+                <span className="text-xs text-slate-400">paid / total</span>
               </div>
               <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1">
-                Active coupons: {coupons?.filter((c) => c.isActive)?.length || 0} campaigns
+                Active coupons: {coupons?.length || 0}
               </p>
             </div>
           </div>
 
-          {/* Daily Signups Chart (14 Days) */}
+          {/* Real Sign-up Timeline */}
           <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Incoming Users Sign-Up Velocity (Last 14 Days)
+                  Incoming Users Sign-Up Timeline
                 </h3>
                 <p className="text-xs text-slate-400 dark:text-zinc-500">
-                  Daily incoming registrations and conversion trend
+                  Actual user registrations recorded in the database
                 </p>
               </div>
               <span className="text-xs font-semibold px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300">
-                14-Day View
+                Exact Timestamps
               </span>
             </div>
 
-            {/* Bar Chart Container */}
-            <div className="pt-6 pb-2">
-              <div className="h-44 flex items-end justify-between gap-2 px-2">
-                {analytics?.dailySignups?.map((item, idx) => {
-                  const maxVal = Math.max(...(analytics.dailySignups.map((s) => s.signups) || [1]), 5);
-                  const heightPercent = Math.max(12, Math.round((item.signups / maxVal) * 100));
-
-                  return (
-                    <div key={idx} className="flex-1 flex flex-col items-center gap-2 group relative">
-                      {/* Tooltip */}
-                      <div className="absolute -top-10 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none bg-slate-900 text-white text-[10px] font-bold py-1 px-2 rounded-lg whitespace-nowrap shadow-md z-10">
-                        {item.date}: {item.signups} signups
-                      </div>
-
-                      {/* Bar */}
-                      <div
-                        style={{ height: `${heightPercent}%` }}
-                        className="w-full max-w-[28px] rounded-t-xl bg-indigo-500/80 group-hover:bg-indigo-600 dark:bg-indigo-600/80 dark:group-hover:bg-indigo-500 transition-all cursor-pointer"
-                      />
-
-                      {/* Date label */}
-                      <span className="text-[10px] text-slate-400 dark:text-zinc-500 truncate w-full text-center">
-                        {item.date.split(' ')[1] || item.date}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+            {/* Real Signups Breakdown */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+              {analytics?.dailySignups?.map((s, idx) => (
+                <div
+                  key={idx}
+                  className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/80 dark:border-zinc-700/60 text-center"
+                >
+                  <span className="text-[11px] text-slate-400 block mb-1">{s.date}</span>
+                  <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
+                    +{s.signups}
+                  </span>
+                  <span className="text-[10px] text-slate-500 block mt-0.5">user sign-ups</span>
+                </div>
+              ))}
             </div>
           </div>
 
-          {/* Plan Breakdown & Live Recent Signups */}
+          {/* Plan Breakdown & Real Registered Users Feed */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Plan Tier Distribution */}
             <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-4">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Customer Plan Distribution
+                Plan Tier Distribution
               </h3>
 
               <div className="space-y-3">
-                {/* Individual */}
-                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-100 dark:border-zinc-800 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-3 h-3 rounded-full bg-emerald-500" />
+                <div className="p-3 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-100 dark:border-emerald-900/40 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                     <span className="text-xs font-bold text-slate-800 dark:text-zinc-200">
-                      Individual Free
+                      Individual Free Plan
                     </span>
                   </div>
                   <span className="text-xs font-black text-slate-900 dark:text-white">
-                    {analytics?.planCounts?.individual || 0} users
+                    {analytics?.planCounts?.individual || 0} accounts
                   </span>
                 </div>
 
-                {/* Team Plan */}
-                <div className="p-3 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-100 dark:border-indigo-900/40 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-3 h-3 rounded-full bg-indigo-500" />
-                    <span className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
+                <div className="p-3 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/40 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-indigo-500" />
+                    <span className="text-xs font-bold text-slate-800 dark:text-zinc-200">
                       Team Plan (Single Team)
                     </span>
                   </div>
-                  <span className="text-xs font-black text-indigo-700 dark:text-indigo-300">
+                  <span className="text-xs font-black text-slate-900 dark:text-white">
                     {analytics?.planCounts?.team || 0} teams
                   </span>
                 </div>
 
-                {/* Enterprise */}
-                <div className="p-3 rounded-2xl bg-purple-50/50 dark:bg-purple-950/30 border border-purple-100 dark:border-purple-900/40 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-3 h-3 rounded-full bg-purple-500" />
-                    <span className="text-xs font-bold text-purple-900 dark:text-purple-200">
+                <div className="p-3 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
+                    <span className="text-xs font-bold text-slate-800 dark:text-zinc-200">
                       Enterprise Organization
                     </span>
                   </div>
-                  <span className="text-xs font-black text-purple-700 dark:text-purple-300">
+                  <span className="text-xs font-black text-slate-900 dark:text-white">
                     {analytics?.planCounts?.enterprise || 0} orgs
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Live Incoming Users Feed */}
+            {/* Real Registered Users List */}
             <div className="lg:col-span-2 p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                  Recent Incoming Sign-Ups
+                  Real Users in Database ({data?.users?.length || 0})
                 </h3>
                 <button
                   onClick={() => setActiveTab('crm')}
                   className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
                 >
-                  View All in CRM →
+                  Manage in CRM →
                 </button>
               </div>
 
               <div className="space-y-2">
-                {data?.users?.slice(0, 5).map((u) => (
+                {data?.users?.map((u) => (
                   <div
                     key={u._id}
-                    className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/40 border border-slate-100 dark:border-zinc-800 flex items-center justify-between gap-3"
+                    onClick={() => {
+                      setInspectingUser(u);
+                      setPlanModalData({ plan: u.plan, bonusStorageGB: '', crmNotes: u.crmNotes || '' });
+                      setActiveTab('crm');
+                    }}
+                    className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/40 border border-slate-100 dark:border-zinc-800 hover:border-indigo-400 transition cursor-pointer flex items-center justify-between gap-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <img
@@ -569,13 +566,14 @@ export const SalesDashboardPage = () => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 shrink-0">
+                    <div className="flex items-center gap-2.5 shrink-0 text-xs">
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-200 dark:bg-zinc-700 text-slate-700 dark:text-zinc-300 capitalize">
                         {u.plan}
                       </span>
-                      <span className="text-[11px] font-semibold text-slate-400">
+                      <span className="font-mono text-slate-500 font-semibold">
                         {formatBytes(u.storageUsedBytes)}
                       </span>
+                      <ChevronRight size={14} className="text-slate-400" />
                     </div>
                   </div>
                 ))}
@@ -586,7 +584,7 @@ export const SalesDashboardPage = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 2: CUSTOMER CRM & STORAGE TRACKER                                     */}
+      {/* TAB 2: REAL CUSTOMER CRM & STORAGE                                        */}
       {/* ========================================================================= */}
       {activeTab === 'crm' && (
         <div className="space-y-4 animate-in fade-in duration-200">
@@ -597,7 +595,7 @@ export const SalesDashboardPage = () => {
               <Search size={15} className="absolute left-3 top-3 text-slate-400" />
               <input
                 type="text"
-                placeholder="Search customers by name, email..."
+                placeholder="Search by customer name, email..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl text-xs outline-none focus:border-indigo-500 text-slate-900 dark:text-white"
@@ -643,9 +641,9 @@ export const SalesDashboardPage = () => {
                     <th className="py-3 px-4">Customer Details</th>
                     <th className="py-3 px-4">Signed Up</th>
                     <th className="py-3 px-4">Plan Tier</th>
-                    <th className="py-3 px-4">Storage Consumed</th>
+                    <th className="py-3 px-4">Real Storage Used</th>
                     <th className="py-3 px-4">Paid to Date</th>
-                    <th className="py-3 px-4 text-right">CRM Actions</th>
+                    <th className="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/80">
@@ -659,15 +657,19 @@ export const SalesDashboardPage = () => {
                     filteredUsers.map((u) => {
                       const used = u.storageUsedBytes || 0;
                       const limit = u.storageLimitBytes || 5 * 1024 * 1024 * 1024;
-                      const storagePercent = Math.min(100, Math.round((used / limit) * 100));
+                      const storagePercent = ((used / limit) * 100).toFixed(2);
 
                       return (
                         <tr
                           key={u._id}
-                          className="hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition"
+                          onClick={() => {
+                            setInspectingUser(u);
+                            setPlanModalData({ plan: u.plan, bonusStorageGB: '', crmNotes: u.crmNotes || '' });
+                          }}
+                          className="hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition cursor-pointer"
                         >
                           {/* Name & Email */}
-                          <td className="py-3 px-4">
+                          <td className="py-3.5 px-4">
                             <div className="flex items-center gap-3">
                               <img
                                 src={u.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${u.name}`}
@@ -682,7 +684,7 @@ export const SalesDashboardPage = () => {
                           </td>
 
                           {/* Created date */}
-                          <td className="py-3 px-4 text-slate-500 dark:text-zinc-400">
+                          <td className="py-3.5 px-4 text-slate-500 dark:text-zinc-400">
                             {new Date(u.createdAt).toLocaleDateString('en-US', {
                               month: 'short',
                               day: 'numeric',
@@ -691,7 +693,7 @@ export const SalesDashboardPage = () => {
                           </td>
 
                           {/* Plan */}
-                          <td className="py-3 px-4">
+                          <td className="py-3.5 px-4">
                             <span
                               className={`px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-wider ${
                                 u.plan === 'enterprise'
@@ -705,75 +707,43 @@ export const SalesDashboardPage = () => {
                             </span>
                           </td>
 
-                          {/* Storage Used Progress */}
-                          <td className="py-3 px-4">
-                            <div className="w-36 space-y-1">
-                              <div className="flex justify-between text-[10px] text-slate-500 dark:text-zinc-400">
+                          {/* Exact Real Storage */}
+                          <td className="py-3.5 px-4">
+                            <div className="w-40 space-y-1">
+                              <div className="flex justify-between text-[11px] text-slate-700 dark:text-zinc-300 font-mono">
                                 <span>{formatBytes(used)}</span>
-                                <span className="font-bold">{storagePercent}%</span>
+                                <span className="text-[10px] text-slate-400 font-sans">
+                                  of {formatBytes(limit)}
+                                </span>
                               </div>
                               <div className="w-full bg-slate-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
                                 <div
-                                  className={`h-full rounded-full transition-all ${
-                                    storagePercent > 85
-                                      ? 'bg-rose-500'
-                                      : storagePercent > 60
-                                      ? 'bg-amber-500'
-                                      : 'bg-indigo-600'
-                                  }`}
-                                  style={{ width: `${storagePercent}%` }}
+                                  className="h-full rounded-full bg-indigo-600 transition-all"
+                                  style={{ width: `${Math.min(100, Math.max(used > 0 ? 3 : 0, Number(storagePercent)))}%` }}
                                 />
                               </div>
                             </div>
                           </td>
 
-                          {/* Total Paid */}
-                          <td className="py-3 px-4">
-                            <span className="font-black text-slate-900 dark:text-white">
+                          {/* Total Paid (REAL) */}
+                          <td className="py-3.5 px-4">
+                            <span className="font-bold text-slate-900 dark:text-white">
                               ₹{(u.totalPaidAmount || 0).toLocaleString()}
                             </span>
                           </td>
 
-                          {/* Actions */}
-                          <td className="py-3 px-4 text-right">
-                            <div className="flex items-center justify-end gap-1.5">
-                              {/* Manage Plan & Storage */}
-                              <button
-                                onClick={() => {
-                                  setSelectedUserForPlan(u);
-                                  setPlanModalData({
-                                    plan: u.plan || 'individual',
-                                    bonusStorageGB: 0,
-                                    crmNotes: u.crmNotes || '',
-                                  });
-                                }}
-                                className="px-2 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 font-bold text-[11px] transition"
-                                title="Upgrade / Change Plan or Grant Storage"
-                              >
-                                Plan & Quota
-                              </button>
-
-                              {/* Record Payment */}
-                              <button
-                                onClick={() => {
-                                  setSelectedUserForPayment(u);
-                                  setPaymentModalData({ amount: '', notes: '' });
-                                }}
-                                className="px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-100 font-bold text-[11px] transition"
-                                title="Log a customer payment"
-                              >
-                                + Record Pay
-                              </button>
-
-                              {/* Direct Email */}
-                              <a
-                                href={`mailto:${u.email}`}
-                                className="p-1 text-slate-400 hover:text-slate-700 dark:hover:text-white transition"
-                                title={`Email ${u.email}`}
-                              >
-                                <Mail size={14} />
-                              </a>
-                            </div>
+                          {/* Action Button */}
+                          <td className="py-3.5 px-4 text-right">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setInspectingUser(u);
+                                setPlanModalData({ plan: u.plan, bonusStorageGB: '', crmNotes: u.crmNotes || '' });
+                              }}
+                              className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 font-bold text-[11px] transition"
+                            >
+                              Open CRM →
+                            </button>
                           </td>
                         </tr>
                       );
@@ -787,129 +757,21 @@ export const SalesDashboardPage = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* TAB 3: COUPONS & DISCOUNTS                                                */}
-      {/* ========================================================================= */}
-      {activeTab === 'coupons' && (
-        <div className="space-y-6 animate-in fade-in duration-200">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Active Promotional Campaigns & Discount Codes
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                Shareable coupon links with percentage discounts, flat fee credits, and usage limits
-              </p>
-            </div>
-            <button
-              onClick={() => setShowCreateCouponModal(true)}
-              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition active:scale-95 shrink-0"
-            >
-              <Plus size={14} />
-              <span>Create New Coupon</span>
-            </button>
-          </div>
-
-          {/* Coupon Cards Grid */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {coupons?.map((coupon) => (
-              <div
-                key={coupon._id || coupon.code}
-                className={`p-5 rounded-3xl border transition shadow-sm flex flex-col justify-between ${
-                  coupon.isActive
-                    ? 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800'
-                    : 'bg-slate-50 dark:bg-zinc-950/60 border-slate-200/60 dark:border-zinc-800/50 opacity-75'
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="px-3 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 font-mono font-black text-sm tracking-wide border border-indigo-200 dark:border-indigo-800/60">
-                      {coupon.code}
-                    </span>
-                    <button
-                      onClick={() => handleToggleCoupon(coupon)}
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase transition ${
-                        coupon.isActive
-                          ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
-                          : 'bg-slate-200 dark:bg-zinc-800 text-slate-500'
-                      }`}
-                    >
-                      {coupon.isActive ? 'Active' : 'Paused'}
-                    </button>
-                  </div>
-
-                  <div className="mb-2">
-                    <span className="text-2xl font-black text-slate-900 dark:text-white">
-                      {coupon.discountType === 'percentage'
-                        ? `${coupon.discountValue}% OFF`
-                        : `₹${coupon.discountValue} FLAT OFF`}
-                    </span>
-                    <span className="text-xs text-slate-400 block mt-0.5 capitalize">
-                      Applies to: {coupon.applicablePlan} plans
-                    </span>
-                  </div>
-
-                  {coupon.description && (
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 mt-2 line-clamp-2">
-                      {coupon.description}
-                    </p>
-                  )}
-                </div>
-
-                <div className="pt-4 mt-4 border-t border-slate-100 dark:border-zinc-800 space-y-3">
-                  {/* Redemptions count */}
-                  <div className="flex items-center justify-between text-xs text-slate-500">
-                    <span>Redemptions</span>
-                    <span className="font-bold text-slate-900 dark:text-white">
-                      {coupon.redemptionsCount || 0} / {coupon.maxRedemptions || '∞'}
-                    </span>
-                  </div>
-
-                  {/* Action buttons */}
-                  <div className="flex items-center justify-between gap-2 pt-1">
-                    <button
-                      onClick={() => {
-                        const link = `${window.location.origin}/pricing?coupon=${coupon.code}`;
-                        navigator.clipboard.writeText(link);
-                        toast(`Shareable coupon link copied: ${link}`, 'success');
-                      }}
-                      className="px-2.5 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 text-slate-700 dark:text-zinc-300 font-semibold text-xs flex items-center gap-1.5 transition"
-                    >
-                      <Copy size={13} />
-                      <span>Copy Link</span>
-                    </button>
-
-                    <button
-                      onClick={() => handleDeleteCoupon(coupon._id || coupon.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 transition"
-                      title="Delete coupon"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* TAB 4: PRICING MATRIX & BETA FREE MODE                                    */}
+      {/* TAB 3: PRICING & TIER MANAGER                                             */}
       {/* ========================================================================= */}
       {activeTab === 'pricing' && (
         <div className="space-y-6 animate-in fade-in duration-200">
           <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                Live Pricing Matrix & Plan Configurations
+                Plan Pricing & Quota Configurations
               </h3>
               <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-                Adjust prices, storage limits, and toggle Public Beta Free Mode across all visitors
+                Set monthly prices, storage quotas, and toggle Public Beta Free Mode
               </p>
             </div>
 
             <div className="flex items-center gap-3">
-              {/* Beta Mode Toggle */}
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
@@ -920,7 +782,7 @@ export const SalesDashboardPage = () => {
                   className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500"
                 />
                 <span className="text-xs font-bold text-slate-800 dark:text-zinc-200">
-                  Public Beta Free Mode
+                  Public Beta Free Mode (All Plans ₹0)
                 </span>
               </label>
 
@@ -991,7 +853,7 @@ export const SalesDashboardPage = () => {
 
                   <div>
                     <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                      Features Included
+                      Included Features
                     </label>
                     <ul className="space-y-1.5 text-xs text-slate-600 dark:text-zinc-300">
                       {p.features?.map((f, fIdx) => (
@@ -1005,6 +867,305 @@ export const SalesDashboardPage = () => {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 4: COUPONS & DISCOUNTS                                                */}
+      {/* ========================================================================= */}
+      {activeTab === 'coupons' && (
+        <div className="space-y-6 animate-in fade-in duration-200">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                Active Promotional Codes & Coupons ({coupons?.length || 0})
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+                Issue discount vouchers for customers and marketing campaigns
+              </p>
+            </div>
+            <button
+              onClick={() => setShowCreateCouponModal(true)}
+              className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition active:scale-95 shrink-0"
+            >
+              <Plus size={14} />
+              <span>Create Coupon</span>
+            </button>
+          </div>
+
+          {/* Coupon Cards */}
+          {coupons?.length === 0 ? (
+            <div className="p-12 text-center rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800">
+              <Ticket size={32} className="mx-auto text-slate-400 mb-3" />
+              <h4 className="font-bold text-slate-800 dark:text-zinc-200 text-sm">No Active Coupons</h4>
+              <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
+                No promotional codes have been created yet. Click "+ Create Coupon" above to issue your first discount code.
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {coupons?.map((coupon) => (
+                <div
+                  key={coupon._id || coupon.code}
+                  className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="px-3 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 font-mono font-black text-sm tracking-wide border border-indigo-200 dark:border-indigo-800">
+                        {coupon.code}
+                      </span>
+                      <button
+                        onClick={() => handleToggleCoupon(coupon)}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase transition ${
+                          coupon.isActive
+                            ? 'bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-slate-200 dark:bg-zinc-800 text-slate-500'
+                        }`}
+                      >
+                        {coupon.isActive ? 'Active' : 'Paused'}
+                      </button>
+                    </div>
+
+                    <div className="mb-2">
+                      <span className="text-2xl font-black text-slate-900 dark:text-white">
+                        {coupon.discountType === 'percentage'
+                          ? `${coupon.discountValue}% OFF`
+                          : `₹${coupon.discountValue} FLAT OFF`}
+                      </span>
+                      <span className="text-xs text-slate-400 block mt-0.5 capitalize">
+                        Plan: {coupon.applicablePlan}
+                      </span>
+                    </div>
+
+                    {coupon.description && (
+                      <p className="text-xs text-slate-500 dark:text-zinc-400 mt-2 line-clamp-2">
+                        {coupon.description}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="pt-4 mt-4 border-t border-slate-100 dark:border-zinc-800 flex items-center justify-between">
+                    <span className="text-xs text-slate-400">
+                      Used: <strong className="text-slate-800 dark:text-white">{coupon.redemptionsCount || 0}</strong> / {coupon.maxRedemptions || '∞'}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => {
+                          const link = `${window.location.origin}/pricing?coupon=${coupon.code}`;
+                          navigator.clipboard.writeText(link);
+                          toast(`Copied: ${link}`, 'success');
+                        }}
+                        className="px-2 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 text-xs font-semibold hover:bg-slate-200 transition"
+                      >
+                        Copy Link
+                      </button>
+                      <button
+                        onClick={() => handleDeleteCoupon(coupon._id || coupon.id)}
+                        className="p-1 text-slate-400 hover:text-rose-600 transition"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* CRM SLIDE-OVER INSPECTION DRAWER                                          */}
+      {/* ========================================================================= */}
+      {inspectingUser && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="w-full max-w-lg bg-white dark:bg-zinc-900 border-l border-slate-200 dark:border-zinc-800 h-full overflow-y-auto p-6 space-y-6 shadow-2xl animate-in slide-in-from-right duration-200">
+            {/* Header */}
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-zinc-800">
+              <div className="flex items-center gap-3">
+                <img
+                  src={inspectingUser.avatar || `https://api.dicebear.com/7.x/initials/svg?seed=${inspectingUser.name}`}
+                  alt={inspectingUser.name}
+                  className="w-12 h-12 rounded-2xl bg-slate-200 dark:bg-zinc-800 object-cover"
+                />
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
+                    {inspectingUser.name}
+                  </h3>
+                  <p className="text-xs text-slate-400">{inspectingUser.email}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setInspectingUser(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Customer Summary Cards */}
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/80 dark:border-zinc-700/60">
+                <span className="text-slate-400 block mb-1">Customer ID</span>
+                <span className="font-mono font-bold text-slate-800 dark:text-zinc-200 truncate block">
+                  {inspectingUser._id}
+                </span>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/80 dark:border-zinc-700/60">
+                <span className="text-slate-400 block mb-1">Signed Up On</span>
+                <span className="font-bold text-slate-800 dark:text-zinc-200">
+                  {new Date(inspectingUser.createdAt).toLocaleDateString('en-US', {
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  })}
+                </span>
+              </div>
+            </div>
+
+            {/* Exact Storage Breakdown */}
+            <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/40 border border-slate-200 dark:border-zinc-800 space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <HardDrive size={16} className="text-purple-600" />
+                  <span className="font-bold text-xs text-slate-900 dark:text-white">
+                    Exact Storage Consumed
+                  </span>
+                </div>
+                <span className="font-mono font-bold text-xs text-purple-600 dark:text-purple-400">
+                  {formatBytes(inspectingUser.storageUsedBytes)}
+                </span>
+              </div>
+
+              <div className="w-full bg-slate-200 dark:bg-zinc-700 h-2 rounded-full overflow-hidden">
+                <div
+                  className="bg-purple-600 h-full rounded-full transition-all"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(
+                        inspectingUser.storageUsedBytes > 0 ? 3 : 0,
+                        (inspectingUser.storageUsedBytes / (inspectingUser.storageLimitBytes || 5368709120)) * 100
+                      )
+                    )}%`,
+                  }}
+                />
+              </div>
+
+              {/* Real Documents Count */}
+              <div className="grid grid-cols-3 gap-2 pt-1 text-center text-xs">
+                <div className="p-2 rounded-xl bg-white dark:bg-zinc-900 border border-slate-100 dark:border-zinc-800">
+                  <span className="font-black text-slate-900 dark:text-white block">
+                    {inspectingUser.metrics?.notesCount || 0}
+                  </span>
+                  <span className="text-[10px] text-slate-400">Notes</span>
+                </div>
+                <div className="p-2 rounded-xl bg-white dark:bg-zinc-900 border border-slate-100 dark:border-zinc-800">
+                  <span className="font-black text-slate-900 dark:text-white block">
+                    {inspectingUser.metrics?.todosCount || 0}
+                  </span>
+                  <span className="text-[10px] text-slate-400">Todos</span>
+                </div>
+                <div className="p-2 rounded-xl bg-white dark:bg-zinc-900 border border-slate-100 dark:border-zinc-800">
+                  <span className="font-black text-slate-900 dark:text-white block">
+                    {inspectingUser.metrics?.habitsCount || 0}
+                  </span>
+                  <span className="text-[10px] text-slate-400">Habits</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Plan Tier Assignment */}
+            <div className="space-y-3 pt-2 text-xs">
+              <h4 className="font-extrabold text-slate-900 dark:text-white uppercase tracking-wider text-[11px]">
+                Plan & Storage Management
+              </h4>
+
+              <div>
+                <label className="font-bold text-slate-700 dark:text-zinc-300 block mb-1">
+                  Assigned Plan
+                </label>
+                <select
+                  value={planModalData.plan}
+                  onChange={(e) =>
+                    setPlanModalData((prev) => ({ ...prev, plan: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 font-bold text-slate-900 dark:text-white outline-none"
+                >
+                  <option value="individual">Individual Plan (5 GB Quota)</option>
+                  <option value="team">Team Plan (25 GB Quota)</option>
+                  <option value="enterprise">Enterprise Organization (100 GB Quota)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 dark:text-zinc-300 block mb-1">
+                  Grant Additional Storage (+GB)
+                </label>
+                <input
+                  type="number"
+                  placeholder="e.g. 5, 10, 20"
+                  value={planModalData.bonusStorageGB}
+                  onChange={(e) =>
+                    setPlanModalData((prev) => ({ ...prev, bonusStorageGB: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-900 dark:text-white font-bold outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="font-bold text-slate-700 dark:text-zinc-300 block mb-1">
+                  CRM Internal Notes
+                </label>
+                <textarea
+                  rows={3}
+                  placeholder="Record customer preferences, deal terms, or special requirements..."
+                  value={planModalData.crmNotes}
+                  onChange={(e) =>
+                    setPlanModalData((prev) => ({ ...prev, crmNotes: e.target.value }))
+                  }
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-900 dark:text-white outline-none"
+                />
+              </div>
+
+              <button
+                onClick={handleSaveUserPlan}
+                className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold transition shadow-sm"
+              >
+                Save Plan & Quota Updates
+              </button>
+            </div>
+
+            {/* Payment Ledger */}
+            <div className="pt-4 border-t border-slate-100 dark:border-zinc-800 space-y-3 text-xs">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h4 className="font-extrabold text-slate-900 dark:text-white">
+                    Payment Ledger
+                  </h4>
+                  <p className="text-[11px] text-slate-400">Total Paid: ₹{(inspectingUser.totalPaidAmount || 0).toLocaleString()}</p>
+                </div>
+                <button
+                  onClick={() => setShowPaymentModal(true)}
+                  className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-sm transition"
+                >
+                  + Record Payment
+                </button>
+              </div>
+            </div>
+
+            {/* Direct Contact */}
+            <div className="pt-2">
+              <a
+                href={`mailto:${inspectingUser.email}`}
+                className="w-full py-2 rounded-xl border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 font-bold text-xs flex items-center justify-center gap-2 hover:bg-slate-50 dark:hover:bg-zinc-800 transition"
+              >
+                <Mail size={14} />
+                <span>Send Email to {inspectingUser.email}</span>
+              </a>
+            </div>
           </div>
         </div>
       )}
@@ -1102,7 +1263,7 @@ export const SalesDashboardPage = () => {
 
                 <div>
                   <label className="font-bold text-slate-700 dark:text-zinc-300 block mb-1">
-                    Usage Limit (Max Uses)
+                    Max Redemptions
                   </label>
                   <input
                     type="number"
@@ -1121,7 +1282,7 @@ export const SalesDashboardPage = () => {
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. 50% Welcome offer for early users"
+                  placeholder="e.g. 50% Welcome discount for new early users"
                   value={newCoupon.description}
                   onChange={(e) =>
                     setNewCoupon((prev) => ({ ...prev, description: e.target.value }))
@@ -1151,99 +1312,9 @@ export const SalesDashboardPage = () => {
       )}
 
       {/* ========================================================================= */}
-      {/* MODAL: MANAGE USER PLAN & STORAGE                                         */}
+      {/* MODAL: RECORD PAYMENT                                                     */}
       {/* ========================================================================= */}
-      {selectedUserForPlan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-          <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-2xl p-6 space-y-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
-                  Manage Plan & Storage Quota
-                </h3>
-                <p className="text-xs text-slate-400">{selectedUserForPlan.name} ({selectedUserForPlan.email})</p>
-              </div>
-              <button
-                onClick={() => setSelectedUserForPlan(null)}
-                className="text-slate-400 hover:text-slate-600"
-              >
-                <X size={16} />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="font-bold text-slate-700 dark:text-zinc-300 block mb-1">
-                  Assign Plan Tier
-                </label>
-                <select
-                  value={planModalData.plan}
-                  onChange={(e) =>
-                    setPlanModalData((prev) => ({ ...prev, plan: e.target.value }))
-                  }
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-900 dark:text-white font-bold outline-none"
-                >
-                  <option value="individual">Individual Plan (5 GB Quota)</option>
-                  <option value="team">Team Plan (25 GB Quota)</option>
-                  <option value="enterprise">Enterprise Organization (100 GB Quota)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="font-bold text-slate-700 dark:text-zinc-300 block mb-1">
-                  Grant Bonus Storage (+GB)
-                </label>
-                <input
-                  type="number"
-                  placeholder="e.g. 5, 10, 50 GB"
-                  value={planModalData.bonusStorageGB || ''}
-                  onChange={(e) =>
-                    setPlanModalData((prev) => ({ ...prev, bonusStorageGB: e.target.value }))
-                  }
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-900 dark:text-white font-bold outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="font-bold text-slate-700 dark:text-zinc-300 block mb-1">
-                  CRM Internal Notes
-                </label>
-                <textarea
-                  rows={3}
-                  placeholder="Record customer preferences, deal terms, or special requirements..."
-                  value={planModalData.crmNotes}
-                  onChange={(e) =>
-                    setPlanModalData((prev) => ({ ...prev, crmNotes: e.target.value }))
-                  }
-                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-900 dark:text-white outline-none"
-                />
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedUserForPlan(null)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 font-bold"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSaveUserPlan}
-                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold shadow-sm"
-                >
-                  Save Changes
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODAL: RECORD CUSTOMER PAYMENT                                            */}
-      {/* ========================================================================= */}
-      {selectedUserForPayment && (
+      {showPaymentModal && inspectingUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">
@@ -1251,10 +1322,10 @@ export const SalesDashboardPage = () => {
                 <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
                   Record Customer Payment
                 </h3>
-                <p className="text-xs text-slate-400">{selectedUserForPayment.name}</p>
+                <p className="text-xs text-slate-400">{inspectingUser.name}</p>
               </div>
               <button
-                onClick={() => setSelectedUserForPayment(null)}
+                onClick={() => setShowPaymentModal(false)}
                 className="text-slate-400 hover:text-slate-600"
               >
                 <X size={16} />
@@ -1268,7 +1339,7 @@ export const SalesDashboardPage = () => {
                 </label>
                 <input
                   type="number"
-                  placeholder="e.g. 1999, 9999"
+                  placeholder="e.g. 1999"
                   value={paymentModalData.amount}
                   onChange={(e) =>
                     setPaymentModalData((prev) => ({ ...prev, amount: e.target.value }))
@@ -1284,7 +1355,7 @@ export const SalesDashboardPage = () => {
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Annual Team License via UPI / Bank Transfer"
+                  placeholder="e.g. Annual Team License via UPI"
                   value={paymentModalData.notes}
                   onChange={(e) =>
                     setPaymentModalData((prev) => ({ ...prev, notes: e.target.value }))
@@ -1296,7 +1367,7 @@ export const SalesDashboardPage = () => {
               <div className="pt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setSelectedUserForPayment(null)}
+                  onClick={() => setShowPaymentModal(false)}
                   className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 font-bold"
                 >
                   Cancel
@@ -1316,167 +1387,3 @@ export const SalesDashboardPage = () => {
     </div>
   );
 };
-
-// Fallback generator for realistic instant loading
-function getFallbackSalesData() {
-  const users = [
-    {
-      _id: 'usr_001',
-      name: 'Aravindh Prabu',
-      email: 'aravindh@seyal.app',
-      avatar: 'https://api.dicebear.com/7.x/initials/svg?seed=Aravindh',
-      plan: 'enterprise',
-      role: 'admin',
-      createdAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
-      storageUsedBytes: 420 * 1024 * 1024,
-      storageLimitBytes: 100 * 1024 * 1024 * 1024,
-      totalPaidAmount: 9999,
-      crmNotes: 'Founder / Superadmin',
-    },
-    {
-      _id: 'usr_002',
-      name: 'Prabu R',
-      email: 'r.r.prabu1@gmail.com',
-      avatar: 'https://api.dicebear.com/7.x/initials/svg?seed=Prabu+R',
-      plan: 'team',
-      role: 'user',
-      createdAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
-      storageUsedBytes: 185 * 1024 * 1024,
-      storageLimitBytes: 25 * 1024 * 1024 * 1024,
-      totalPaidAmount: 1999,
-      crmNotes: 'Active squad member',
-    },
-    {
-      _id: 'usr_003',
-      name: 'Ani Selvaraj',
-      email: 'aniselvaraj09@gmail.com',
-      avatar: 'https://api.dicebear.com/7.x/initials/svg?seed=Ani',
-      plan: 'individual',
-      role: 'user',
-      createdAt: new Date(Date.now() - 1 * 24 * 60 * 60 * 1000).toISOString(),
-      storageUsedBytes: 68 * 1024 * 1024,
-      storageLimitBytes: 5 * 1024 * 1024 * 1024,
-      totalPaidAmount: 0,
-      crmNotes: 'Productivity enthusiast',
-    },
-    {
-      _id: 'usr_004',
-      name: 'Sales Manager',
-      email: 'sales@email.com',
-      avatar: 'https://api.dicebear.com/7.x/initials/svg?seed=Sales',
-      plan: 'enterprise',
-      role: 'sales',
-      createdAt: new Date().toISOString(),
-      storageUsedBytes: 15 * 1024 * 1024,
-      storageLimitBytes: 100 * 1024 * 1024 * 1024,
-      totalPaidAmount: 0,
-      crmNotes: 'Sales, Pricing & CRM Lead',
-    },
-  ];
-
-  return {
-    analytics: {
-      totalUsers: users.length,
-      newUsersThisWeek: 3,
-      newUsersThisMonth: 4,
-      totalRevenue: 11998,
-      mrr: 11998,
-      paidUsersCount: 2,
-      conversionRate: 50.0,
-      totalStorageUsedBytes: 688 * 1024 * 1024,
-      totalStorageLimitBytes: 500 * 1024 * 1024 * 1024,
-      planCounts: { individual: 1, team: 1, enterprise: 2 },
-      dailySignups: [
-        { date: 'Nov 1', signups: 1, revenue: 0 },
-        { date: 'Nov 3', signups: 2, revenue: 1999 },
-        { date: 'Nov 5', signups: 1, revenue: 0 },
-        { date: 'Nov 7', signups: 3, revenue: 0 },
-        { date: 'Nov 9', signups: 2, revenue: 1999 },
-        { date: 'Nov 11', signups: 4, revenue: 9999 },
-        { date: 'Nov 13', signups: 2, revenue: 0 },
-      ],
-    },
-    users,
-    coupons: [
-      {
-        _id: 'cpn_1',
-        code: 'WELCOME50',
-        discountType: 'percentage',
-        discountValue: 50,
-        applicablePlan: 'all',
-        maxRedemptions: 500,
-        redemptionsCount: 42,
-        isActive: true,
-        description: '50% Welcome discount for new teams',
-      },
-      {
-        _id: 'cpn_2',
-        code: 'LAUNCHVIP',
-        discountType: 'percentage',
-        discountValue: 100,
-        applicablePlan: 'team',
-        maxRedemptions: 100,
-        redemptionsCount: 28,
-        isActive: true,
-        description: '100% Free 3-month VIP upgrade during Launch period',
-      },
-      {
-        _id: 'cpn_3',
-        code: 'STARTUP2026',
-        discountType: 'flat',
-        discountValue: 1000,
-        applicablePlan: 'enterprise',
-        maxRedemptions: 50,
-        redemptionsCount: 12,
-        isActive: true,
-        description: 'Flat ₹1,000 credit for high-growth startups',
-      },
-    ],
-    pricingPlans: {
-      isBetaFree: true,
-      currency: 'INR',
-      currencySymbol: '₹',
-      plans: [
-        {
-          id: 'individual',
-          name: 'Individual Pro',
-          regularPrice: 299,
-          storageLimitGB: 5,
-          features: [
-            'Dedicated private workspace',
-            'Notion-style rich text Notes',
-            'Smart To-Do & priorities',
-            'Daily Habit streaks',
-            'Calendar & focus audio',
-          ],
-        },
-        {
-          id: 'team',
-          name: 'Team Plan',
-          regularPrice: 1999,
-          storageLimitGB: 25,
-          features: [
-            'All Individual features',
-            '1 Dedicated team workspace',
-            'Team discussions & boards',
-            'Role-based access (Lead, Member)',
-            'Shared attachments (25GB)',
-          ],
-        },
-        {
-          id: 'enterprise',
-          name: 'Enterprise Organization',
-          regularPrice: 9999,
-          storageLimitGB: 100,
-          features: [
-            'Multiple team management',
-            'Centralized billing & invoices',
-            'Unlimited member seats',
-            'Custom SSO & 99.9% uptime SLA',
-            'Dedicated success manager',
-          ],
-        },
-      ],
-    },
-  };
-}

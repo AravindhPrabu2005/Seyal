@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from './context/AuthContext';
 import { AppLayout } from './components/Layout/AppLayout';
 
@@ -31,7 +31,8 @@ import { SetupOrgPage } from './pages/Enterprise/SetupOrgPage';
 import { SalesDashboardPage } from './pages/Sales/SalesDashboardPage';
 
 const ProtectedRoute = ({ children }) => {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, loading, user } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -43,6 +44,12 @@ const ProtectedRoute = ({ children }) => {
 
   if (!isAuthenticated) {
     return <Navigate to="/auth" replace />;
+  }
+
+  // Sales Role Isolation: Sales team only operates within /sales
+  const isSalesOnly = user?.role === 'sales' || user?.email === 'sales@email.com';
+  if (isSalesOnly && !location.pathname.startsWith('/sales') && location.pathname !== '/profile') {
+    return <Navigate to="/sales" replace />;
   }
 
   return children;
