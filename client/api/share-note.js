@@ -11,6 +11,19 @@ const BOT_USER_AGENTS = [
   'pinterest',
   'googlebot',
   'bingbot',
+  'meta-externalagent',
+  'meta-externalfetcher',
+  'vkshare',
+  'w3c_validator',
+  'redditbot',
+  'quora link preview',
+  'rogerbot',
+  'showyoubot',
+  'outbrain',
+  'pinterest/0.',
+  'developers.google.com/+/web/snippet',
+  'slack-imgproxy',
+  'embedly',
 ];
 
 const stripHtml = (html = '') => {
@@ -44,19 +57,16 @@ export default async function handler(req, res) {
   const proto = req.headers['x-forwarded-proto'] || 'https';
   const canonicalUrl = `${proto}://${host}/share/note/${shareId}`;
 
-  // If a real human browser loads the page, redirect directly to the SPA URL /share/note/:shareId?view=spa
-  // so the React Single Page App renders the full interactive public note page with no flash or error!
+  // If a real human browser loads the page, fetch production index.html from origin and inject the dynamic meta tags
   if (!isBot && req.query.ssr !== 'true') {
-    // Fetch production index.html from origin and inject the dynamic meta tags directly into it
     try {
       const indexRes = await fetch(`${proto}://${host}/index.html`, { cache: 'no-store' });
       if (indexRes.ok) {
         let indexHtml = await indexRes.text();
         
-        // Fetch note data
         let noteTitle = 'Shared Note | Seyal';
         let noteSnippet = 'View this Notion-grade document on Seyal — Unified Productivity Platform.';
-        let noteCover = `https://${host}/logo.png`;
+        let noteCover = `https://${host}/og-banner.png`;
         let noteAuthor = 'Seyal';
 
         try {
@@ -89,6 +99,11 @@ export default async function handler(req, res) {
   <meta property="og:title" content="${escapeHtml(noteTitle)}" />
   <meta property="og:description" content="${escapeHtml(noteSnippet)}" />
   <meta property="og:image" content="${escapeHtml(noteCover)}" />
+  <meta property="og:image:secure_url" content="${escapeHtml(noteCover)}" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="${escapeHtml(noteTitle)}" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="${escapeHtml(noteTitle)}" />
   <meta name="twitter:description" content="${escapeHtml(noteSnippet)}" />
@@ -105,11 +120,11 @@ export default async function handler(req, res) {
     }
   }
 
-  // Fallback for social preview scrapers (WhatsApp, Twitter, Telegram, etc.)
+  // Fallback for social preview scrapers (WhatsApp, Twitter, Telegram, Facebook, etc.)
   let noteTitle = 'Shared Note | Seyal';
   let noteSnippet = 'View this Notion-grade document on Seyal — Unified Productivity Platform.';
   let noteAuthor = 'Seyal';
-  let noteCover = `https://${host}/logo.png`;
+  let noteCover = `https://${host}/og-banner.png`;
   let noteIcon = '📝';
 
   try {
@@ -146,6 +161,11 @@ export default async function handler(req, res) {
     <meta property="og:title" content="${escapeHtml(noteTitle)}" />
     <meta property="og:description" content="${escapeHtml(noteSnippet)}" />
     <meta property="og:image" content="${escapeHtml(noteCover)}" />
+    <meta property="og:image:secure_url" content="${escapeHtml(noteCover)}" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="${escapeHtml(noteTitle)}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeHtml(noteTitle)}" />
     <meta name="twitter:description" content="${escapeHtml(noteSnippet)}" />

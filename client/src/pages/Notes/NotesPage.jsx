@@ -1972,6 +1972,223 @@ export const NotesPage = () => {
         return;
       }
     }
+
+    // 3. Bulletproof List Enter, Tab, and Backspace Navigation (Numbered & Bulleted Lists)
+    if (e.key === 'Enter') {
+      if (handleListEnterKey(e)) return;
+    }
+
+    if (e.key === 'Tab') {
+      if (handleListTabKey(e)) return;
+    }
+
+    if (e.key === 'Backspace') {
+      if (handleListBackspaceKey(e)) return;
+    }
+  };
+
+  // Helper to locate enclosing LI inside editor
+  const getEnclosingListItem = () => {
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !editorRef.current) return null;
+    const range = sel.getRangeAt(0);
+    let node = range.startContainer;
+    while (node && node !== editorRef.current) {
+      if (node.nodeName === 'LI') return node;
+      node = node.parentNode;
+    }
+    return null;
+  };
+
+  // Dedicated List Enter Handler: Creates consecutive <li> items seamlessly without stopping at 19
+  const handleListEnterKey = (e) => {
+    const li = getEnclosingListItem();
+    if (!li) return false;
+
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return false;
+    const range = sel.getRangeAt(0);
+
+    const text = (li.textContent || '').replace(/\u200B/g, '').trim();
+    const hasMedia = li.querySelector('img, video, audio, input, iframe');
+    const isEmpty = !text && !hasMedia;
+
+    if (isEmpty) {
+      // User pressed Enter on an empty list item -> break out of list into a normal paragraph
+      if (e && e.preventDefault) e.preventDefault();
+      const parentList = li.parentNode;
+      li.remove();
+
+      const p = document.createElement('p');
+      p.innerHTML = '<br>';
+
+      if (parentList && parentList.parentNode) {
+        parentList.parentNode.insertBefore(p, parentList.nextSibling);
+        if (!parentList.querySelector('li')) {
+          parentList.remove();
+        }
+      } else if (editorRef.current) {
+        editorRef.current.appendChild(p);
+      }
+
+      const newRange = document.createRange();
+      newRange.setStart(p, 0);
+      newRange.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(newRange);
+
+      p.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      handleEditorInput();
+      return true;
+    }
+
+    // LI has content: split at cursor or append a new consecutive LI
+    if (e && e.preventDefault) e.preventDefault();
+    const parentList = li.parentNode;
+    const newLi = document.createElement('li');
+
+    // Check if cursor is at the end of the current LI
+    const afterRange = range.cloneRange();
+    afterRange.selectNodeContents(li);
+    afterRange.setStart(range.endContainer, range.endOffset);
+    const trailingContent = afterRange.cloneContents();
+    const trailingText = (trailingContent.textContent || '').replace(/\u200B/g, '').trim();
+    const trailingMedia = trailingContent.querySelector('img, a, b, strong, i, em');
+
+    if (!trailingText && !trailingMedia) {
+      // Caret is at the end: create new empty <li><br></li> right after
+      newLi.innerHTML = '<br>';
+      if (parentList) {
+        parentList.insertBefore(newLi, li.nextSibling);
+      }
+    } else {
+      // Caret is in the middle: split trailing content into new <li>
+      const extracted = afterRange.extractContents();
+      newLi.appendChild(extracted);
+      if (!newLi.innerHTML.trim()) {
+        newLi.innerHTML = '<br>';
+      }
+      if (parentList) {
+        parentList.insertBefore(newLi, li.nextSibling);
+      }
+    }
+
+    // Focus cursor at start of new LI
+    const newRange = document.createRange();
+    newRange.setStart(newLi, 0);
+    newRange.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(newRange);
+
+    newLi.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    handleEditorInput();
+    return true;
+  };
+
+  // Backspace on empty LI breaks out or merges
+  const handleListBackspaceKey = (e) => {
+    const li = getEnclosingListItem();
+    if (!li) return false;
+
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return false;
+    const range = sel.getRangeAt(0);
+    if (!range.collapsed) return false;
+
+    const beforeRange = range.cloneRange();
+    beforeRange.selectNodeContents(li);
+    beforeRange.setEnd(range.startContainer, range.startOffset);
+    const leadingText = (beforeRange.cloneContents().textContent || '').replace(/\u200B/g, '').trim();
+
+    if (leadingText === '') {
+      const text = (li.textContent || '').replace(/\u200B/g, '').trim();
+      const hasMedia = li.querySelector('img, video, audio, input');
+
+      if (!text && !hasMedia) {
+        if (e && e.preventDefault) e.preventDefault();
+        const prevLi = li.previousElementSibling;
+        const parentList = li.parentNode;
+        li.remove();
+
+        if (!parentList.querySelector('li')) {
+          const p = document.createElement('p');
+          p.innerHTML = '<br>';
+          if (parentList.parentNode) {
+            parentList.parentNode.insertBefore(p, parentList);
+          }
+          parentList.remove();
+          const r = document.createRange();
+          r.setStart(p, 0);
+          r.collapse(true);
+          sel.removeAllRanges();
+          sel.addRange(r);
+        } else if (prevLi) {
+          const r = document.createRange();
+          r.selectNodeContents(prevLi);
+          r.collapse(false);
+          sel.removeAllRanges();
+          sel.addRange(r);
+        }
+        handleEditorInput();
+        return true;
+      }
+    }
+    return false;
+  };
+
+  // Tab & Shift+Tab indentation for lists
+  const handleListTabKey = (e) => {
+    const li = getEnclosingListItem();
+    if (!li) return false;
+
+    e.preventDefault();
+    const sel = window.getSelection();
+    const parentList = li.parentNode;
+
+    if (e.shiftKey) {
+      // Outdent: Shift+Tab
+      const grandParentLi = parentList?.parentNode;
+      if (grandParentLi && grandParentLi.nodeName === 'LI') {
+        grandParentLi.parentNode.insertBefore(li, grandParentLi.nextSibling);
+        if (!parentList.querySelector('li')) parentList.remove();
+        const r = document.createRange();
+        r.setStart(li, 0);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+        handleEditorInput();
+        return true;
+      }
+    } else {
+      // Indent: Tab
+      const prevLi = li.previousElementSibling;
+      if (prevLi) {
+        let subList = prevLi.querySelector('ol, ul');
+        if (!subList) {
+          subList = document.createElement(parentList.nodeName.toLowerCase());
+          prevLi.appendChild(subList);
+        }
+        subList.appendChild(li);
+        const r = document.createRange();
+        r.setStart(li, 0);
+        r.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(r);
+        handleEditorInput();
+        return true;
+      }
+    }
+    return true;
+  };
+
+  // Mobile virtual keyboard beforeinput listener (Android Gboard / iOS)
+  const handleEditorBeforeInput = (e) => {
+    if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') {
+      const li = getEnclosingListItem();
+      if (li) {
+        handleListEnterKey(e);
+      }
+    }
   };
 
   // Global Escape Key Listener for all active modals in Notes
@@ -2282,6 +2499,25 @@ export const NotesPage = () => {
               <Pin size={13} className={note.isPinned ? 'fill-amber-500' : ''} />
             </button>
 
+            {/* Direct Share Button */}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleOpenNote(note._id);
+                setShareTab('web');
+                setShowShareModal(true);
+              }}
+              className={`p-1.5 rounded-lg transition ${
+                note.isPublic
+                  ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 dark:text-indigo-400 opacity-100'
+                  : 'text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-zinc-800 opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
+              }`}
+              title={note.isPublic ? 'Public Web Link Live (Click to Share)' : 'Share & Publish Note'}
+            >
+              <Share2 size={13} className={note.isPublic ? 'text-indigo-600 dark:text-indigo-400' : ''} />
+            </button>
+
             {/* Three-dot Action Menu Button */}
             <div className="relative">
               <button
@@ -2455,6 +2691,25 @@ export const NotesPage = () => {
                   title={note.isPinned ? 'Unpin note' : 'Pin note to top'}
                 >
                   <Pin size={13} className={note.isPinned ? 'fill-amber-500' : ''} />
+                </button>
+
+                {/* Direct Share Button */}
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleOpenNote(note._id);
+                    setShareTab('web');
+                    setShowShareModal(true);
+                  }}
+                  className={`p-1.5 rounded-xl transition ${
+                    note.isPublic
+                      ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 dark:text-indigo-400 opacity-100'
+                      : 'text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-zinc-800 opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
+                  }`}
+                  title={note.isPublic ? 'Public Web Link Live (Click to Share)' : 'Share & Publish Note'}
+                >
+                  <Share2 size={13} className={note.isPublic ? 'text-indigo-600 dark:text-indigo-400' : ''} />
                 </button>
 
                 {/* Three-dot Action Menu Button */}
@@ -3527,9 +3782,9 @@ export const NotesPage = () => {
                   setShareTab('web');
                   setShowShareModal(true);
                 }}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition active:scale-95 ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition active:scale-95 shrink-0 ${
                   activeNote.isPublic
-                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white'
+                    ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-indigo-500/25'
                     : 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:border-indigo-800/80 dark:text-indigo-300'
                 }`}
                 title="Share & Publish note"
@@ -4358,6 +4613,7 @@ export const NotesPage = () => {
                   contentEditable={canEditNote}
                   suppressContentEditableWarning
                   onInput={handleEditorInput}
+                  onBeforeInput={canEditNote ? handleEditorBeforeInput : undefined}
                   onKeyDown={canEditNote ? handleEditorKeyDown : undefined}
                   onMouseUp={canEditNote ? handleSelectionChange : undefined}
                   onKeyUp={

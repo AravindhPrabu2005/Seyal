@@ -9,6 +9,7 @@ import {
   ArrowRight,
   Clock,
   User,
+  Share2,
 } from 'lucide-react';
 import { api } from '../../api';
 
@@ -191,6 +192,19 @@ export const PublicNotePage = () => {
 
         <div className="flex items-center gap-2">
           <button
+            onClick={() => {
+              const url = window.location.href;
+              const text = encodeURIComponent(`*${note.title || 'Shared Note'}* | Seyal\n\n${url}`);
+              window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
+            }}
+            className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 flex items-center gap-1.5 transition"
+            title="Share on WhatsApp"
+          >
+            <Share2 size={13} className="text-emerald-600 dark:text-emerald-400" />
+            <span className="hidden sm:inline">WhatsApp</span>
+          </button>
+
+          <button
             onClick={handleCopyLink}
             className="px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 text-xs font-semibold text-slate-700 dark:text-zinc-300 flex items-center gap-1.5 transition"
           >
@@ -213,7 +227,13 @@ export const PublicNotePage = () => {
         <div className="bg-white dark:bg-zinc-900 rounded-3xl border border-slate-200 dark:border-zinc-800 shadow-sm overflow-hidden">
           {/* Optional Cover Banner */}
           {note.cover && note.cover !== 'none' && (
-            <div className="h-28 md:h-36 w-full" style={{ background: note.cover }} />
+            <div
+              className="h-32 md:h-44 w-full bg-cover bg-center"
+              style={{
+                backgroundImage: note.cover.startsWith('http') ? `url(${note.cover})` : undefined,
+                background: !note.cover.startsWith('http') ? note.cover : undefined,
+              }}
+            />
           )}
 
           <div className="p-6 md:p-12">
