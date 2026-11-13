@@ -268,22 +268,37 @@ export const TeamTasksPage = () => {
 
       {/* 2. FILTER & SEARCH BAR */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-        <div className="relative flex-1">
-          <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+        <div className="relative flex-1 group">
+          <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-indigo-600 transition" />
           <input
             type="text"
-            placeholder="Search tasks by title or content..."
+            placeholder="Search tasks by title, content, or assignee..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl pl-9 pr-4 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-indigo-500 shadow-2xs"
+            className="w-full h-10 sm:h-11 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl pl-10 pr-20 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/15 shadow-2xs transition"
           />
+          {search && (
+            <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+              <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 px-2 py-0.5 rounded-md border border-indigo-200 dark:border-indigo-800/60 hidden sm:inline-block">
+                {filteredTasks.length} found
+              </span>
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition"
+                title="Clear search"
+              >
+                <X size={14} />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Assignee Filter */}
         <select
           value={filterAssignee}
           onChange={(e) => setFilterAssignee(e.target.value)}
-          className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none shadow-2xs"
+          className="h-10 sm:h-11 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl px-3 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none shadow-2xs cursor-pointer"
         >
           <option value="all">Assignee: All Members</option>
           <option value="unassigned">Unassigned</option>
@@ -298,7 +313,7 @@ export const TeamTasksPage = () => {
         <select
           value={filterPriority}
           onChange={(e) => setFilterPriority(e.target.value)}
-          className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none shadow-2xs"
+          className="h-10 sm:h-11 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl px-3 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none shadow-2xs cursor-pointer"
         >
           <option value="all">Priority: All</option>
           <option value="urgent">Urgent</option>

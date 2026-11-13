@@ -209,20 +209,36 @@ export const Topbar = () => {
         </div>
       </div>
 
-      {/* Action Controls */}
-      <div className="flex items-center gap-1 sm:gap-2 shrink-0">
-        {/* Global Workspace Search Button */}
+      {/* Prominent Global Workspace Search Bar */}
+      <div className="hidden sm:flex flex-1 max-w-xs md:max-w-md lg:max-w-lg mx-3 md:mx-6 min-w-0">
         <button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent('seyal_open_global_search'))}
-          title="Global Search (Ctrl+K)"
-          className="flex items-center gap-2 p-1.5 sm:px-3 sm:py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800/80 border border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 text-xs font-medium transition cursor-pointer group"
+          title="Global Search across workspace (Ctrl+K / ⌘K)"
+          className="w-full flex items-center justify-between h-9 md:h-10 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200/70 dark:bg-zinc-900 dark:hover:bg-zinc-800/90 border border-slate-200/90 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 text-xs md:text-sm font-medium transition cursor-pointer shadow-2xs group hover:border-purple-300 dark:hover:border-purple-750"
         >
-          <Search size={14} className="text-purple-600 dark:text-purple-400 group-hover:scale-110 transition-transform" />
-          <span className="hidden md:inline">Search...</span>
-          <kbd className="hidden lg:inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-bold bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded text-slate-400 dark:text-zinc-500 shadow-2xs">
-            Ctrl K
-          </kbd>
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Search size={16} className="text-purple-600 dark:text-purple-400 group-hover:scale-110 transition-transform shrink-0" />
+            <span className="truncate">Search notes, tasks, events, habits...</span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0 ml-2">
+            <kbd className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-bold bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded text-slate-400 dark:text-zinc-400 shadow-2xs">
+              Ctrl K
+            </kbd>
+          </div>
+        </button>
+      </div>
+
+      {/* Action Controls */}
+      <div className="flex items-center gap-1 sm:gap-2 shrink-0">
+        {/* Mobile-Only Search Trigger */}
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('seyal_open_global_search'))}
+          title="Global Search"
+          className="sm:hidden p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-800 text-slate-500 dark:text-zinc-400 transition"
+        >
+          <Search size={16} className="text-purple-600 dark:text-purple-400" />
         </button>
 
         {/* Quick Timer & Stopwatch Trigger Button */}

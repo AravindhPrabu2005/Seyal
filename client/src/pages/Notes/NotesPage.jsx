@@ -3114,81 +3114,129 @@ export const NotesPage = () => {
               </div>
 
               {/* Row 2: Search Omnibar + Sort & View Toggle */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                 {/* Search Omnibar */}
                 <div className="flex-1 relative group">
-                  <Search size={14} className="absolute left-3 top-2.5 text-slate-400 group-focus-within:text-purple-600 transition" />
+                  <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-purple-600 transition" />
                   <input
                     ref={searchInputRef}
                     type="text"
-                    placeholder="Search notes..."
+                    placeholder="Search notes by title, content, or tags... (Press / to search)"
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="w-full bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-xl pl-8 pr-8 py-1.5 text-xs text-slate-900 dark:text-zinc-100 placeholder-slate-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/15 transition shadow-2xs"
+                    className="w-full h-10 sm:h-11 bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-xl pl-10 pr-24 sm:pr-28 text-xs sm:text-sm text-slate-900 dark:text-zinc-100 placeholder-slate-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/15 transition shadow-2xs"
                   />
-                  {search ? (
-                    <button
-                      type="button"
-                      onClick={() => setSearch('')}
-                      className="absolute right-2.5 top-2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-md transition"
-                      title="Clear search (Esc)"
-                    >
-                      <X size={13} />
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowSpotlight(true);
-                        setSpotlightQuery('');
-                      }}
-                      className="absolute right-2 top-1.5 hidden sm:flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-400 hover:text-purple-600 dark:text-zinc-500 dark:hover:text-purple-400 bg-slate-100 hover:bg-purple-50 dark:bg-zinc-800 dark:hover:bg-purple-950/40 border border-slate-200 dark:border-zinc-700/80 rounded transition cursor-pointer"
-                      title="Open Command Spotlight (Ctrl+K)"
-                    >
-                      Ctrl K
-                    </button>
-                  )}
+                  <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                    {search ? (
+                      <>
+                        <span className="text-[11px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 px-2 py-0.5 rounded-md border border-purple-200 dark:border-purple-800/60 hidden sm:inline-block">
+                          {sortedFilteredNotes.length} found
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setSearch('')}
+                          className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 rounded-lg transition"
+                          title="Clear search (Esc)"
+                        >
+                          <X size={15} />
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowSpotlight(true);
+                          setSpotlightQuery('');
+                        }}
+                        className="hidden sm:flex items-center gap-1 px-2 py-1 text-[10px] font-mono font-bold text-slate-400 hover:text-purple-600 dark:text-zinc-500 dark:hover:text-purple-400 bg-slate-100 hover:bg-purple-50 dark:bg-zinc-800 dark:hover:bg-purple-950/40 border border-slate-200 dark:border-zinc-700/80 rounded-lg transition cursor-pointer"
+                        title="Open Command Spotlight (Ctrl+K)"
+                      >
+                        Ctrl K
+                      </button>
+                    )}
+                  </div>
                 </div>
 
-                {/* Sort Dropdown */}
-                <select
-                  value={hubSortOrder}
-                  onChange={(e) => setHubSortOrder(e.target.value)}
-                  className="bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 text-xs font-semibold rounded-xl px-2 py-1.5 outline-none cursor-pointer shadow-2xs hover:border-purple-400 dark:hover:border-purple-500 transition shrink-0 max-w-[100px] sm:max-w-none"
-                  title="Sort notes list"
-                >
-                  <option value="recent">Recent</option>
-                  <option value="newest">Newest</option>
-                  <option value="az">A → Z</option>
-                  <option value="za">Z → A</option>
-                </select>
+                {/* Scope selector when search is active */}
+                {search && (
+                  <div className="flex items-center bg-white dark:bg-zinc-900 p-1 rounded-xl border border-slate-200/90 dark:border-zinc-800 shadow-2xs text-xs font-semibold shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setSearchScope('all')}
+                      className={`px-2.5 py-1.5 rounded-lg transition ${
+                        searchScope === 'all'
+                          ? 'bg-purple-600 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      All
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSearchScope('title')}
+                      className={`px-2.5 py-1.5 rounded-lg transition ${
+                        searchScope === 'title'
+                          ? 'bg-purple-600 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Title
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSearchScope('content')}
+                      className={`px-2.5 py-1.5 rounded-lg transition ${
+                        searchScope === 'content'
+                          ? 'bg-purple-600 text-white shadow-xs'
+                          : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      Body
+                    </button>
+                  </div>
+                )}
 
-                {/* Layout Switcher */}
-                <div className="flex items-center p-0.5 bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-xl shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setHubViewMode('grid')}
-                    className={`p-1.5 rounded-lg transition ${
-                      hubViewMode === 'grid'
-                        ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 shadow-2xs'
-                        : 'text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200'
-                    }`}
-                    title="Grid View"
+                <div className="flex items-center gap-2 shrink-0">
+                  {/* Sort Dropdown */}
+                  <select
+                    value={hubSortOrder}
+                    onChange={(e) => setHubSortOrder(e.target.value)}
+                    className="h-10 sm:h-11 bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 text-slate-700 dark:text-zinc-200 text-xs font-semibold rounded-xl px-3 outline-none cursor-pointer shadow-2xs hover:border-purple-400 dark:hover:border-purple-500 transition shrink-0"
+                    title="Sort notes list"
                   >
-                    <LayoutGrid size={14} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setHubViewMode('list')}
-                    className={`p-1.5 rounded-lg transition ${
-                      hubViewMode === 'list'
-                        ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 shadow-2xs'
-                        : 'text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200'
-                    }`}
-                    title="List View"
-                  >
-                    <List size={14} />
-                  </button>
+                    <option value="recent">Recent</option>
+                    <option value="newest">Newest</option>
+                    <option value="az">A → Z</option>
+                    <option value="za">Z → A</option>
+                  </select>
+
+                  {/* Layout Switcher */}
+                  <div className="h-10 sm:h-11 flex items-center p-1 bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-xl shrink-0 shadow-2xs">
+                    <button
+                      type="button"
+                      onClick={() => setHubViewMode('grid')}
+                      className={`p-2 rounded-lg transition ${
+                        hubViewMode === 'grid'
+                          ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 shadow-2xs'
+                          : 'text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200'
+                      }`}
+                      title="Grid View"
+                    >
+                      <LayoutGrid size={15} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setHubViewMode('list')}
+                      className={`p-2 rounded-lg transition ${
+                        hubViewMode === 'list'
+                          ? 'bg-purple-50 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 shadow-2xs'
+                          : 'text-slate-400 hover:text-slate-700 dark:hover:text-zinc-200'
+                      }`}
+                      title="List View"
+                    >
+                      <List size={15} />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

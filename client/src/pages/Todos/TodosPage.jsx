@@ -525,7 +525,10 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
       const matchTitle = (t.title || '').toLowerCase().includes(q);
       const matchDesc = (t.description || '').toLowerCase().includes(q);
       const matchNotes = (t.notes || '').toLowerCase().includes(q);
-      if (!matchTitle && !matchDesc && !matchNotes) return false;
+      const matchCategory = (t.category || '').toLowerCase().includes(q);
+      const matchTags = (t.tags || []).some((tag) => tag.toLowerCase().includes(q));
+      const matchSubtasks = (t.subtasks || []).some((st) => (st.title || '').toLowerCase().includes(q));
+      if (!matchTitle && !matchDesc && !matchNotes && !matchCategory && !matchTags && !matchSubtasks) return false;
     }
 
     // Priority filter
@@ -1014,115 +1017,130 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
             )}
           </div>
 
-          {/* Action Toolbar */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-            {/* Quick Action Buttons Strip */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0">
-              {/* Morning Kickoff Plan My Day button */}
-              <button
-                type="button"
-                onClick={() => setShowPlanMyDayModal(true)}
-                className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition shadow-2xs shrink-0"
-                title="Plan your daily agenda with smart backlog suggestions"
-              >
-                <Sun size={13} className="fill-amber-500 text-amber-500" />
-                <span>Plan Day</span>
-                {suggestedTasks.length > 0 && (
-                  <span className="w-4 h-4 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold">
-                    {suggestedTasks.length > 9 ? '9+' : suggestedTasks.length}
-                  </span>
-                )}
-              </button>
+          {/* Quick Action Buttons Strip */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0 shrink-0">
+            {/* Morning Kickoff Plan My Day button */}
+            <button
+              type="button"
+              onClick={() => setShowPlanMyDayModal(true)}
+              className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:hover:bg-amber-900/50 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition shadow-2xs shrink-0"
+              title="Plan your daily agenda with smart backlog suggestions"
+            >
+              <Sun size={13} className="fill-amber-500 text-amber-500" />
+              <span>Plan Day</span>
+              {suggestedTasks.length > 0 && (
+                <span className="w-4 h-4 rounded-full bg-amber-500 text-white text-[10px] flex items-center justify-center font-bold">
+                  {suggestedTasks.length > 9 ? '9+' : suggestedTasks.length}
+                </span>
+              )}
+            </button>
 
-              {/* Evening Review button */}
-              <button
-                type="button"
-                onClick={() => {
-                  setShowEveningReviewModal(true);
-                  if (completedToday.length > 0) {
-                    confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
-                    sounds.playCelebration();
-                  }
-                }}
-                className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition shadow-2xs shrink-0"
-                title="Review today's accomplishments and wrap up your day"
-              >
-                <Moon size={13} className="text-indigo-500" />
-                <span>Review</span>
-              </button>
+            {/* Evening Review button */}
+            <button
+              type="button"
+              onClick={() => {
+                setShowEveningReviewModal(true);
+                if (completedToday.length > 0) {
+                  confetti({ particleCount: 70, spread: 65, origin: { y: 0.6 } });
+                  sounds.playCelebration();
+                }
+              }}
+              className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/40 dark:hover:bg-indigo-900/50 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition shadow-2xs shrink-0"
+              title="Review today's accomplishments and wrap up your day"
+            >
+              <Moon size={13} className="text-indigo-500" />
+              <span>Review</span>
+            </button>
 
-              {/* Standup Summary Export button (Feature 8) */}
-              <button
-                type="button"
-                onClick={handleOpenStandup}
-                className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition shadow-2xs shrink-0"
-                title="Generate and copy your 1-click Daily Standup Summary"
-              >
-                <FileText size={13} className="text-purple-600 dark:text-purple-400" />
-                <span>Standup</span>
-              </button>
-            </div>
+            {/* Standup Summary Export button (Feature 8) */}
+            <button
+              type="button"
+              onClick={handleOpenStandup}
+              className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/40 dark:hover:bg-purple-900/50 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-bold flex items-center gap-1 sm:gap-1.5 transition shadow-2xs shrink-0"
+              title="Generate and copy your 1-click Daily Standup Summary"
+            >
+              <FileText size={13} className="text-purple-600 dark:text-purple-400" />
+              <span>Standup</span>
+            </button>
+          </div>
+        </div>
 
-            {/* Search & Filter Controls */}
-            <div className="flex items-center gap-1.5">
-              {/* Search Input */}
-              <div className="relative flex-1 sm:flex-initial">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-                <input
-                  type="text"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Search..."
-                  className="w-full sm:w-36 md:w-44 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl py-1.5 pl-7 pr-2.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500"
-                />
-              </div>
-
-              {/* Column Sorting Dropdown & Order Toggle (Feature 7) */}
-              <div className="flex items-center bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl p-0.5 shrink-0">
-                <select
-                  value={sortBy}
-                  onChange={(e) => {
-                    sounds.playClick();
-                    setSortBy(e.target.value);
-                  }}
-                  className="bg-transparent text-xs text-slate-700 dark:text-zinc-200 py-1 pl-1.5 pr-0.5 outline-none cursor-pointer max-w-[85px] sm:max-w-none"
-                  title="Sort tasks"
+        {/* Dedicated Search & Filter Controls Bar */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 p-1.5 sm:p-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-2xs">
+          {/* Search Input - Full width, comfortable, never dashing */}
+          <div className="relative flex-1 group">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-purple-600 transition" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search tasks by title, note, or tag..."
+              className="w-full h-10 sm:h-11 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl pl-10 pr-24 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/15 transition"
+            />
+            {search && (
+              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+                <span className="text-[11px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 px-2 py-0.5 rounded-md border border-purple-200 dark:border-purple-800/60 hidden sm:inline-block">
+                  {filteredTodos.length} found
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-200/60 dark:hover:bg-zinc-700 transition"
+                  title="Clear search"
                 >
-                  <option value="manual">Manual</option>
-                  <option value="priority">Priority</option>
-                  <option value="due_date">Due Date</option>
-                  <option value="alphabetical">Title</option>
-                  <option value="created">Created</option>
-                </select>
-
-                {sortBy !== 'manual' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      sounds.playClick();
-                      setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-                    }}
-                    className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-500 dark:text-zinc-300 transition"
-                    title={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
-                  >
-                    <ArrowUpDown size={11} className={sortOrder === 'desc' ? 'rotate-180 transition-transform' : 'transition-transform'} />
-                  </button>
-                )}
+                  <X size={14} />
+                </button>
               </div>
+            )}
+          </div>
 
-              {/* Priority filter */}
+          {/* Sort & Filter Controls */}
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Column Sorting Dropdown & Order Toggle */}
+            <div className="h-10 sm:h-11 flex items-center bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl px-1.5 shrink-0 shadow-2xs">
               <select
-                value={selectedPriority}
-                onChange={(e) => setSelectedPriority(e.target.value)}
-                className="bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl py-1.5 px-2 text-xs text-slate-700 dark:text-zinc-200 outline-none cursor-pointer shrink-0 max-w-[80px] sm:max-w-none"
+                value={sortBy}
+                onChange={(e) => {
+                  sounds.playClick();
+                  setSortBy(e.target.value);
+                }}
+                className="bg-transparent text-xs font-semibold text-slate-700 dark:text-zinc-200 py-1 pl-1.5 pr-0.5 outline-none cursor-pointer"
+                title="Sort tasks"
               >
-                <option value="All">All</option>
-                <option value="urgent">Urgent</option>
-                <option value="high">High</option>
-                <option value="medium">Medium</option>
-                <option value="low">Low</option>
+                <option value="manual">Sort: Manual</option>
+                <option value="priority">Sort: Priority</option>
+                <option value="due_date">Sort: Due Date</option>
+                <option value="alphabetical">Sort: Title</option>
+                <option value="created">Sort: Created</option>
               </select>
+
+              {sortBy !== 'manual' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    sounds.playClick();
+                    setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
+                  }}
+                  className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-500 dark:text-zinc-300 transition"
+                  title={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
+                >
+                  <ArrowUpDown size={12} className={sortOrder === 'desc' ? 'rotate-180 transition-transform' : 'transition-transform'} />
+                </button>
+              )}
             </div>
+
+            {/* Priority filter */}
+            <select
+              value={selectedPriority}
+              onChange={(e) => setSelectedPriority(e.target.value)}
+              className="h-10 sm:h-11 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl px-3 text-xs font-semibold text-slate-700 dark:text-zinc-200 outline-none cursor-pointer shrink-0 shadow-2xs"
+            >
+              <option value="All">Priority: All</option>
+              <option value="urgent">Urgent</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
           </div>
         </div>
 

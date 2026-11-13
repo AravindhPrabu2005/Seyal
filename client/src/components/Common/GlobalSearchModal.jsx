@@ -463,18 +463,18 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
   return (
     <div
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-start justify-center p-4 sm:p-6 md:p-14 animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-start justify-center p-3 sm:p-6 md:p-12 animate-in fade-in duration-150"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] transition-all"
+        className="w-full max-w-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[88vh] transition-all"
       >
         {/* Top Multi-Color Brand Line */}
         <div className="h-1 w-full bg-gradient-to-r from-red-500 via-green-500 via-amber-400 to-blue-500" />
 
         {/* Search Header Bar */}
-        <div className="p-3.5 sm:p-4 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-3">
-          <Search size={18} className="text-purple-600 dark:text-purple-400 shrink-0" />
+        <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-zinc-800 flex items-center gap-3.5">
+          <Search size={22} className="text-purple-600 dark:text-purple-400 shrink-0" />
           <input
             ref={inputRef}
             type="text"
@@ -485,7 +485,7 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
             }}
             onKeyDown={handleKeyDown}
             placeholder="Search notes, tasks, habits, calendar, actions... (or type to filter)"
-            className="w-full bg-transparent text-sm sm:text-base font-medium text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none"
+            className="w-full bg-transparent text-base sm:text-lg font-medium text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-zinc-500 focus:outline-none"
           />
           {query ? (
             <button
@@ -494,19 +494,20 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
                 setSelectedIndex(0);
                 if (inputRef.current) inputRef.current.focus();
               }}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 transition"
+              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-800 transition"
+              title="Clear search"
             >
-              <X size={15} />
+              <X size={16} />
             </button>
           ) : (
-            <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-mono font-bold text-slate-400 dark:text-zinc-500 bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded shadow-2xs">
+            <kbd className="hidden sm:inline-flex items-center px-2 py-1 text-[10px] font-mono font-bold text-slate-400 dark:text-zinc-500 bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded shadow-2xs">
               ESC
             </kbd>
           )}
         </div>
 
         {/* Filter Category Pills */}
-        <div className="px-3.5 py-2 border-b border-slate-100 dark:border-zinc-800/80 bg-slate-50/70 dark:bg-zinc-900/60 flex items-center gap-1.5 overflow-x-auto">
+        <div className="px-4 py-2.5 border-b border-slate-100 dark:border-zinc-800/80 bg-slate-50/80 dark:bg-zinc-900/60 flex items-center gap-2 overflow-x-auto no-scrollbar">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const isCurrent = activeTab === tab.id;
@@ -518,13 +519,13 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
                   setActiveTab(tab.id);
                   setSelectedIndex(0);
                 }}
-                className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition ${
                   isCurrent
                     ? 'bg-purple-600 text-white shadow-xs'
                     : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-200/60 dark:hover:bg-zinc-800'
                 }`}
               >
-                {Icon && <Icon size={12} className={isCurrent ? 'text-white' : tab.color} />}
+                {Icon && <Icon size={13} className={isCurrent ? 'text-white' : tab.color} />}
                 <span>{tab.label}</span>
               </button>
             );
