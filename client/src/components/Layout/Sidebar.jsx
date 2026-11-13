@@ -32,7 +32,7 @@ const PERSONAL_NAV = [
   { path: '/notes', label: 'Notes', icon: FileText },
   { path: '/reminders', label: 'Reminders', icon: Bell },
   { path: '/alarms', label: 'Alarms', icon: AlarmClock },
-  { path: '/todos', label: 'To-Do Manager', icon: CheckSquare },
+  { path: '/todos', label: 'To-Do', icon: CheckSquare },
   { path: '/habits', label: 'Habit Tracker', icon: Flame },
   { path: '/focus', label: 'Focus Timer', icon: Timer },
   { path: '/analytics', label: 'Analytics', icon: BarChart3 },
@@ -40,7 +40,7 @@ const PERSONAL_NAV = [
 
 const TEAM_NAV = [
   { path: '/team/dashboard', label: 'Team Dashboard', icon: LayoutDashboard },
-  { path: '/team/tasks', label: 'Tasks & Discussions', icon: CheckSquare },
+  { path: '/team/tasks', label: 'Project Kanban', icon: CheckSquare },
   { path: '/notes', label: 'Shared Notes', icon: FileText },
   { path: '/team/calendar', label: 'Team Calendar', icon: CalendarIcon },
   { path: '/team/members', label: 'Members & Roles', icon: Users },
@@ -49,7 +49,7 @@ const TEAM_NAV = [
 
 const ENTERPRISE_NAV = [
   { path: '/enterprise/dashboard', label: 'Organization Hub', icon: Building2 },
-  { path: '/team/tasks', label: 'Team Tasks', icon: CheckSquare },
+  { path: '/team/tasks', label: 'Project Kanban', icon: CheckSquare },
   { path: '/notes', label: 'Shared Notes', icon: FileText },
   { path: '/team/calendar', label: 'Org Calendar', icon: CalendarIcon },
   { path: '/team/members', label: 'Members Directory', icon: Users },

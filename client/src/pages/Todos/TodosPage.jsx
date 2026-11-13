@@ -114,10 +114,10 @@ export const TodosPage = () => {
   const [showStandupModal, setShowStandupModal] = useState(false);
   const [standupMarkdown, setStandupMarkdown] = useState('');
 
-  // Kanban column sorting: 'manual' | 'priority' | 'due_date' | 'alphabetical' | 'created'
+  // Sorting: 'manual' | 'priority' | 'due_date' | 'alphabetical' | 'created'
   const [sortBy, setSortBy] = useState('manual');
   const [sortOrder, setSortOrder] = useState('asc'); // 'asc' | 'desc'
-  const [mobileKanbanTab, setMobileKanbanTab] = useState('all'); // 'all' | 'todo' | 'in_progress' | 'completed'
+  const [showCompletedSection, setShowCompletedSection] = useState(false);
 
   // Expandable subtask checklists on cards: { [todoId]: boolean }
   const [expandedCardSubtasks, setExpandedCardSubtasks] = useState({});
@@ -779,47 +779,14 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
     toast('Downloaded standup summary! 📥', 'success');
   };
 
-  // Kanban columns with distinct accent colors and states
-  const kanbanColumns = [
-    {
-      id: 'todo',
-      title: 'To Do',
-      color: 'border-slate-300 dark:border-zinc-700',
-      badge: 'bg-slate-200/80 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300',
-      dot: 'bg-slate-400',
-      items: sortTasks(
-        filteredTodos.filter(
-          (t) =>
-            !t.completed &&
-            (t.status === 'todo' ||
-              (!t.status && (!t.subtasks || t.subtasks.length === 0 || !t.subtasks.some((s) => s.completed))))
-        )
-      ),
-    },
-    {
-      id: 'in_progress',
-      title: 'In Progress',
-      color: 'border-indigo-400 dark:border-indigo-600',
-      badge: 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300',
-      dot: 'bg-indigo-500 animate-pulse',
-      items: sortTasks(
-        filteredTodos.filter(
-          (t) =>
-            !t.completed &&
-            (t.status === 'in_progress' ||
-              (!t.status && t.subtasks?.length > 0 && t.subtasks?.some((s) => s.completed)))
-        )
-      ),
-    },
-    {
-      id: 'done',
-      title: 'Completed',
-      color: 'border-emerald-400 dark:border-emerald-600',
-      badge: 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300',
-      dot: 'bg-emerald-500',
-      items: sortTasks(filteredTodos.filter((t) => t.completed || t.status === 'done')),
-    },
-  ];
+  // Active and Completed tasks for Microsoft To-Do list view
+  const activeTasks = sortTasks(
+    filteredTodos.filter((t) => !t.completed && t.status !== 'done')
+  );
+  const completedTasks =
+    activeView === 'completed'
+      ? sortTasks(filteredTodos)
+      : sortTasks(filteredTodos.filter((t) => t.completed || t.status === 'done'));
 
   const currentViewObj = SMART_VIEWS.find((v) => v.id === activeView);
   const currentViewLabel = currentViewObj ? currentViewObj.label : activeView;
@@ -1328,7 +1295,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
         )}
 
         {/* ======================================================== */}
-        {/* DEDICATED KANBAN BOARD VIEW                              */}
+        {/* MICROSOFT TO-DO CLEAN LIST VIEW                          */}
         {/* ======================================================== */}
         {filteredTodos.length === 0 ? (
           <div className="py-16 text-center bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-8 space-y-3">
@@ -1342,363 +1309,217 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                   : `No tasks found in "${currentViewLabel}".`}
               </h3>
               <p className="text-xs text-slate-400 dark:text-zinc-400 mt-1">
-                Use the quick-add bar above to organize your thoughts and actions into your board.
+                Use the quick-add bar above to organize your thoughts and actions into your tasks.
               </p>
             </div>
           </div>
         ) : (
-          <div className="space-y-3">
-            {/* MOBILE KANBAN COLUMN SEGMENT SELECTOR */}
-            <div className="md:hidden flex items-center p-1 bg-slate-100 dark:bg-zinc-900 rounded-2xl border border-slate-200 dark:border-zinc-800 gap-1 overflow-x-auto no-scrollbar select-none">
-              <button
-                type="button"
-                onClick={() => setMobileKanbanTab('all')}
-                className={`flex-1 min-w-[70px] py-1.5 px-2 rounded-xl text-xs font-bold text-center transition ${
-                  mobileKanbanTab === 'all'
-                    ? 'bg-white dark:bg-zinc-800 text-purple-600 dark:text-purple-400 shadow-2xs'
-                    : 'text-slate-600 dark:text-zinc-400'
-                }`}
-              >
-                All
-              </button>
-              {kanbanColumns.map((col) => (
-                <button
-                  key={col.id}
-                  type="button"
-                  onClick={() => setMobileKanbanTab(col.id)}
-                  className={`flex-1 min-w-[80px] py-1.5 px-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                    mobileKanbanTab === col.id
-                      ? 'bg-white dark:bg-zinc-800 text-purple-600 dark:text-purple-400 shadow-2xs'
-                      : 'text-slate-600 dark:text-zinc-400'
-                  }`}
-                >
-                  <span className={`w-1.5 h-1.5 rounded-full ${col.dot}`} />
-                  <span className="truncate">{col.title}</span>
-                  <span className="text-[10px] font-extrabold opacity-70">({col.items.length})</span>
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-5 items-start">
-            {kanbanColumns.map((col) => (
-              <div
-                key={col.id}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  const droppedId = e.dataTransfer.getData('text/plain');
-                  if (droppedId) handleMoveStatus(droppedId, col.id);
-                }}
-                className={`bg-slate-50/70 dark:bg-zinc-900/50 rounded-2xl sm:rounded-3xl p-3 sm:p-4 border ${col.color} space-y-3 min-h-[220px] md:min-h-[480px] flex-col transition-colors shadow-2xs ${
-                  mobileKanbanTab !== 'all' && mobileKanbanTab !== col.id ? 'hidden md:flex' : 'flex'
-                }`}
-              >
-                {/* Column Header */}
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200/80 dark:border-zinc-800">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-2 h-2 rounded-full ${col.dot}`} />
-                    <h3 className="font-black text-xs uppercase tracking-wider text-slate-800 dark:text-zinc-100">
-                      {col.title}
-                    </h3>
-                  </div>
-                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${col.badge}`}>
-                    {col.items.length}
-                  </span>
+          <div className="space-y-4">
+            {/* Active Tasks List */}
+            {activeTasks.length === 0 && completedTasks.length > 0 && activeView !== 'completed' ? (
+              <div className="py-8 text-center bg-white/60 dark:bg-zinc-900/40 border border-dashed border-slate-200 dark:border-zinc-800 rounded-2xl p-6">
+                <div className="w-10 h-10 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto mb-2">
+                  <Check size={18} strokeWidth={2.5} />
                 </div>
+                <h4 className="text-xs font-bold text-slate-700 dark:text-zinc-300">All active tasks completed!</h4>
+                <p className="text-[11px] text-slate-400 dark:text-zinc-500 mt-0.5">Nice job staying ahead of your work today.</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {activeTasks.map((todo) => {
+                  const isSelected = activeTodoId === todo._id;
+                  const completedSteps = (todo.subtasks || []).filter((s) => s.completed).length;
+                  const totalSteps = (todo.subtasks || []).length;
 
-                {/* Column Task Cards */}
-                <div className="space-y-2.5 flex-1">
-                  {col.items.length === 0 ? (
-                    <div className="h-36 rounded-2xl border-2 border-dashed border-slate-200 dark:border-zinc-800 flex flex-col items-center justify-center text-center p-4 text-xs text-slate-400 dark:text-zinc-500">
-                      <p className="font-semibold text-[11px]">No tasks in {col.title}</p>
-                      <p className="text-[10px] mt-0.5">Drag tasks here or create new above</p>
-                    </div>
-                  ) : (
-                    col.items.map((todo) => {
-                      const isSelected = activeTodoId === todo._id;
-                      const completedSteps = (todo.subtasks || []).filter((s) => s.completed).length;
-                      const totalSteps = (todo.subtasks || []).length;
+                  return (
+                    <div
+                      key={todo._id}
+                      onClick={() => setActiveTodo(todo)}
+                      className={`group bg-white dark:bg-zinc-900 border rounded-2xl p-3 sm:p-3.5 transition-all shadow-xs cursor-pointer flex items-center gap-3 ${
+                        isSelected
+                          ? "border-purple-500 ring-2 ring-purple-500/20 shadow-md"
+                          : "border-slate-200/90 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700"
+                      }`}
+                    >
+                      {/* Circular Checkbox (Microsoft To-Do style) */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleTodo(todo._id, todo.completed);
+                        }}
+                        className="w-5 h-5 rounded-full border-2 border-slate-300 dark:border-zinc-600 hover:border-purple-600 flex items-center justify-center shrink-0 transition group-hover:scale-105"
+                        title="Mark as completed"
+                      >
+                        <Check size={11} className="text-transparent hover:text-purple-600" />
+                      </button>
 
-                      return (
-                        <div
-                          key={todo._id}
-                          draggable
-                          onDragStart={(e) => {
-                            e.dataTransfer.setData('text/plain', todo._id);
-                            e.dataTransfer.effectAllowed = 'move';
-                          }}
-                          onClick={() => setActiveTodoId(todo._id)}
-                          className={`group p-3.5 rounded-2xl border transition-all cursor-grab active:cursor-grabbing space-y-2.5 ${
-                            isSelected
-                              ? 'bg-purple-50/90 dark:bg-purple-950/40 border-purple-300 dark:border-purple-800 shadow-md ring-1 ring-purple-400/30'
-                              : 'bg-white dark:bg-zinc-900 border-slate-200/90 dark:border-zinc-800 hover:border-purple-400 dark:hover:border-purple-500 hover:shadow-xs'
-                          }`}
-                        >
-                          {/* Card Header: Checkbox + Title + Star */}
-                          <div className="flex items-start justify-between gap-2.5">
-                            <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                              <button
-                                type="button"
-                                onClick={(e) => handleToggleTodo(todo._id, todo.completed, e)}
-                                className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition shrink-0 mt-0.5 ${
-                                  todo.completed
-                                    ? 'bg-purple-600 border-purple-600 text-white shadow-xs'
-                                    : 'border-slate-300 dark:border-zinc-600 hover:border-purple-500'
-                                }`}
-                              >
-                                {todo.completed && <Check size={10} strokeWidth={3} />}
-                              </button>
-
-                              <p
-                                className={`text-xs font-bold leading-snug break-words ${
-                                  todo.completed
-                                    ? 'line-through text-slate-400 dark:text-zinc-500'
-                                    : 'text-slate-900 dark:text-white'
-                                }`}
-                              >
-                                {todo.title}
-                              </p>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={(e) => handleToggleStar(todo._id, e)}
-                              className={`p-1 rounded-lg shrink-0 transition ${
-                                todo.isImportant
-                                  ? 'text-amber-400 hover:text-amber-500'
-                                  : 'text-slate-300 hover:text-amber-400 dark:text-zinc-600'
+                      {/* Task Title & Micro Badges */}
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                            {todo.title}
+                          </span>
+                          {todo.priority && todo.priority !== 'medium' && (
+                            <span
+                              className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${
+                                todo.priority === 'urgent'
+                                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
+                                  : todo.priority === 'high'
+                                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400'
+                                  : 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400'
                               }`}
-                              title={todo.isImportant ? 'Unmark important' : 'Mark as important'}
                             >
-                              <Star size={14} className={todo.isImportant ? 'fill-amber-400' : ''} />
-                            </button>
-                          </div>
+                              {todo.priority}
+                            </span>
+                          )}
+                        </div>
 
-                          {/* Card Metadata Chips */}
-                          <div className="flex items-center gap-1.5 flex-wrap text-[10px]">
-                            {/* My Day */}
-                            {todo.isMyDay && (
-                              <span className="px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1">
-                                <Sun size={9} className="fill-amber-400" />
-                                <span>My Day</span>
-                              </span>
-                            )}
-
-                            {/* Priority Badge */}
-                            {todo.priority && todo.priority !== 'medium' && (
-                              <span
-                                className={`px-1.5 py-0.5 rounded-md font-bold uppercase tracking-wider ${
-                                  todo.priority === 'urgent'
-                                    ? 'bg-red-50 dark:bg-red-950/60 text-red-600 dark:text-red-400'
-                                    : todo.priority === 'high'
-                                    ? 'bg-orange-50 dark:bg-orange-950/60 text-orange-600 dark:text-orange-400'
-                                    : 'bg-slate-100 dark:bg-zinc-800 text-slate-500'
-                                }`}
-                              >
-                                {todo.priority}
-                              </span>
-                            )}
-
-                            {/* Subtask count / Expandable trigger (Feature 4) */}
-                            {totalSteps > 0 ? (
-                              <button
-                                type="button"
-                                onClick={(e) => toggleCardSubtasksExpanded(todo._id, e)}
-                                className={`px-2 py-0.5 rounded-md font-semibold text-[10px] flex items-center gap-1 transition ${
-                                  expandedCardSubtasks[todo._id]
-                                    ? 'bg-purple-100 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300 ring-1 ring-purple-300 dark:ring-purple-700'
-                                    : 'bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-600 dark:text-zinc-300'
-                                }`}
-                                title={expandedCardSubtasks[todo._id] ? 'Collapse checklist' : 'Expand mini-checklist'}
-                              >
-                                <span>✓ {completedSteps}/{totalSteps}</span>
-                                {expandedCardSubtasks[todo._id] ? (
-                                  <ChevronUp size={11} />
-                                ) : (
-                                  <ChevronDown size={11} />
-                                )}
-                              </button>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={(e) => toggleCardSubtasksExpanded(todo._id, e)}
-                                className="opacity-0 group-hover:opacity-100 px-1.5 py-0.5 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 font-semibold text-[10px] flex items-center gap-0.5 transition"
-                                title="Add subtasks to this card"
-                              >
-                                <Plus size={10} />
-                                <span>Step</span>
-                              </button>
-                            )}
-
-                            {/* Due Date */}
-                            {todo.dueDate && formatDueBadge(todo.dueDate)}
-
-                            {/* Focus minutes logged (Connected Focus Timer Bridge) */}
-                            {todo.focusMinutes > 0 && (
-                              <span className="px-1.5 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-bold text-[9px] flex items-center gap-1">
-                                <Timer size={9} />
-                                <span>{todo.focusMinutes}m</span>
-                              </span>
-                            )}
-
-                            {/* Linked Project Note (Connected Notes Bridge) */}
-                            {todo.linkedNoteId && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  sounds.playClick();
-                                  navigate(`/notes?id=${todo.linkedNoteId}`);
-                                }}
-                                className="px-1.5 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/40 text-amber-700 dark:text-amber-300 font-bold text-[9px] flex items-center gap-1 transition"
-                                title="Open attached project note"
-                              >
-                                <FileText size={9} />
-                                <span>Note</span>
-                              </button>
-                            )}
-
-                            {/* Category */}
-                            {todo.category && (
-                              <span className="text-slate-400 dark:text-zinc-500 ml-auto truncate max-w-[80px]">
-                                {todo.category}
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Mini-Checklist Inline on Card (Feature 4) */}
-                          {expandedCardSubtasks[todo._id] && (
-                            <div
-                              onClick={(e) => e.stopPropagation()}
-                              className="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/80 border border-slate-200/90 dark:border-zinc-700/80 space-y-2 animate-in fade-in duration-150"
-                            >
-                              <div className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-zinc-400 px-0.5">
-                                <span>Subtasks ({completedSteps}/{totalSteps})</span>
-                                <span className="text-[9px] text-purple-600 dark:text-purple-400 font-semibold">
-                                  {totalSteps > 0 ? Math.round((completedSteps / totalSteps) * 100) : 0}%
-                                </span>
-                              </div>
-
-                              {totalSteps > 0 && (
-                                <div className="space-y-1.5 max-h-36 overflow-y-auto pr-0.5">
-                                  {(todo.subtasks || []).map((step) => (
-                                    <div
-                                      key={step.id || step.text}
-                                      className="flex items-center gap-2 group/step text-[11px]"
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={(e) => handleToggleCardSubtask(todo._id, step.id, e)}
-                                        className={`w-3.5 h-3.5 rounded border flex items-center justify-center transition shrink-0 ${
-                                          step.completed
-                                            ? 'bg-purple-600 border-purple-600 text-white'
-                                            : 'border-slate-300 dark:border-zinc-600 hover:border-purple-500 bg-white dark:bg-zinc-900'
-                                        }`}
-                                      >
-                                        {step.completed && <Check size={9} strokeWidth={3} />}
-                                      </button>
-                                      <span
-                                        className={`flex-1 break-words leading-tight ${
-                                          step.completed
-                                            ? 'line-through text-slate-400 dark:text-zinc-500'
-                                            : 'text-slate-800 dark:text-zinc-200'
-                                        }`}
-                                      >
-                                        {step.text}
-                                      </span>
-                                    </div>
-                                  ))}
-                                </div>
-                              )}
-
-                              {/* Inline Quick Add Subtask Input */}
-                              <form
-                                onSubmit={(e) => handleAddCardSubtask(todo._id, e)}
-                                className="flex items-center gap-1.5 pt-1.5 border-t border-slate-200/60 dark:border-zinc-700/60"
-                              >
-                                <input
-                                  type="text"
-                                  value={cardNewStepInput[todo._id] || ''}
-                                  onChange={(e) =>
-                                    setCardNewStepInput((prev) => ({
-                                      ...prev,
-                                      [todo._id]: e.target.value,
-                                    }))
-                                  }
-                                  placeholder="+ Add subtask..."
-                                  className="flex-1 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg py-1 px-2 text-[10px] text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500"
-                                />
-                                {(cardNewStepInput[todo._id] || '').trim() && (
-                                  <button
-                                    type="submit"
-                                    className="px-2 py-1 rounded-lg bg-purple-600 text-white font-bold text-[10px] shrink-0 hover:bg-purple-500 shadow-2xs"
-                                  >
-                                    Add
-                                  </button>
-                                )}
-                              </form>
-                            </div>
+                        {/* Micro-badges metadata row */}
+                        <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 dark:text-zinc-400 flex-wrap">
+                          {/* Subtasks */}
+                          {totalSteps > 0 && (
+                            <span className="flex items-center gap-1 font-medium text-slate-600 dark:text-zinc-300">
+                              <CheckSquare size={11} />
+                              <span>{completedSteps} of {totalSteps}</span>
+                            </span>
                           )}
 
-                          {/* Quick Column Transition Pills & Connected Focus Launcher */}
-                          <div className="pt-1.5 border-t border-slate-100 dark:border-zinc-800/80 flex items-center justify-between text-[10px] text-slate-400 dark:text-zinc-500">
-                            <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  sounds.playClick();
-                                  navigate(`/focus?taskId=${todo._id}&taskTitle=${encodeURIComponent(todo.title)}`);
-                                }}
-                                className="px-2 py-0.5 rounded-md bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:hover:bg-purple-900/50 text-purple-700 dark:text-purple-300 font-bold text-[10px] flex items-center gap-1 transition shadow-2xs"
-                                title="Launch Focus Timer for this task"
-                              >
-                                <Play size={8} className="fill-purple-600 dark:fill-purple-400 text-purple-600" />
-                                <span>Focus</span>
-                              </button>
-                            </div>
-                            <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                              {col.id !== 'todo' && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleMoveStatus(todo._id, 'todo')}
-                                  className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-600 dark:text-zinc-300 font-semibold transition"
-                                  title="Move back to To Do"
-                                >
-                                  ← To Do
-                                </button>
-                              )}
-                              {col.id !== 'in_progress' && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleMoveStatus(todo._id, 'in_progress')}
-                                  className="px-1.5 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 text-indigo-700 dark:text-indigo-300 font-semibold transition"
-                                  title="Move to In Progress"
-                                >
-                                  In Progress →
-                                </button>
-                              )}
-                              {col.id !== 'done' && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleMoveStatus(todo._id, 'done')}
-                                  className="px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 font-semibold transition"
-                                  title="Mark Completed"
-                                >
-                                  Done ✓
-                                </button>
-                              )}
-                            </div>
-                          </div>
+                          {/* Due Date */}
+                          {todo.dueDate && (
+                            <span className="flex items-center gap-1">
+                              {formatDueBadge(todo.dueDate)}
+                            </span>
+                          )}
+
+                          {/* Category */}
+                          {todo.category && (
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 font-medium text-[10px]">
+                              {todo.category}
+                            </span>
+                          )}
+
+                          {/* Linked Note */}
+                          {todo.linkedNoteId && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                sounds.playClick();
+                                navigate(`/notes?id=${todo.linkedNoteId}`);
+                              }}
+                              className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 text-amber-700 dark:text-amber-300 font-medium text-[10px] flex items-center gap-1 transition"
+                            >
+                              <FileText size={10} />
+                              <span>Note</span>
+                            </button>
+                          )}
+
+                          {/* Focus Timer Minutes */}
+                          {todo.focusMinutes > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-medium text-[10px] flex items-center gap-1">
+                              <Timer size={10} />
+                              <span>{todo.focusMinutes}m</span>
+                            </span>
+                          )}
                         </div>
-                      );
-                    })
-                  )}
-                </div>
+                      </div>
+
+                      {/* Star / Important button */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleToggleImportant(todo._id, todo.important);
+                        }}
+                        className={`p-1.5 rounded-lg transition shrink-0 ${
+                          todo.important
+                            ? 'text-amber-500 hover:text-amber-600'
+                            : 'text-slate-300 dark:text-zinc-600 hover:text-amber-500 opacity-0 group-hover:opacity-100'
+                        }`}
+                        title={todo.important ? 'Remove importance' : 'Mark as important'}
+                      >
+                        <Star size={17} fill={todo.important ? 'currentColor' : 'none'} />
+                      </button>
+
+                      {/* Delete button (hover) */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteTodo(todo._id);
+                        }}
+                        className="p-1.5 rounded-lg text-slate-300 dark:text-zinc-600 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-0 group-hover:opacity-100 transition shrink-0"
+                        title="Delete task"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
-            ))}
+            )}
+
+            {/* Collapsible Completed Section */}
+            {completedTasks.length > 0 && (
+              <div className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCompletedSection((prev) => !prev)}
+                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition select-none"
+                >
+                  {showCompletedSection ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  <span>Completed</span>
+                  <span className="px-1.5 py-0.2 rounded-full bg-slate-200 dark:bg-zinc-800 text-[10px] text-slate-700 dark:text-zinc-300">
+                    {completedTasks.length}
+                  </span>
+                </button>
+
+                {showCompletedSection && (
+                  <div className="space-y-1.5 mt-2">
+                    {completedTasks.map((todo) => (
+                      <div
+                        key={todo._id}
+                        onClick={() => setActiveTodo(todo)}
+                        className="group bg-slate-50/70 dark:bg-zinc-900/50 border border-slate-200/60 dark:border-zinc-800/60 rounded-2xl p-3 transition cursor-pointer flex items-center gap-3 opacity-70 hover:opacity-100"
+                      >
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleTodo(todo._id, todo.completed);
+                          }}
+                          className="w-5 h-5 rounded-full bg-purple-600 border-2 border-purple-600 text-white flex items-center justify-center shrink-0 transition"
+                          title="Mark as not completed"
+                        >
+                          <Check size={11} strokeWidth={3} />
+                        </button>
+
+                        <div className="flex-1 min-w-0">
+                          <span className="text-sm font-medium line-through text-slate-400 dark:text-zinc-500 truncate block">
+                            {todo.title}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteTodo(todo._id);
+                          }}
+                          className="p-1.5 rounded-lg text-slate-300 dark:text-zinc-600 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition shrink-0"
+                          title="Delete task"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        )}
       </main>
 
       {/* ======================================================== */}
