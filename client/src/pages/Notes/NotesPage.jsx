@@ -76,6 +76,7 @@ import {
 import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { sounds } from '../../utils/audio';
 import { SlashCommandMenu, SLASH_COMMANDS } from '../../components/Notes/SlashCommandMenu';
 import { LinkPickerMenu } from '../../components/Notes/LinkPickerMenu';
@@ -170,10 +171,54 @@ export const NotesPage = () => {
   const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
 
   // Team Workspaces & Space Separation (Personal vs Team)
+  const { workspaceType, activeTeamId, activeTeam, teams: contextTeams } = useWorkspace();
   const [teams, setTeams] = useState([]);
-  const [activeSpace, setActiveSpace] = useState('personal'); // 'personal' | 'team'
-  const [selectedTeamId, setSelectedTeamId] = useState('');
+  const [activeSpace, setActiveSpace] = useState(() => {
+    return workspaceType === 'team' || workspaceType === 'enterprise' ? 'team' : 'personal';
+  });
+  const [selectedTeamId, setSelectedTeamId] = useState(() => activeTeamId || '');
   const [sharingTeam, setSharingTeam] = useState(false);
+
+  // Synchronize when the user switches workspaces in the main sidebar
+  useEffect(() => {
+    if (workspaceType === 'team' || workspaceType === 'enterprise') {
+      setActiveSpace('team');
+      if (activeTeamId) setSelectedTeamId(activeTeamId);
+    } else {
+      setActiveSpace('personal');
+    }
+  }, [workspaceType, activeTeamId]);
+
+  useEffect(() => {
+    if (contextTeams && contextTeams.length > 0) {
+      setTeams(contextTeams);
+      if (!selectedTeamId) setSelectedTeamId(activeTeamId || contextTeams[0]._id);
+    }
+  }, [contextTeams, activeTeamId]);
+
+  const handleSwitchSpace = (newSpace) => {
+    sounds.playClick();
+    setActiveSpace(newSpace);
+    setSelectedFolderFilter('all');
+    if (activeNote) {
+      const isTeam = Boolean(activeNote.team || activeNote.teamId);
+      if ((newSpace === 'personal' && isTeam) || (newSpace === 'team' && !isTeam)) {
+        setSelectedNoteId(null);
+        navigate('/notes');
+      }
+    }
+  };
+
+  const handleSelectTeam = (tId) => {
+    setSelectedTeamId(tId);
+    if (activeNote) {
+      const noteTeamId = (activeNote.team?._id || activeNote.team || activeNote.teamId)?.toString();
+      if (noteTeamId !== tId.toString()) {
+        setSelectedNoteId(null);
+        navigate('/notes');
+      }
+    }
+  };
 
   // Search Engine & Spotlight (Ctrl+K)
   const [searchScope, setSearchScope] = useState('all'); // 'all' | 'title' | 'content'
@@ -833,7 +878,7 @@ export const NotesPage = () => {
   const handleCreateNewPage = async (folderName = '') => {
     sounds.playClick();
     const folderToUse = folderName || (selectedFolderFilter !== 'all' && selectedFolderFilter !== 'unfiled' && selectedFolderFilter !== 'pinned' ? selectedFolderFilter : '');
-    const isTeamNote = activeSpace === 'team' && selectedTeamId;
+    const isTeamNote = activeSpace === 'team' && (selectedTeamId || activeTeamId);
     try {
       const res = await api.createNote({
         title: 'Untitled',
@@ -843,7 +888,7 @@ export const NotesPage = () => {
         folder: folderToUse,
         category: folderToUse || 'General',
         color: '#8b5cf6',
-        teamId: isTeamNote ? selectedTeamId : null,
+        teamId: isTeamNote ? (selectedTeamId || activeTeamId) : null,
       });
       setNotes((prev) => [res.data, ...prev]);
       setSelectedNoteId(res.data._id);
@@ -866,7 +911,7 @@ export const NotesPage = () => {
   const handleCreateFromTemplate = async (template) => {
     sounds.playClick();
     const folderToUse = selectedFolderFilter !== 'all' && selectedFolderFilter !== 'unfiled' && selectedFolderFilter !== 'pinned' ? selectedFolderFilter : '';
-    const isTeamNote = activeSpace === 'team' && selectedTeamId;
+    const isTeamNote = activeSpace === 'team' && (selectedTeamId || activeTeamId);
     try {
       const res = await api.createNote({
         title: template.title,
@@ -874,7 +919,7 @@ export const NotesPage = () => {
         icon: template.icon,
         folder: folderToUse,
         color: '#8b5cf6',
-        teamId: isTeamNote ? selectedTeamId : null,
+        teamId: isTeamNote ? (selectedTeamId || activeTeamId) : null,
       });
       setNotes((prev) => [res.data, ...prev]);
       setSelectedNoteId(res.data._id);
@@ -889,7 +934,7 @@ export const NotesPage = () => {
   // Create Note with custom title (e.g. from search term)
   const handleCreateNewPageWithTitle = async (titleText = 'Untitled') => {
     sounds.playClick();
-    const isTeamNote = activeSpace === 'team' && selectedTeamId;
+    const isTeamNote = activeSpace === 'team' && (selectedTeamId || activeTeamId);
     try {
       const res = await api.createNote({
         title: titleText.trim() || 'Untitled',
@@ -899,7 +944,7 @@ export const NotesPage = () => {
         folder: '',
         category: 'General',
         color: '#8b5cf6',
-        teamId: isTeamNote ? selectedTeamId : null,
+        teamId: isTeamNote ? (selectedTeamId || activeTeamId) : null,
       });
       setNotes((prev) => [res.data, ...prev]);
       setSelectedNoteId(res.data._id);
@@ -1936,7 +1981,7 @@ export const NotesPage = () => {
       const q = (linkPicker.query || '').toLowerCase().trim();
       const filtered =
         linkPicker.type === 'note'
-          ? notes.filter((n) => (n.title || 'Untitled').toLowerCase().includes(q) && n._id !== activeNote?._id)
+          ? currentSpaceNotes.filter((n) => (n.title || 'Untitled').toLowerCase().includes(q) && n._id !== activeNote?._id)
           : availableTasks.filter((t) => (t.title || '').toLowerCase().includes(q));
 
       if (e.key === 'ArrowDown') {
@@ -2309,25 +2354,33 @@ export const NotesPage = () => {
   };
 
   // Space categorization:
-  // Personal notes: note.team is null/empty
-  // Team notes: note.team is present
+  // Personal notes: note.team and note.teamId are strictly null/empty
+  // Team notes: note.team or note.teamId is strictly present
   const currentSpaceNotes = notes.filter((n) => {
+    const isTeamNote = Boolean(n.team || n.teamId);
     if (activeSpace === 'personal') {
-      return !n.team;
+      return !isTeamNote;
     }
     if (activeSpace === 'team') {
-      if (!n.team) return false;
+      if (!isTeamNote) return false;
       if (selectedTeamId) {
-        const tId = n.team._id || n.team;
-        return tId.toString() === selectedTeamId.toString();
+        const tId = n.team?._id || n.team || n.teamId;
+        return tId && tId.toString() === selectedTeamId.toString();
       }
       return true;
     }
     return true;
   });
 
-  const personalNotesCount = notes.filter((n) => !n.team).length;
-  const teamNotesCount = notes.filter((n) => Boolean(n.team)).length;
+  const personalNotesCount = notes.filter((n) => !n.team && !n.teamId).length;
+  const teamNotesCount = notes.filter((n) => {
+    if (!n.team && !n.teamId) return false;
+    if (selectedTeamId) {
+      const tId = n.team?._id || n.team || n.teamId;
+      return tId && tId.toString() === selectedTeamId.toString();
+    }
+    return true;
+  }).length;
 
   // Counts & filtering within current space
   const getFolderNoteCount = (folderName) => currentSpaceNotes.filter((n) => n.folder === folderName).length;
@@ -2404,8 +2457,8 @@ export const NotesPage = () => {
     return n.folder === selectedFolderFilter;
   });
 
-  // Spotlight search results across all notes
-  const spotlightResults = notes
+  // Spotlight search results strictly within current space
+  const spotlightResults = currentSpaceNotes
     .filter((n) => {
       if (!spotlightQuery.trim()) return true;
       const q = spotlightQuery.trim().toLowerCase();
@@ -2461,7 +2514,7 @@ export const NotesPage = () => {
     return acc + (text ? text.split(/\s+/).filter(Boolean).length : 0);
   }, 0);
 
-  const switcherNotes = notes.filter((n) => {
+  const switcherNotes = currentSpaceNotes.filter((n) => {
     if (!quickFilter.trim()) return true;
     const q = quickFilter.toLowerCase();
     return (
@@ -2980,10 +3033,7 @@ export const NotesPage = () => {
               <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-zinc-800/80 rounded-xl w-full sm:w-auto">
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveSpace('personal');
-                    setSelectedFolderFilter('all');
-                  }}
+                  onClick={() => handleSwitchSpace('personal')}
                   className={`flex-1 sm:flex-initial px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
                     activeSpace === 'personal'
                       ? 'bg-white dark:bg-zinc-900 text-purple-600 dark:text-purple-400 shadow-2xs'
@@ -3005,10 +3055,7 @@ export const NotesPage = () => {
 
                 <button
                   type="button"
-                  onClick={() => {
-                    setActiveSpace('team');
-                    setSelectedFolderFilter('all');
-                  }}
+                  onClick={() => handleSwitchSpace('team')}
                   className={`flex-1 sm:flex-initial px-3 sm:px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
                     activeSpace === 'team'
                       ? 'bg-purple-600 text-white shadow-2xs'
@@ -3039,7 +3086,7 @@ export const NotesPage = () => {
                       </span>
                       <select
                         value={selectedTeamId}
-                        onChange={(e) => setSelectedTeamId(e.target.value)}
+                        onChange={(e) => handleSelectTeam(e.target.value)}
                         className="bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-800 dark:text-zinc-100 text-xs font-bold rounded-xl px-2.5 py-1.5 outline-none cursor-pointer shadow-2xs flex-1 sm:flex-initial"
                       >
                         {teams.map((t) => (
@@ -4734,7 +4781,7 @@ export const NotesPage = () => {
                     position={linkPicker.position}
                     query={linkPicker.query}
                     selectedIndex={linkPicker.selectedIndex}
-                    notes={notes.filter((n) => n._id !== activeNote?._id)}
+                    notes={currentSpaceNotes.filter((n) => n._id !== activeNote?._id)}
                     tasks={availableTasks}
                     onSelectNote={handleSelectNoteLink}
                     onSelectTask={handleSelectTaskMention}
