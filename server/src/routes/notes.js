@@ -1,5 +1,6 @@
 import express from 'express';
 import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
 import { noteStore, userStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
 import Note from '../models/Note.js';
@@ -81,10 +82,22 @@ const getNoteAccess = async (note, userId, userEmail = '', userTeamMap = null) =
     }
   }
 
+  // Public link with edit permissions granted by owner
+  if (note.isPublic && note.publicPermission === 'edit') {
+    return {
+      isOwner: false,
+      role: 'editor',
+      canEdit: true,
+      canShare: false,
+      canDelete: false,
+      isPublicEditor: true,
+    };
+  }
+
   return null;
 };
 
-// PUBLIC ROUTE (Read-only web link)
+// PUBLIC ROUTE (Web link - open for anonymous visitors or logged-in users)
 // GET /api/notes/public/:shareId
 router.get('/public/:shareId', async (req, res) => {
   try {
@@ -108,11 +121,40 @@ router.get('/public/:shareId', async (req, res) => {
       // ignore
     }
 
+    // Check optional authentication to calculate the viewer's exact access level
+    let access = null;
+    const authHeader = req.headers.authorization;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      try {
+        const token = authHeader.split(' ')[1];
+        const secret = process.env.JWT_SECRET || 'seyal_super_secret_jwt_token_key_productivity_2026';
+        const decoded = jwt.verify(token, secret);
+        const authUser = await userStore.findById(decoded.id);
+        if (authUser) {
+          access = await getNoteAccess(note, authUser._id || authUser.id, authUser.email);
+        }
+      } catch (e) {
+        // invalid or expired token, proceed as anonymous
+      }
+    }
+
+    if (!access) {
+      access = {
+        isOwner: false,
+        role: note.publicPermission === 'edit' ? 'editor' : 'viewer',
+        canEdit: Boolean(note.publicPermission === 'edit'),
+        canShare: false,
+        canDelete: false,
+        isPublicViewer: true,
+      };
+    }
+
     return res.json({
       success: true,
       data: {
         ...(note.toObject ? note.toObject() : note),
         authorName,
+        access,
       },
     });
   } catch (error) {
@@ -270,6 +312,64 @@ router.post('/', async (req, res) => {
     };
 
     return res.status(201).json({ success: true, data: noteObj });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// GET /api/notes/:id (Get Note by ID with Access Resolution)
+router.get('/:id', async (req, res) => {
+  try {
+    const note = await noteStore.findById(req.params.id);
+    if (!note) {
+      return res.status(404).json({ success: false, message: 'Note not found' });
+    }
+
+    const currentUserId = req.userId ? req.userId.toString() : '';
+    const userEmail = (req.user?.email || '').toLowerCase().trim();
+
+    let userTeams = [];
+    if (isMongoActive && Team && req.userId) {
+      try {
+        userTeams = await Team.find({
+          $or: [
+            { owner: req.userId },
+            { 'members.user': req.userId },
+            { 'members.email': userEmail },
+          ],
+        });
+      } catch (err) {}
+    }
+    const userTeamMap = new Map(userTeams.map((t) => [t._id.toString(), t]));
+
+    const access = await getNoteAccess(note, req.userId, userEmail, userTeamMap);
+
+    // If no access and not public, deny
+    if (!access && !note.isPublic) {
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have access to view this note.',
+      });
+    }
+
+    let populatedNote = note;
+    if (isMongoActive && Note) {
+      populatedNote = await Note.findById(req.params.id)
+        .populate('userId', 'name email avatar')
+        .populate('team', 'name icon');
+    }
+
+    const noteObj = populatedNote.toObject ? populatedNote.toObject() : { ...populatedNote };
+    noteObj.access = access || {
+      isOwner: false,
+      role: 'view',
+      canEdit: false,
+      canShare: false,
+      canDelete: false,
+      isPublicViewer: true,
+    };
+
+    return res.json({ success: true, data: noteObj });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
@@ -563,10 +663,10 @@ router.patch('/:id/pin', async (req, res) => {
   }
 });
 
-// PATCH /api/notes/:id/share - toggle public web link
+// PATCH /api/notes/:id/share - toggle public web link & permissions
 router.patch('/:id/share', async (req, res) => {
   try {
-    const { isPublic } = req.body;
+    const { isPublic, publicPermission } = req.body;
     const note = await noteStore.findById(req.params.id);
     if (!note) {
       return res.status(404).json({ success: false, message: 'Note not found' });
@@ -582,12 +682,17 @@ router.patch('/:id/share', async (req, res) => {
       shareId = 'n_' + crypto.randomBytes(6).toString('hex');
     }
 
+    const updateFields = {
+      isPublic: Boolean(isPublic),
+      shareId: isPublic ? shareId : note.shareId,
+    };
+    if (publicPermission && ['view', 'edit'].includes(publicPermission)) {
+      updateFields.publicPermission = publicPermission;
+    }
+
     const updated = await noteStore.findByIdAndUpdate(
       req.params.id,
-      {
-        isPublic: Boolean(isPublic),
-        shareId: isPublic ? shareId : note.shareId,
-      },
+      updateFields,
       { new: true }
     );
 

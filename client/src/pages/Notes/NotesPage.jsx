@@ -303,15 +303,43 @@ export const NotesPage = () => {
   const fetchNotes = async () => {
     try {
       const res = await api.getNotes();
-      const list = res.data || [];
-      setNotes(list);
+      let list = res.data || [];
 
-      // Support opening specific note via URL param e.g. /notes?id=xyz
+      // Support opening specific note via URL param e.g. /notes?id=xyz or /notes?share=n_xyz
       const urlParams = new URLSearchParams(window.location.search);
       const paramId = urlParams.get('id');
-      if (paramId && list.some((n) => n._id === paramId)) {
-        setSelectedNoteId(paramId);
+      const shareParam = urlParams.get('share');
+
+      if (paramId || shareParam) {
+        let targetNote = list.find(
+          (n) => (paramId && n._id === paramId) || (shareParam && n.shareId === shareParam)
+        );
+
+        // If not in personal/team list, load external shared note directly
+        if (!targetNote) {
+          try {
+            let externalRes = null;
+            if (shareParam) {
+              externalRes = await api.getPublicNote(shareParam);
+            } else if (paramId) {
+              externalRes = await api.getNote(paramId);
+            }
+            if (externalRes?.success && externalRes?.data) {
+              targetNote = externalRes.data;
+              targetNote.isExternalShared = true;
+              list = [targetNote, ...list];
+            }
+          } catch (e) {
+            console.warn('Failed to load shared note:', e.message);
+          }
+        }
+
+        if (targetNote) {
+          setSelectedNoteId(targetNote._id);
+        }
       }
+
+      setNotes(list);
     } catch (err) {
       toast('Failed to load notes', 'error');
     } finally {
@@ -443,14 +471,41 @@ export const NotesPage = () => {
     };
   }, []);
 
-  // Listen to router location changes: if /notes without ?id=..., reset to home
+  // Listen to router location changes: if /notes without ?id=... and without ?share=..., reset to home
   useEffect(() => {
     const params = new URLSearchParams(location.search);
     const id = params.get('id');
-    if (!id && selectedNoteId) {
+    const share = params.get('share');
+
+    if (!id && !share && selectedNoteId) {
       setSelectedNoteId(null);
-    } else if (id && id !== selectedNoteId && notes.some((n) => n._id === id)) {
-      setSelectedNoteId(id);
+    } else if (id && id !== selectedNoteId) {
+      const found = notes.find((n) => n._id === id);
+      if (found) {
+        setSelectedNoteId(id);
+      } else {
+        api.getNote(id).then((res) => {
+          if (res?.success && res.data) {
+            const fetched = res.data;
+            setNotes((prev) => (prev.some((n) => n._id === fetched._id) ? prev : [fetched, ...prev]));
+            setSelectedNoteId(fetched._id);
+          }
+        }).catch(() => {});
+      }
+    } else if (share) {
+      const found = notes.find((n) => n.shareId === share);
+      if (found) {
+        if (found._id !== selectedNoteId) setSelectedNoteId(found._id);
+      } else {
+        api.getPublicNote(share).then((res) => {
+          if (res?.success && res.data) {
+            const fetched = res.data;
+            fetched.isExternalShared = true;
+            setNotes((prev) => (prev.some((n) => n._id === fetched._id) ? prev : [fetched, ...prev]));
+            setSelectedNoteId(fetched._id);
+          }
+        }).catch(() => {});
+      }
     }
   }, [location.search, notes]);
 
@@ -3955,13 +4010,34 @@ export const NotesPage = () => {
             </div>
           </div>
 
-            {/* Read-Only Notice Bar */}
+            {/* Read-Only Notice Bar with Notion-Style Duplicate Action */}
             {!canEditNote && (
-              <div className="bg-amber-50 dark:bg-amber-950/30 border-b border-amber-200 dark:border-amber-900/40 px-4 md:px-8 py-2 flex items-center justify-between text-xs text-amber-800 dark:text-amber-200">
+              <div className="bg-amber-50 dark:bg-amber-950/40 border-b border-amber-200 dark:border-amber-900/50 px-4 md:px-8 py-2.5 flex items-center justify-between text-xs text-amber-800 dark:text-amber-200 gap-3 flex-wrap">
                 <div className="flex items-center gap-2">
                   <Eye size={14} className="shrink-0 text-amber-600 dark:text-amber-400" />
                   <span>
-                    You have <strong>view-only access</strong> to this document. Contact the owner ({activeNote.ownerInfo?.name || 'document owner'}) to request edit access.
+                    You have <strong>view-only access</strong> to this shared note (by {activeNote.authorName || activeNote.ownerInfo?.name || 'document owner'}).
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => handleDuplicateNote(activeNote, e)}
+                  className="px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 shrink-0"
+                  title="Make an editable copy in your personal workspace"
+                >
+                  <Copy size={12} />
+                  <span>Duplicate to My Workspace</span>
+                </button>
+              </div>
+            )}
+
+            {/* Shared Editor Notice Bar */}
+            {canEditNote && activeNote.isExternalShared && (
+              <div className="bg-indigo-50 dark:bg-indigo-950/40 border-b border-indigo-200 dark:border-indigo-900/50 px-4 md:px-8 py-2 flex items-center justify-between text-xs text-indigo-800 dark:text-indigo-200">
+                <div className="flex items-center gap-2">
+                  <Sparkles size={14} className="shrink-0 text-indigo-600 dark:text-indigo-400" />
+                  <span>
+                    You have <strong>editor access</strong> to this shared note (by {activeNote.authorName || activeNote.ownerInfo?.name || 'document owner'}). You can directly edit and collaborate in real-time.
                   </span>
                 </div>
               </div>
@@ -5663,6 +5739,42 @@ export const NotesPage = () => {
 
                 {activeNote.isPublic && (
                   <div className="space-y-3 pt-1">
+                    {/* Public Link Permission Selector */}
+                    <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700/60 text-xs">
+                      <div>
+                        <p className="font-bold text-slate-800 dark:text-zinc-200">Shared Link Permissions</p>
+                        <p className="text-[10px] text-slate-500 dark:text-zinc-400">
+                          {activeNote.publicPermission === 'edit'
+                            ? 'Signed-in users with this link can directly edit this document'
+                            : 'Users with this link can view the document and duplicate a copy'}
+                        </p>
+                      </div>
+                      <select
+                        value={activeNote.publicPermission || 'view'}
+                        onChange={async (e) => {
+                          const newPerm = e.target.value;
+                          try {
+                            const res = await api.shareNote(activeNote._id, activeNote.isPublic, newPerm);
+                            setNotes((prev) =>
+                              prev.map((n) => (n._id === activeNote._id ? { ...n, publicPermission: newPerm } : n))
+                            );
+                            toast(
+                              `Link permission set to: ${
+                                newPerm === 'edit' ? 'Anyone with link can edit ✏️' : 'Anyone with link can view 👁️'
+                              }`,
+                              'success'
+                            );
+                          } catch (err) {
+                            toast('Failed to update permission', 'error');
+                          }
+                        }}
+                        className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-700 dark:text-zinc-300 font-bold outline-none cursor-pointer"
+                      >
+                        <option value="view">Can view</option>
+                        <option value="edit">Can edit</option>
+                      </select>
+                    </div>
+
                     <div className="flex items-center gap-2">
                       <input
                         type="text"

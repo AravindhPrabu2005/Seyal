@@ -133,10 +133,12 @@ export const api = {
     const qs = new URLSearchParams(params).toString();
     return request(`/notes${qs ? '?' + qs : ''}`);
   },
+  getNote: (id) => request(`/notes/${id}`),
   createNote: (body) => request('/notes', { method: 'POST', body: JSON.stringify(body) }),
   updateNote: (id, body) => request(`/notes/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   togglePinNote: (id) => request(`/notes/${id}/pin`, { method: 'PATCH' }),
-  shareNote: (id, isPublic) => request(`/notes/${id}/share`, { method: 'PATCH', body: JSON.stringify({ isPublic }) }),
+  shareNote: (id, isPublic, publicPermission) =>
+    request(`/notes/${id}/share`, { method: 'PATCH', body: JSON.stringify({ isPublic, publicPermission }) }),
   shareNoteWithTeam: (id, teamId) => request(`/notes/${id}/team`, { method: 'PATCH', body: JSON.stringify({ teamId }) }),
   getPublicNote: (shareId) => request(`/notes/public/${shareId}`),
   inviteCollaborator: (id, email, role = 'edit') => request(`/notes/${id}/collaborators`, { method: 'POST', body: JSON.stringify({ email, role }) }),

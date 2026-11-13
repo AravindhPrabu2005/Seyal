@@ -53,6 +53,11 @@ const noteSchema = new mongoose.Schema(
       default: false,
       index: true,
     },
+    publicPermission: {
+      type: String,
+      enum: ['view', 'edit'],
+      default: 'view',
+    },
     shareId: {
       type: String,
       default: null,

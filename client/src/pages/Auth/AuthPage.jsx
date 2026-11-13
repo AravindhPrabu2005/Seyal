@@ -73,7 +73,12 @@ export const AuthPage = () => {
         await register(name, email, password, selectedPlan);
         toast(`Account created on ${selectedPlan.toUpperCase()} Plan! Welcome to Seyal.`, 'success');
       }
-      navigate('/dashboard');
+      const redirectUrl = searchParams.get('redirect');
+      if (redirectUrl && redirectUrl.startsWith('/')) {
+        navigate(redirectUrl);
+      } else {
+        navigate('/dashboard');
+      }
     } catch (err) {
       setError(err.message || 'Authentication failed. Please try again.');
     } finally {
