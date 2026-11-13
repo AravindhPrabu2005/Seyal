@@ -448,6 +448,80 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
     }
   };
 
+  // Card-Level Interactive Subtasks (Inline Checklist)
+  const handleToggleCardSubtask = async (todoId, stepId, e) => {
+    if (e) e.stopPropagation();
+    sounds.playClick();
+    const targetTodo = todos.find((t) => t._id === todoId);
+    if (!targetTodo) return;
+
+    const updatedSubtasks = (targetTodo.subtasks || []).map((s) =>
+      s?.id === stepId ? { ...s, completed: !s.completed } : s
+    );
+
+    setTodos((prev) =>
+      prev.map((t) => (t._id === todoId ? { ...t, subtasks: updatedSubtasks } : t))
+    );
+
+    const allDone = updatedSubtasks.length > 0 && updatedSubtasks.every((s) => s.completed);
+    if (allDone) {
+      sounds.playCelebration();
+      confetti({ particleCount: 45, spread: 60, origin: { y: 0.6 } });
+      toast('All steps completed! 🎯', 'success');
+    }
+
+    try {
+      await api.updateTodo(todoId, { subtasks: updatedSubtasks });
+    } catch (err) {
+      toast('Failed to update step', 'error');
+    }
+  };
+
+  const handleAddCardSubtask = async (todoId, stepText, e) => {
+    if (e) e.preventDefault();
+    if (!stepText || !stepText.trim()) return;
+    sounds.playClick();
+    const targetTodo = todos.find((t) => t._id === todoId);
+    if (!targetTodo) return;
+
+    const newStep = {
+      id: Date.now().toString(),
+      text: stepText.trim(),
+      completed: false,
+    };
+    const updatedSubtasks = [...(targetTodo.subtasks || []), newStep];
+
+    setTodos((prev) =>
+      prev.map((t) => (t._id === todoId ? { ...t, subtasks: updatedSubtasks } : t))
+    );
+
+    try {
+      await api.updateTodo(todoId, { subtasks: updatedSubtasks });
+      toast('Step added! 📝', 'success');
+    } catch (err) {
+      toast('Failed to add step', 'error');
+    }
+  };
+
+  const handleDeleteCardSubtask = async (todoId, stepId, e) => {
+    if (e) e.stopPropagation();
+    sounds.playClick();
+    const targetTodo = todos.find((t) => t._id === todoId);
+    if (!targetTodo) return;
+
+    const updatedSubtasks = (targetTodo.subtasks || []).filter((s) => s?.id !== stepId);
+
+    setTodos((prev) =>
+      prev.map((t) => (t._id === todoId ? { ...t, subtasks: updatedSubtasks } : t))
+    );
+
+    try {
+      await api.updateTodo(todoId, { subtasks: updatedSubtasks });
+    } catch (err) {
+      toast('Failed to delete step', 'error');
+    }
+  };
+
   // Delete Task
   const handleDeleteTask = async (id, e) => {
     if (e) e.stopPropagation();
@@ -621,70 +695,6 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
       ...prev,
       [todoId]: !prev[todoId],
     }));
-  };
-
-  // Toggle subtask directly on a Kanban card
-  const handleToggleCardSubtask = async (todoId, stepId, e) => {
-    e?.stopPropagation();
-    sounds.playClick();
-    const targetTodo = todos.find((t) => t._id === todoId);
-    if (!targetTodo) return;
-
-    const updatedSubtasks = (targetTodo.subtasks || []).map((s) =>
-      s?.id === stepId ? { ...s, completed: !s.completed } : s
-    );
-    const allCompleted =
-      updatedSubtasks.length > 0 && updatedSubtasks.every((s) => s.completed);
-
-    setTodos((prev) =>
-      prev.map((t) => (t._id === todoId ? { ...t, subtasks: updatedSubtasks } : t))
-    );
-
-    try {
-      const res = await api.updateTodo(todoId, { subtasks: updatedSubtasks });
-      setTodos((prev) => prev.map((t) => (t._id === todoId ? res.data : t)));
-      if (allCompleted) {
-        sounds.playComplete();
-        confetti({ particleCount: 40, spread: 60, origin: { y: 0.7 } });
-        toast('All subtasks completed! 🎯', 'success');
-      }
-    } catch (err) {
-      toast('Failed to update subtask', 'error');
-      fetchTodos();
-    }
-  };
-
-  // Add subtask directly from card inline input
-  const handleAddCardSubtask = async (todoId, e) => {
-    e?.preventDefault();
-    e?.stopPropagation();
-    const text = (cardNewStepInput[todoId] || '').trim();
-    if (!text) return;
-
-    sounds.playClick();
-    const targetTodo = todos.find((t) => t._id === todoId);
-    if (!targetTodo) return;
-
-    const newStep = {
-      id: Date.now().toString(),
-      text,
-      completed: false,
-    };
-    const updatedSubtasks = [...(targetTodo.subtasks || []), newStep];
-    setCardNewStepInput((prev) => ({ ...prev, [todoId]: '' }));
-
-    setTodos((prev) =>
-      prev.map((t) => (t._id === todoId ? { ...t, subtasks: updatedSubtasks } : t))
-    );
-
-    try {
-      const res = await api.updateTodo(todoId, { subtasks: updatedSubtasks });
-      setTodos((prev) => prev.map((t) => (t._id === todoId ? res.data : t)));
-      toast('Step added to task! 📝', 'success');
-    } catch (err) {
-      toast('Failed to add step', 'error');
-      fetchTodos();
-    }
   };
 
   // Generate Daily Standup Summary markdown
@@ -1404,12 +1414,47 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
 
                         {/* Micro-badges metadata row */}
                         <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 dark:text-zinc-400 flex-wrap">
-                          {/* Subtasks */}
-                          {totalSteps > 0 && (
-                            <span className="flex items-center gap-1 font-medium text-slate-600 dark:text-zinc-300">
+                          {/* Subtasks Interactive Button */}
+                          {totalSteps > 0 ? (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                sounds.playClick();
+                                setExpandedCardSubtasks((prev) => ({
+                                  ...prev,
+                                  [todo._id]: !prev[todo._id],
+                                }));
+                              }}
+                              className="flex items-center gap-1 font-bold text-[10px] text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 hover:bg-purple-100 dark:hover:bg-purple-900/60 px-1.5 py-0.5 rounded-md border border-purple-200 dark:border-purple-800/60 transition"
+                              title="Toggle subtask checklist"
+                            >
                               <CheckSquare size={11} />
-                              <span>{completedSteps} of {totalSteps}</span>
-                            </span>
+                              <span>{completedSteps} of {totalSteps} steps</span>
+                              <ChevronDown
+                                size={10}
+                                className={`transition-transform ${
+                                  expandedCardSubtasks[todo._id] ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                sounds.playClick();
+                                setExpandedCardSubtasks((prev) => ({
+                                  ...prev,
+                                  [todo._id]: true,
+                                }));
+                              }}
+                              className="opacity-0 group-hover:opacity-100 transition flex items-center gap-0.5 font-bold text-[10px] text-slate-400 hover:text-purple-600 dark:hover:text-purple-400"
+                              title="Add subtask step"
+                            >
+                              <Plus size={10} />
+                              <span>step</span>
+                            </button>
                           )}
 
                           {/* Due Date */}
@@ -1450,6 +1495,98 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                             </span>
                           )}
                         </div>
+
+                        {/* Inline Expandable Subtasks Checklist */}
+                        {expandedCardSubtasks[todo._id] && (
+                          <div
+                            className="mt-2.5 pt-2 border-t border-slate-100 dark:border-zinc-800/80 space-y-2 select-none"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {/* Mini progress bar if steps exist */}
+                            {totalSteps > 0 && (
+                              <div className="w-full bg-slate-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                                <div
+                                  className="bg-purple-600 h-full rounded-full transition-all duration-300"
+                                  style={{
+                                    width: `${(completedSteps / totalSteps) * 100}%`,
+                                  }}
+                                />
+                              </div>
+                            )}
+
+                            {/* Checklist steps */}
+                            <div className="space-y-1 max-h-44 overflow-y-auto pr-1">
+                              {(todo.subtasks || []).map((step) => (
+                                <div
+                                  key={step.id}
+                                  onClick={(e) => handleToggleCardSubtask(todo._id, step.id, e)}
+                                  className="flex items-center justify-between p-1.5 rounded-xl hover:bg-slate-50 dark:hover:bg-zinc-800/60 transition group/step cursor-pointer"
+                                >
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <div
+                                      className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${
+                                        step.completed
+                                          ? 'bg-purple-600 border-purple-600 text-white'
+                                          : 'border-slate-300 dark:border-zinc-600'
+                                      }`}
+                                    >
+                                      {step.completed && <Check size={9} strokeWidth={3} />}
+                                    </div>
+                                    <span
+                                      className={`text-xs truncate ${
+                                        step.completed
+                                          ? 'line-through text-slate-400 dark:text-zinc-500'
+                                          : 'text-slate-800 dark:text-zinc-200 font-medium'
+                                      }`}
+                                    >
+                                      {step.text}
+                                    </span>
+                                  </div>
+
+                                  <button
+                                    type="button"
+                                    onClick={(e) => handleDeleteCardSubtask(todo._id, step.id, e)}
+                                    className="p-1 text-slate-400 hover:text-rose-500 opacity-0 group-hover/step:opacity-100 transition"
+                                  >
+                                    <X size={11} />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+
+                            {/* Inline Add Step Form */}
+                            <form
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                const val = inlineCardStepInputs[todo._id] || '';
+                                if (val.trim()) {
+                                  handleAddCardSubtask(todo._id, val.trim(), e);
+                                  setInlineCardStepInputs((prev) => ({ ...prev, [todo._id]: '' }));
+                                }
+                              }}
+                              className="flex items-center gap-1.5"
+                            >
+                              <input
+                                type="text"
+                                placeholder="+ Add next step..."
+                                value={inlineCardStepInputs[todo._id] || ''}
+                                onChange={(e) =>
+                                  setInlineCardStepInputs((prev) => ({
+                                    ...prev,
+                                    [todo._id]: e.target.value,
+                                  }))
+                                }
+                                className="flex-1 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg px-2.5 py-1 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none"
+                              />
+                              <button
+                                type="submit"
+                                className="px-2.5 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-[11px] shadow-2xs"
+                              >
+                                Add
+                              </button>
+                            </form>
+                          </div>
+                        )}
                       </div>
 
                       {/* Star / Important button */}
@@ -1621,9 +1758,38 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
 
             {/* 2. Subtasks / Checklist Steps */}
             <div className="space-y-2">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-zinc-400 block px-1">
-                Subtasks / Steps ({activeTodo.subtasks?.length || 0})
-              </span>
+              <div className="flex items-center justify-between px-1">
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-zinc-400 block">
+                  Subtasks / Steps ({activeTodo.subtasks?.length || 0})
+                </span>
+                {activeTodo.subtasks && activeTodo.subtasks.length > 0 && (
+                  <span className="text-xs font-bold text-purple-600 dark:text-purple-400">
+                    {Math.round(
+                      (((activeTodo.subtasks || []).filter((s) => s.completed).length) /
+                        activeTodo.subtasks.length) *
+                        100
+                    )}% Completed
+                  </span>
+                )}
+              </div>
+
+              {/* Progress Bar */}
+              {activeTodo.subtasks && activeTodo.subtasks.length > 0 && (
+                <div className="w-full bg-slate-100 dark:bg-zinc-800 h-1.5 rounded-full overflow-hidden">
+                  <div
+                    className="bg-purple-600 h-full rounded-full transition-all duration-300"
+                    style={{
+                      width: `${
+                        Math.round(
+                          (((activeTodo.subtasks || []).filter((s) => s.completed).length) /
+                            activeTodo.subtasks.length) *
+                            100
+                        )
+                      }%`,
+                    }}
+                  />
+                </div>
+              )}
 
               {/* Steps list */}
               {activeTodo.subtasks && activeTodo.subtasks.length > 0 && (

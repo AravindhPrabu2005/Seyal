@@ -54,6 +54,28 @@ const attachmentSchema = new mongoose.Schema(
   { _id: true }
 );
 
+const subtaskSchema = new mongoose.Schema(
+  {
+    id: {
+      type: String,
+      required: true,
+    },
+    title: {
+      type: String,
+      required: true,
+    },
+    completed: {
+      type: Boolean,
+      default: false,
+    },
+    completedAt: {
+      type: Date,
+      default: null,
+    },
+  },
+  { _id: true }
+);
+
 const teamTaskSchema = new mongoose.Schema(
   {
     team: {
@@ -119,6 +141,7 @@ const teamTaskSchema = new mongoose.Schema(
       },
     },
     attachments: [attachmentSchema],
+    subtasks: [subtaskSchema],
     comments: [commentSchema],
   },
   {

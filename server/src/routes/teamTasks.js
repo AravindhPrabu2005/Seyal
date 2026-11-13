@@ -30,7 +30,7 @@ router.get('/:teamId/tasks', async (req, res) => {
 // @desc    Create and assign task to team member
 router.post('/:teamId/tasks', async (req, res) => {
   try {
-    const { title, description, status, priority, deadline, assignedTo, attachments } = req.body;
+    const { title, description, status, priority, deadline, assignedTo, attachments, subtasks } = req.body;
     if (!title || !title.trim()) {
       return res.status(400).json({ success: false, message: 'Task title is required.' });
     }
@@ -66,6 +66,7 @@ router.post('/:teamId/tasks', async (req, res) => {
       createdBy: req.userId,
       assignedTo: assigneeData,
       attachments: attachments || [],
+      subtasks: subtasks || [],
     });
 
     await logActivity({
@@ -84,10 +85,10 @@ router.post('/:teamId/tasks', async (req, res) => {
 });
 
 // @route   PUT /api/teams/:teamId/tasks/:taskId
-// @desc    Update task details (status, assignee, priority, deadline, attachments)
+// @desc    Update task details (status, assignee, priority, deadline, attachments, subtasks)
 router.put('/:teamId/tasks/:taskId', async (req, res) => {
   try {
-    const { title, description, status, priority, deadline, assignedTo, attachments } = req.body;
+    const { title, description, status, priority, deadline, assignedTo, attachments, subtasks } = req.body;
     const task = await TeamTask.findOne({ _id: req.params.taskId, team: req.params.teamId });
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
 
@@ -100,6 +101,7 @@ router.put('/:teamId/tasks/:taskId', async (req, res) => {
     if (deadline !== undefined) task.deadline = deadline ? new Date(deadline) : null;
     if (assignedTo !== undefined) task.assignedTo = assignedTo;
     if (attachments !== undefined) task.attachments = attachments;
+    if (subtasks !== undefined) task.subtasks = subtasks;
 
     await task.save();
 
