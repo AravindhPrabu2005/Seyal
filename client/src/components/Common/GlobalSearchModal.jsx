@@ -26,6 +26,7 @@ import {
   CheckCircle2,
   Circle,
   Clock,
+  Trophy,
 } from 'lucide-react';
 import { api } from '../../api';
 import { useTheme } from '../../context/ThemeContext';
@@ -227,6 +228,21 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
         badge: 'Nav',
         badgeColor: 'bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
         run: () => navigate('/alarms'),
+      },
+      {
+        id: 'action-weekly-wrap',
+        type: 'action',
+        title: 'Weekly Productivity Wrap',
+        subtitle: 'Spotify-style performance wrap, stats, and 7-day deep work heatmap',
+        icon: Trophy,
+        badge: 'Wrap',
+        badgeColor: 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 border-purple-200 dark:border-purple-800',
+        run: () => {
+          navigate('/dashboard');
+          setTimeout(() => {
+            window.dispatchEvent(new CustomEvent('seyal_open_weekly_wrap'));
+          }, 150);
+        },
       },
       {
         id: 'action-nav-profile',

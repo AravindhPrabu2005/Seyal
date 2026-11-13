@@ -8,14 +8,20 @@ import {
   Award,
   Zap,
   Target,
+  Trophy,
 } from 'lucide-react';
 import { api } from '../../api';
+import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
+import { sounds } from '../../utils/audio';
+import { WeeklyWrapModal } from '../../components/Dashboard/WeeklyWrapModal';
 
 export const AnalyticsPage = () => {
+  const { user } = useAuth();
   const { toast } = useNotification();
   const [analytics, setAnalytics] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [showWeeklyWrap, setShowWeeklyWrap] = useState(false);
 
   useEffect(() => {
     api.getAnalytics()
@@ -60,10 +66,25 @@ export const AnalyticsPage = () => {
           </div>
         </div>
 
-        <span className="px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40 text-xs font-semibold flex items-center gap-1.5 self-start md:self-auto">
-          <Zap size={14} />
-          <span>Active Tracking</span>
-        </span>
+        <div className="flex items-center gap-2.5 self-start md:self-auto flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playClick();
+              setShowWeeklyWrap(true);
+            }}
+            className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-indigo-500/10 via-purple-500/10 to-pink-500/10 hover:from-indigo-500/20 hover:to-pink-500/20 border border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300 text-xs font-bold flex items-center gap-1.5 transition shadow-2xs group cursor-pointer"
+            title="Open Weekly Productivity Wrap"
+          >
+            <Trophy size={14} className="text-purple-600 dark:text-purple-400 group-hover:scale-110 transition" />
+            <span>Weekly Wrap</span>
+          </button>
+
+          <span className="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40 text-xs font-semibold flex items-center gap-1.5">
+            <Zap size={14} />
+            <span>Active Tracking</span>
+          </span>
+        </div>
       </div>
 
       {/* 3 Metric Summary Cards */}
@@ -252,6 +273,14 @@ export const AnalyticsPage = () => {
           </div>
         </div>
       </div>
+
+      {/* Weekly Wrap Modal */}
+      <WeeklyWrapModal
+        isOpen={showWeeklyWrap}
+        onClose={() => setShowWeeklyWrap(false)}
+        analytics={analytics}
+        user={user}
+      />
     </div>
   );
 };

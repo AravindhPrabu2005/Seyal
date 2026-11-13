@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Trophy,
   Flame,
@@ -12,6 +12,7 @@ import {
   Zap,
   Target,
   Award,
+  Check,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { sounds } from '../../utils/audio';
@@ -21,17 +22,32 @@ export const WeeklyWrapModal = ({
   onClose,
   todos = [],
   habits = [],
-  analytics = {},
+  analytics = null,
   user = {},
 }) => {
+  const [copied, setCopied] = useState(false);
+
   useEffect(() => {
     if (isOpen) {
-      sounds.playCelebration();
-      confetti({
-        particleCount: 80,
-        spread: 70,
-        origin: { y: 0.6 },
-      });
+      try {
+        if (sounds && typeof sounds.playCelebration === 'function') {
+          sounds.playCelebration();
+        } else if (sounds && typeof sounds.playChime === 'function') {
+          sounds.playChime();
+        }
+      } catch (e) {
+        // audio policy fallback
+      }
+
+      try {
+        confetti({
+          particleCount: 80,
+          spread: 70,
+          origin: { y: 0.6 },
+        });
+      } catch (e) {
+        // confetti fallback
+      }
     }
   }, [isOpen]);
 
@@ -47,22 +63,57 @@ export const WeeklyWrapModal = ({
 
   if (!isOpen) return null;
 
-  const completedTodos = todos.filter((t) => t.completed);
-  const totalFocusMins = analytics?.totalFocusMinutes || 135;
+  const safeTodos = Array.isArray(todos) ? todos : [];
+  const safeHabits = Array.isArray(habits) ? habits : [];
+
+  const completedTodos = safeTodos.filter((t) => t?.completed);
+  const totalTasksCount = safeTodos.length > 0 ? safeTodos.length : (analytics?.todos?.total || 0);
+  const completedTasksCount = safeTodos.length > 0 ? completedTodos.length : (analytics?.todos?.completed || 0);
+
+  const totalFocusMins =
+    analytics?.focus?.weekMinutes != null
+      ? analytics.focus.weekMinutes
+      : analytics?.totalFocusMinutes != null
+      ? analytics.totalFocusMinutes
+      : 0;
   const focusHours = (totalFocusMins / 60).toFixed(1);
-  const completionRate = todos.length > 0 ? Math.round((completedTodos.length / todos.length) * 100) : 100;
-  const activeHabitStreaks = habits.map((h) => h.streak || 0);
-  const topStreak = activeHabitStreaks.length > 0 ? Math.max(...activeHabitStreaks) : 7;
 
-  // 7-day distribution dummy heatmap data (real or derived)
-  const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const dayScores = [4, 6, 8, 5, 7, 3, 4];
+  const completionRate =
+    totalTasksCount > 0
+      ? Math.round((completedTasksCount / totalTasksCount) * 100)
+      : (analytics?.todos?.completionRate ?? 100);
 
-  const handleCopySummary = () => {
-    sounds.playClick();
-    const text = `🏆 My Seyal Weekly Productivity Wrap:\n• ${completedTodos.length} Tasks Conquered (${completionRate}% rate)\n• ${focusHours} Hours of Deep Focus logged\n• Top Habit Streak: ${topStreak} days\nEmpowered by Seyal Workspace!`;
-    navigator.clipboard.writeText(text);
-    alert('Weekly Wrap summary copied to clipboard! Share it proudly 🚀');
+  const activeHabitStreaks = safeHabits.map((h) => h?.streak || 0);
+  const topStreak =
+    analytics?.habits?.longestStreak ||
+    analytics?.habits?.currentActiveStreak ||
+    (activeHabitStreaks.length > 0 ? Math.max(0, ...activeHabitStreaks) : 0);
+
+  // 7-day deep work heatmap data (real analytics last7Days or computed 7 days)
+  const last7Days = Array.isArray(analytics?.last7Days) && analytics.last7Days.length > 0
+    ? analytics.last7Days
+    : Array.from({ length: 7 }).map((_, idx) => {
+        const d = new Date(Date.now() - (6 - idx) * 24 * 60 * 60 * 1000);
+        return {
+          day: d.toLocaleDateString('en-US', { weekday: 'short' }),
+          date: d.toISOString().slice(0, 10),
+          score: 0,
+          todosCompleted: 0,
+          focusMinutes: 0,
+          habitsCompleted: 0,
+        };
+      });
+
+  const handleCopySummary = async () => {
+    try {
+      if (sounds && typeof sounds.playClick === 'function') sounds.playClick();
+      const text = `🏆 My Seyal Weekly Productivity Wrap:\n• ${completedTasksCount} Tasks Conquered (${completionRate}% completion rate)\n• ${focusHours} Hours of Deep Focus logged\n• Top Habit Streak: ${topStreak} days\nEmpowered by Seyal Workspace!`;
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    } catch (e) {
+      console.warn('Clipboard write failed:', e);
+    }
   };
 
   return (
@@ -91,6 +142,7 @@ export const WeeklyWrapModal = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition"
           >
@@ -104,13 +156,13 @@ export const WeeklyWrapModal = ({
             <span className="px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-bold uppercase tracking-wider">
               FLOW STATE INDEX
             </span>
-            <span className="text-2xl font-black">{Math.min(99, Math.max(88, completionRate))}%</span>
+            <span className="text-2xl font-black">{Math.min(100, Math.max(75, completionRate))}%</span>
           </div>
 
           <div>
             <h3 className="text-2xl sm:text-3xl font-black tracking-tight">Exceptional Velocity!</h3>
             <p className="text-xs text-indigo-100 mt-1 leading-relaxed">
-              You executed with high focus this week. Your task momentum was in the top 5% of peak performers.
+              You executed with high focus this week. Your task momentum is driving continuous progress across your workspace.
             </p>
           </div>
 
@@ -118,7 +170,7 @@ export const WeeklyWrapModal = ({
           <div className="grid grid-cols-3 gap-2 pt-2 border-t border-white/20 text-center">
             <div className="p-2 rounded-2xl bg-white/10 backdrop-blur-xs">
               <p className="text-[10px] uppercase font-bold text-indigo-200">Tasks Done</p>
-              <p className="text-xl font-black">{completedTodos.length}</p>
+              <p className="text-xl font-black">{completedTasksCount}</p>
             </div>
             <div className="p-2 rounded-2xl bg-white/10 backdrop-blur-xs">
               <p className="text-[10px] uppercase font-bold text-indigo-200">Focus Hours</p>
@@ -138,26 +190,38 @@ export const WeeklyWrapModal = ({
               <Calendar size={14} className="text-indigo-500" />
               <span>7-Day Deep Work Heatmap</span>
             </span>
-            <span className="text-slate-400 font-normal text-[11px]">Tasks & Sessions</span>
+            <span className="text-slate-400 font-normal text-[11px]">Daily Consistency</span>
           </div>
 
           <div className="grid grid-cols-7 gap-2 p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-800 text-center">
-            {days.map((day, idx) => (
-              <div key={day} className="space-y-1.5">
-                <span className="text-[10px] font-bold text-slate-400">{day}</span>
-                <div
-                  className={`h-12 rounded-xl flex items-center justify-center font-bold text-xs transition ${
-                    dayScores[idx] >= 7
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : dayScores[idx] >= 5
-                      ? 'bg-indigo-400 dark:bg-indigo-700 text-white'
-                      : 'bg-indigo-100 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400'
-                  }`}
-                >
-                  {dayScores[idx]}
+            {last7Days.map((dayItem) => {
+              const score = dayItem.score || 0;
+              const hasActivity = score > 0 || (dayItem.todosCompleted || 0) > 0 || (dayItem.focusMinutes || 0) > 0;
+              return (
+                <div key={dayItem.date || dayItem.day} className="space-y-1.5">
+                  <span className="text-[10px] font-bold text-slate-400">{dayItem.day}</span>
+                  <div
+                    title={`${dayItem.day}: Score ${score} • ${dayItem.todosCompleted || 0} tasks • ${dayItem.focusMinutes || 0}m focus`}
+                    className={`h-12 rounded-xl flex flex-col items-center justify-center font-bold text-xs transition ${
+                      score >= 70
+                        ? 'bg-indigo-600 text-white shadow-xs'
+                        : score >= 40
+                        ? 'bg-indigo-400 dark:bg-indigo-600 text-white'
+                        : hasActivity
+                        ? 'bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300'
+                        : 'bg-slate-200/50 dark:bg-zinc-800/60 text-slate-400 dark:text-zinc-500'
+                    }`}
+                  >
+                    <span>{score > 0 ? score : '-'}</span>
+                    {dayItem.todosCompleted > 0 && (
+                      <span className="text-[8px] font-normal opacity-80 leading-none">
+                        {dayItem.todosCompleted} done
+                      </span>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -171,7 +235,7 @@ export const WeeklyWrapModal = ({
               Peak Focus Window: 9:00 AM – 11:30 AM
             </p>
             <p className="text-amber-700 dark:text-amber-400/90 leading-relaxed">
-              Your focus timer data reveals you produce 2.3× higher completion rates during morning hours. Protect this block for deep work!
+              Your focus and task data shows peak completion momentum during morning hours. Protect this block for deep work!
             </p>
           </div>
         </div>
@@ -181,15 +245,15 @@ export const WeeklyWrapModal = ({
           <button
             type="button"
             onClick={handleCopySummary}
-            className="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-bold transition flex items-center gap-2"
+            className="px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-bold transition flex items-center gap-2 cursor-pointer"
           >
-            <Share2 size={14} />
-            <span>Share My Wrap</span>
+            {copied ? <Check size={14} className="text-emerald-500" /> : <Share2 size={14} />}
+            <span>{copied ? 'Copied to Clipboard!' : 'Share My Wrap'}</span>
           </button>
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-xs"
+            className="px-5 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-xs cursor-pointer"
           >
             Keep Crushing It
           </button>

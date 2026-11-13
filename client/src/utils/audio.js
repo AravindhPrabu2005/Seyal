@@ -68,6 +68,37 @@ class SoundSystem {
     osc.stop(this.ctx.currentTime + 2.0);
   }
 
+  // Play triumphant Celebration Fanfare (Ascending chord sequence)
+  playCelebration(volume = 0.5) {
+    try {
+      this.init();
+      if (!this.ctx) return;
+
+      // C5, E5, G5, B5, C6 (Ascending triumphant arpeggio)
+      const chord = [523.25, 659.25, 783.99, 987.77, 1046.5];
+      chord.forEach((freq, idx) => {
+        const startTime = this.ctx.currentTime + idx * 0.08;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, startTime);
+
+        gain.gain.setValueAtTime(0, startTime);
+        gain.gain.linearRampToValueAtTime(volume * 0.45, startTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.9);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(startTime);
+        osc.stop(startTime + 0.95);
+      });
+    } catch (e) {
+      // Audio playback fails gracefully if blocked by browser policy
+    }
+  }
+
   // Alarm Tone (Urgent repeating alert)
   playAlarmTone(soundType = 'bell', volume = 0.7) {
     this.init();
@@ -98,6 +129,59 @@ class SoundSystem {
       osc.start(startTime);
       osc.stop(startTime + 0.2);
     }
+  }
+
+  // Play subtle crisp task complete pop/chime
+  playComplete(volume = 0.5) {
+    try {
+      this.init();
+      if (!this.ctx) return;
+
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(587.33, this.ctx.currentTime); // D5
+      osc.frequency.exponentialRampToValueAtTime(1174.66, this.ctx.currentTime + 0.12); // D6
+
+      gain.gain.setValueAtTime(0, this.ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(volume * 0.4, this.ctx.currentTime + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.25);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      osc.start();
+      osc.stop(this.ctx.currentTime + 0.28);
+    } catch (e) {}
+  }
+
+  // Play positive success confirmation sound
+  playSuccess(volume = 0.5) {
+    try {
+      this.init();
+      if (!this.ctx) return;
+
+      const notes = [523.25, 783.99]; // C5, G5
+      notes.forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        const startTime = this.ctx.currentTime + idx * 0.09;
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, startTime);
+
+        gain.gain.setValueAtTime(0, startTime);
+        gain.gain.linearRampToValueAtTime(volume * 0.35, startTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + 0.35);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(startTime);
+        osc.stop(startTime + 0.38);
+      });
+    } catch (e) {}
   }
 
   // Play subtle UI button click
@@ -182,4 +266,14 @@ class SoundSystem {
   }
 }
 
-export const sounds = new SoundSystem();
+const soundInstance = new SoundSystem();
+export const sounds = new Proxy(soundInstance, {
+  get(target, prop) {
+    if (prop in target) {
+      const val = target[prop];
+      return typeof val === 'function' ? val.bind(target) : val;
+    }
+    // Return a safe no-op function for any unknown sound method to prevent runtime crashes
+    return () => {};
+  },
+});

@@ -96,19 +96,19 @@ export const DashboardPage = () => {
   const fetchDashboardData = async () => {
     try {
       const [todosRes, habitsRes, remindersRes, alarmsRes, analyticsRes, eventsRes] = await Promise.all([
-        api.getTodos(),
-        api.getHabits(),
-        api.getReminders(),
-        api.getAlarms(),
-        api.getAnalytics(),
+        api.getTodos().catch(() => ({ data: [] })),
+        api.getHabits().catch(() => ({ data: [] })),
+        api.getReminders().catch(() => ({ data: [] })),
+        api.getAlarms().catch(() => ({ data: [] })),
+        api.getAnalytics().catch(() => ({ data: null })),
         api.getEvents().catch(() => ({ data: [] })),
       ]);
 
-      setTodos(todosRes.data || []);
-      setHabits(habitsRes.data || []);
-      setReminders(remindersRes.data || []);
-      setAlarms(alarmsRes.data || []);
-      setAnalytics(analyticsRes.data || null);
+      setTodos(todosRes?.data || []);
+      setHabits(habitsRes?.data || []);
+      setReminders(remindersRes?.data || []);
+      setAlarms(alarmsRes?.data || []);
+      setAnalytics(analyticsRes?.data || null);
       setEvents(eventsRes?.data || []);
     } catch (err) {
       console.error('Failed to load dashboard:', err);
@@ -120,13 +120,17 @@ export const DashboardPage = () => {
   useEffect(() => {
     fetchDashboardData();
     const handleUpdate = () => fetchDashboardData();
+    const handleWeeklyWrap = () => setShowWeeklyWrap(true);
+
     window.addEventListener('seyal_dashboard_updated', handleUpdate);
     window.addEventListener('seyal_todos_updated', handleUpdate);
     window.addEventListener('seyal_notes_updated', handleUpdate);
+    window.addEventListener('seyal_open_weekly_wrap', handleWeeklyWrap);
     return () => {
       window.removeEventListener('seyal_dashboard_updated', handleUpdate);
       window.removeEventListener('seyal_todos_updated', handleUpdate);
       window.removeEventListener('seyal_notes_updated', handleUpdate);
+      window.removeEventListener('seyal_open_weekly_wrap', handleWeeklyWrap);
     };
   }, []);
 
