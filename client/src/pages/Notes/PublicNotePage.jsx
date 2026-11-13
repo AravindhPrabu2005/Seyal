@@ -12,6 +12,7 @@ import {
   Share2,
 } from 'lucide-react';
 import { api } from '../../api';
+import { Logo } from '../../components/Common/Logo';
 
 export const PublicNotePage = () => {
   const { shareId } = useParams();
@@ -177,12 +178,7 @@ export const PublicNotePage = () => {
       <header className="h-14 px-4 md:px-8 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md border-b border-slate-200 dark:border-zinc-800 flex items-center justify-between sticky top-0 z-30">
         <div className="flex items-center gap-2">
           <Link to="/" className="flex items-center gap-2 group">
-            <div className="w-7 h-7 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-zinc-900 flex items-center justify-center font-black text-sm">
-              S
-            </div>
-            <span className="font-extrabold text-sm tracking-tight text-slate-900 dark:text-white">
-              Seyal
-            </span>
+            <Logo size={28} showText={true} textClassName="text-sm font-extrabold" />
           </Link>
           <span className="text-slate-300 dark:text-zinc-700">/</span>
           <span className="text-xs font-semibold text-slate-500 dark:text-zinc-400 truncate max-w-[150px] sm:max-w-xs">

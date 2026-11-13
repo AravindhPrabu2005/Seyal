@@ -701,7 +701,7 @@ export const LandingPage = () => {
                   <div className="bg-slate-900 rounded-[30px] p-4 space-y-3 border border-zinc-800">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-lg bg-indigo-600 flex items-center justify-center text-[10px] font-black">S</div>
+                        <img src="/logo.png" alt="Seyal" className="w-6 h-6 object-contain" />
                         <span className="text-xs font-bold text-white">Seyal Mobile</span>
                       </div>
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-mono">AWS LIVE</span>
