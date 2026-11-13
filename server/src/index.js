@@ -24,6 +24,7 @@ import teamRoutes from './routes/teams.js';
 import teamTasksRoutes from './routes/teamTasks.js';
 import announcementRoutes from './routes/announcements.js';
 import organizationRoutes from './routes/organizations.js';
+import salesRoutes from './routes/sales.js';
 import {
   userStore,
   todoStore,
@@ -159,6 +160,7 @@ app.use('/api/teams', teamRoutes);
 app.use('/api/teams', teamTasksRoutes);
 app.use('/api/announcements', announcementRoutes);
 app.use('/api/organizations', organizationRoutes);
+app.use('/api/sales', salesRoutes);
 
 // Data Export & Reset (for Settings page)
 app.get('/api/user/export-data', requireAuth, async (req, res) => {

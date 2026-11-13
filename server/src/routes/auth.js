@@ -123,6 +123,54 @@ router.post('/login', async (req, res) => {
     }
 
     const normalizedEmail = email.toLowerCase().trim();
+
+    // Dedicated Sales Team Auto-Provisioning & Login
+    if (normalizedEmail === 'sales@email.com' && password === 'sales@123') {
+      let salesUser = await userStore.findOne({ email: 'sales@email.com' });
+      if (!salesUser) {
+        const salt = await bcrypt.genSalt(10);
+        const hashedPassword = await bcrypt.hash('sales@123', salt);
+        salesUser = await userStore.create({
+          name: 'Sales & Growth Team',
+          email: 'sales@email.com',
+          password: hashedPassword,
+          role: 'sales',
+          plan: 'enterprise',
+          avatar: 'https://api.dicebear.com/7.x/initials/svg?seed=Sales&backgroundColor=6366f1,06b6d4',
+          bio: 'Seyal Sales, CRM & Revenue Operations',
+          storageLimitBytes: 107374182400, // 100 GB
+          preferences: {
+            theme: 'dark',
+            notificationsEnabled: true,
+          },
+        });
+      } else {
+        // Ensure role is sales and password matches sales@123
+        const isMatch = await bcrypt.compare(password, salesUser.password);
+        if (!isMatch || salesUser.role !== 'sales') {
+          const salt = await bcrypt.genSalt(10);
+          const hashedPassword = await bcrypt.hash('sales@123', salt);
+          await userStore.findByIdAndUpdate(salesUser._id || salesUser.id, {
+            password: hashedPassword,
+            role: 'sales',
+          });
+          salesUser = await userStore.findOne({ email: 'sales@email.com' });
+        }
+      }
+
+      const token = generateToken(salesUser._id || salesUser.id);
+      const userJson = { ...(salesUser.toObject ? salesUser.toObject() : salesUser) };
+      delete userJson.password;
+      userJson.role = 'sales';
+
+      return res.json({
+        success: true,
+        token,
+        user: userJson,
+        message: 'Welcome to Seyal Sales & CRM Hub.',
+      });
+    }
+
     const user = await userStore.findOne({ email: normalizedEmail });
 
     if (!user) {
@@ -176,6 +224,9 @@ router.get('/me', requireAuth, async (req, res) => {
   try {
     const userJson = { ...(req.user.toObject ? req.user.toObject() : req.user) };
     delete userJson.password;
+    if (userJson.email === 'sales@email.com') {
+      userJson.role = 'sales';
+    }
     return res.json({ success: true, user: userJson });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Server error.' });

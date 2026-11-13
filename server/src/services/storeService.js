@@ -7,6 +7,7 @@ import Alarm from '../models/Alarm.js';
 import Habit from '../models/Habit.js';
 import CalendarEvent from '../models/CalendarEvent.js';
 import FocusSession from '../models/FocusSession.js';
+import Coupon from '../models/Coupon.js';
 
 export const userStore = new CollectionStore('users', User);
 export const todoStore = new CollectionStore('todos', Todo);
@@ -16,3 +17,4 @@ export const alarmStore = new CollectionStore('alarms', Alarm);
 export const habitStore = new CollectionStore('habits', Habit);
 export const eventStore = new CollectionStore('events', CalendarEvent);
 export const focusStore = new CollectionStore('focusSessions', FocusSession);
+export const couponStore = new CollectionStore('coupons', Coupon);

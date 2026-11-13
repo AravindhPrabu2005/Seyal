@@ -59,8 +59,16 @@ export const AuthPage = () => {
 
     try {
       if (isLogin) {
-        await login(email, password);
+        const res = await login(email, password);
         toast('Welcome back to Seyal!', 'success');
+        if (
+          email.toLowerCase().trim() === 'sales@email.com' ||
+          res?.user?.role === 'sales' ||
+          res?.role === 'sales'
+        ) {
+          navigate('/sales');
+          return;
+        }
       } else {
         await register(name, email, password, selectedPlan);
         toast(`Account created on ${selectedPlan.toUpperCase()} Plan! Welcome to Seyal.`, 'success');
@@ -318,6 +326,23 @@ export const AuthPage = () => {
                 </>
               )}
             </button>
+
+            {/* Quick Fill for Sales Operations */}
+            <div className="pt-2 text-center">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLogin(true);
+                  setEmail('sales@email.com');
+                  setPassword('sales@123');
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 dark:bg-zinc-800 dark:hover:bg-indigo-950/40 text-slate-600 hover:text-indigo-600 dark:text-zinc-400 dark:hover:text-indigo-300 text-[11px] font-bold transition border border-slate-200/80 dark:border-zinc-700/60"
+                title="Fill Sales Team demo credentials"
+              >
+                <Sparkles size={12} className="text-indigo-500" />
+                <span>Sales Team Login (sales@email.com)</span>
+              </button>
+            </div>
           </form>
 
           <div className="mt-8 pt-4 border-t border-slate-100 dark:border-zinc-800/80 flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400">

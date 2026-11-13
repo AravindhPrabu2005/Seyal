@@ -17,6 +17,7 @@ import {
   Building2,
   Lock,
   X,
+  DollarSign,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -83,12 +84,18 @@ export const Sidebar = () => {
     navigate('/auth');
   };
 
-  const navItems =
+  const isSalesUser = user?.role === 'sales' || user?.email === 'sales@email.com' || user?.role === 'admin';
+
+  let baseNav =
     workspaceType === 'enterprise'
       ? ENTERPRISE_NAV
       : workspaceType === 'team'
       ? TEAM_NAV
       : PERSONAL_NAV;
+
+  const navItems = isSalesUser
+    ? [{ path: '/sales', label: 'Sales & CRM Hub', icon: DollarSign }, ...baseNav]
+    : baseNav;
 
   return (
     <>

@@ -28,6 +28,7 @@ import { TeamAnalyticsPage } from './pages/Teams/TeamAnalyticsPage';
 import { CreateTeamPage } from './pages/Teams/CreateTeamPage';
 import { EnterpriseOrgPage } from './pages/Enterprise/EnterpriseOrgPage';
 import { SetupOrgPage } from './pages/Enterprise/SetupOrgPage';
+import { SalesDashboardPage } from './pages/Sales/SalesDashboardPage';
 
 const ProtectedRoute = ({ children }) => {
   const { isAuthenticated, loading } = useAuth();
@@ -118,6 +119,9 @@ export function App() {
         <Route path="/enterprise/dashboard" element={<EnterpriseOrgPage />} />
         <Route path="/enterprise/setup" element={<SetupOrgPage />} />
         <Route path="/enterprise/create" element={<SetupOrgPage />} />
+
+        {/* Sales & Growth Hub */}
+        <Route path="/sales" element={<SalesDashboardPage />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

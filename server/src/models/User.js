@@ -42,6 +42,31 @@ const userSchema = new mongoose.Schema(
       enum: ['individual', 'team', 'enterprise'],
       default: 'individual',
     },
+    role: {
+      type: String,
+      enum: ['user', 'sales', 'admin'],
+      default: 'user',
+    },
+    storageUsedBytes: {
+      type: Number,
+      default: 0,
+    },
+    storageLimitBytes: {
+      type: Number,
+      default: 5368709120, // 5 GB default
+    },
+    totalPaidAmount: {
+      type: Number,
+      default: 0,
+    },
+    crmNotes: {
+      type: String,
+      default: '',
+    },
+    trialEndsAt: {
+      type: Date,
+      default: null,
+    },
     preferences: {
       theme: {
         type: String,
