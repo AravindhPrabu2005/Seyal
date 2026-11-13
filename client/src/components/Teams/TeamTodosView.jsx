@@ -11,7 +11,6 @@ import {
   X,
   AlertCircle,
   Users,
-  UserCheck,
   Send,
   MessageSquare,
   Calendar as CalendarIcon,
@@ -120,17 +119,6 @@ export const TeamTodosView = () => {
     );
   }, [activeTeam, user]);
 
-  const isTeamLead = useMemo(() => {
-    if (!activeTeam || !user) return false;
-    const isOwner =
-      activeTeam.owner === user._id ||
-      activeTeam.owner?._id === user._id ||
-      (typeof activeTeam.owner === 'string' && activeTeam.owner === user._id);
-    const hasLeadRole =
-      currentMember?.role === 'Team Lead' || currentMember?.role === 'Admin';
-    return Boolean(isOwner || hasLeadRole);
-  }, [activeTeam, user, currentMember]);
-
   // Fetch Team Tasks
   const fetchTasks = async () => {
     if (!activeTeamId) return;
@@ -170,31 +158,6 @@ export const TeamTodosView = () => {
   const activeTask = useMemo(() => {
     return tasks.find((t) => t._id === activeTaskId) || null;
   }, [tasks, activeTaskId]);
-
-  // Workload Monitoring Statistics for Team Lead
-  const memberStats = useMemo(() => {
-    const members = activeTeam?.members || [];
-    return members.map((m) => {
-      const mEmail = m.email?.toLowerCase();
-      const mTasks = tasks.filter((t) => t.assignedTo?.email?.toLowerCase() === mEmail);
-      const doneCount = mTasks.filter((t) => t.status === 'done').length;
-      const inProgressCount = mTasks.filter((t) => t.status === 'in_progress').length;
-      const total = mTasks.length;
-      const completionRate = total > 0 ? Math.round((doneCount / total) * 100) : 0;
-      return {
-        ...m,
-        total,
-        doneCount,
-        inProgressCount,
-        completionRate,
-      };
-    });
-  }, [activeTeam?.members, tasks]);
-
-  const totalTasks = tasks.length;
-  const completedTasks = tasks.filter((t) => t.status === 'done').length;
-  const inProgressTasks = tasks.filter((t) => t.status === 'in_progress').length;
-  const unassignedTasks = tasks.filter((t) => !t.assignedTo?.email).length;
 
   // Filtered Tasks for Kanban Board
   const filteredTasks = useMemo(() => {
@@ -562,112 +525,7 @@ export const TeamTodosView = () => {
 
   return (
     <div className="space-y-4 max-w-7xl mx-auto pb-12">
-      {/* 1. TEAM LEAD WORKLOAD MONITORING HEADER */}
-      {isTeamLead && (
-        <div className="space-y-3">
-          {/* 4 Metric Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-2xs">
-              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                Total Team Work
-              </span>
-              <p className="text-xl font-black text-slate-900 dark:text-white mt-0.5">
-                {totalTasks}
-              </p>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-2xs">
-              <span className="text-[10px] font-bold text-amber-500 uppercase tracking-wider">
-                In Progress
-              </span>
-              <p className="text-xl font-black text-amber-600 dark:text-amber-400 mt-0.5">
-                {inProgressTasks}
-              </p>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-2xs">
-              <span className="text-[10px] font-bold text-emerald-500 uppercase tracking-wider">
-                Completed
-              </span>
-              <p className="text-xl font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
-                {completedTasks}{' '}
-                <span className="text-xs font-semibold text-slate-400">
-                  ({totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 100}%)
-                </span>
-              </p>
-            </div>
-
-            <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-2xs">
-              <span className="text-[10px] font-bold text-rose-500 uppercase tracking-wider">
-                Unassigned
-              </span>
-              <p className="text-xl font-black text-rose-600 dark:text-rose-400 mt-0.5">
-                {unassignedTasks}
-              </p>
-            </div>
-          </div>
-
-          {/* Team Member Workload Monitoring Strip */}
-          <div className="p-3 rounded-2xl bg-purple-50/60 dark:bg-zinc-900/60 border border-purple-100 dark:border-zinc-800 space-y-2">
-            <div className="flex items-center justify-between text-xs px-1">
-              <span className="font-extrabold text-slate-700 dark:text-zinc-200 flex items-center gap-1.5">
-                <UserCheck size={14} className="text-purple-600 dark:text-purple-400" />
-                <span>Team Workload Monitor (Click member to filter board)</span>
-              </span>
-              {selectedMemberFilter !== 'all' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    sounds.playClick();
-                    setSelectedMemberFilter('all');
-                  }}
-                  className="text-[11px] font-bold text-purple-600 dark:text-purple-400 hover:underline"
-                >
-                  Reset Filter (Show All)
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-              {memberStats.map((m) => {
-                const isSelected = selectedMemberFilter.toLowerCase() === m.email.toLowerCase();
-                return (
-                  <button
-                    key={m.email}
-                    type="button"
-                    onClick={() => {
-                      sounds.playClick();
-                      setSelectedMemberFilter(isSelected ? 'all' : m.email);
-                    }}
-                    className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
-                      isSelected
-                        ? 'bg-purple-600 text-white border-purple-700 shadow-sm'
-                        : 'bg-white dark:bg-zinc-800/80 border-slate-200 dark:border-zinc-700 hover:border-purple-300'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className={`text-xs font-bold truncate ${isSelected ? 'text-white' : 'text-slate-900 dark:text-white'}`}>
-                        {m.name || m.email.split('@')[0]}
-                      </span>
-                      <span className={`text-[10px] font-mono font-bold ${isSelected ? 'text-purple-100' : 'text-slate-500 dark:text-zinc-400'}`}>
-                        {m.doneCount}/{m.total}
-                      </span>
-                    </div>
-                    <div className="mt-1.5 w-full bg-black/10 rounded-full h-1 overflow-hidden">
-                      <div
-                        className={`h-1 rounded-full ${isSelected ? 'bg-white' : 'bg-purple-600'}`}
-                        style={{ width: `${m.completionRate}%` }}
-                      />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 2. DEDICATED TOOLBAR (SEARCH, FILTERS, & ADD TASK) */}
+      {/* DEDICATED TOOLBAR (SEARCH, FILTERS, & ADD TASK) */}
       <div className="p-3 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
         {/* Search */}
         <div className="relative flex-1 group">
