@@ -117,7 +117,8 @@ export function App() {
 
         {/* Team Workspace Routes */}
         <Route path="/team/dashboard" element={<TeamDashboardPage />} />
-        <Route path="/team/tasks" element={<TeamTasksPage />} />
+        <Route path="/team/tasks" element={<Navigate to="/todos" replace />} />
+        <Route path="/team/todos" element={<Navigate to="/todos" replace />} />
         <Route path="/team/members" element={<TeamMembersPage />} />
         <Route path="/team/calendar" element={<TeamCalendarPage />} />
         <Route path="/team/analytics" element={<TeamAnalyticsPage />} />

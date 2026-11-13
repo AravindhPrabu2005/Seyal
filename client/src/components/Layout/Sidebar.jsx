@@ -40,8 +40,7 @@ const PERSONAL_NAV = [
 
 const TEAM_NAV = [
   { path: '/team/dashboard', label: 'Team Dashboard', icon: LayoutDashboard },
-  { path: '/todos', label: 'Team To-Do & Work', icon: CheckSquare },
-  { path: '/team/tasks', label: 'Project Kanban', icon: LayoutDashboard },
+  { path: '/todos', label: 'To-Do', icon: CheckSquare },
   { path: '/notes', label: 'Shared Notes', icon: FileText },
   { path: '/team/calendar', label: 'Team Calendar', icon: CalendarIcon },
   { path: '/team/members', label: 'Members & Roles', icon: Users },
@@ -50,8 +49,7 @@ const TEAM_NAV = [
 
 const ENTERPRISE_NAV = [
   { path: '/enterprise/dashboard', label: 'Organization Hub', icon: Building2 },
-  { path: '/todos', label: 'Org To-Do & Work', icon: CheckSquare },
-  { path: '/team/tasks', label: 'Project Kanban', icon: LayoutDashboard },
+  { path: '/todos', label: 'To-Do', icon: CheckSquare },
   { path: '/notes', label: 'Shared Notes', icon: FileText },
   { path: '/team/calendar', label: 'Org Calendar', icon: CalendarIcon },
   { path: '/team/members', label: 'Members Directory', icon: Users },

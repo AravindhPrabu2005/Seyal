@@ -886,7 +886,7 @@ ${agendaList}
                 </span>
                 <button
                   type="button"
-                  onClick={() => navigate('/team/todos')}
+                  onClick={() => navigate('/todos')}
                   className="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline"
                 >
                   Board →
@@ -1615,7 +1615,7 @@ ${agendaList}
                     type="button"
                     onClick={() => {
                       setSelectedEvent(null);
-                      navigate('/team/todos');
+                      navigate('/todos');
                     }}
                     className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
                   >

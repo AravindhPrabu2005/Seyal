@@ -165,7 +165,7 @@ export const Topbar = () => {
   let pageTitle = TITLES[location.pathname] || 'Seyal';
   if (location.pathname === '/todos') {
     pageTitle = workspaceType === 'team' || workspaceType === 'enterprise'
-      ? `${activeTeam?.name || 'Team'} Work & Tasks`
+      ? `${activeTeam?.name || 'Team'} To-Do`
       : 'Personal To-Do';
   }
 

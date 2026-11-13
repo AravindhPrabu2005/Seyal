@@ -502,10 +502,10 @@ export const TeamDashboardPage = () => {
               </h2>
             </div>
             <Link
-              to="/team/tasks"
+              to="/todos"
               className="text-xs font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
             >
-              <span>View Full Kanban</span>
+              <span>View To-Do</span>
               <ArrowRight size={13} />
             </Link>
           </div>
@@ -526,7 +526,7 @@ export const TeamDashboardPage = () => {
               inFlightTasks.slice(0, 6).map((task) => (
                 <div
                   key={task._id}
-                  onClick={() => navigate('/team/tasks')}
+                  onClick={() => navigate('/todos')}
                   className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700/80 hover:border-indigo-400 dark:hover:border-indigo-500 cursor-pointer transition flex items-center justify-between gap-3 group"
                 >
                   <div className="flex items-center gap-3 min-w-0">

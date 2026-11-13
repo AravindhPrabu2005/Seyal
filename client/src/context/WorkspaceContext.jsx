@@ -5,23 +5,62 @@ import { useAuth } from './AuthContext';
 const WorkspaceContext = createContext(null);
 
 export const WorkspaceProvider = ({ children }) => {
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, loading: authLoading } = useAuth();
 
   const [workspaceType, setWorkspaceType] = useState(() => {
-    return localStorage.getItem('seyal_workspace_type') || 'personal';
+    if (typeof window !== 'undefined') {
+      const path = window.location.pathname;
+      if (path.startsWith('/team/')) return 'team';
+      if (path.startsWith('/enterprise/')) return 'enterprise';
+      const saved = localStorage.getItem('seyal_workspace_type');
+      if (saved && (saved === 'team' || saved === 'enterprise' || saved === 'personal')) {
+        return saved;
+      }
+    }
+    return 'personal';
   });
 
-  const [teams, setTeams] = useState([]);
+  const [teams, setTeams] = useState(() => {
+    try {
+      const cached = localStorage.getItem('seyal_teams_cache');
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
+
   const [activeTeamId, setActiveTeamId] = useState(() => {
     return localStorage.getItem('seyal_active_team_id') || null;
   });
 
-  const [organizations, setOrganizations] = useState([]);
+  const [organizations, setOrganizations] = useState(() => {
+    try {
+      const cached = localStorage.getItem('seyal_orgs_cache');
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
+
   const [activeOrgId, setActiveOrgId] = useState(() => {
     return localStorage.getItem('seyal_active_org_id') || null;
   });
 
   const [loadingWorkspace, setLoadingWorkspace] = useState(false);
+
+  // Sync workspaceType if current URL explicitly belongs to team or enterprise space
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const path = window.location.pathname;
+      if (path.startsWith('/team/') && workspaceType !== 'team') {
+        setWorkspaceType('team');
+        localStorage.setItem('seyal_workspace_type', 'team');
+      } else if (path.startsWith('/enterprise/') && workspaceType !== 'enterprise') {
+        setWorkspaceType('enterprise');
+        localStorage.setItem('seyal_workspace_type', 'enterprise');
+      }
+    }
+  }, []);
 
   // Fetch teams & organizations when user is authenticated
   const refreshTeams = async () => {
@@ -30,10 +69,16 @@ export const WorkspaceProvider = ({ children }) => {
       const res = await api.getTeams();
       const list = res.data || [];
       setTeams(list);
+      try {
+        localStorage.setItem('seyal_teams_cache', JSON.stringify(list));
+      } catch (e) {}
 
       // If activeTeamId is not set or not in list, auto-select first team
       if (list.length > 0) {
-        if (!activeTeamId || !list.some((t) => t._id === activeTeamId)) {
+        const savedTeamId = localStorage.getItem('seyal_active_team_id');
+        if (savedTeamId && list.some((t) => t._id === savedTeamId)) {
+          setActiveTeamId(savedTeamId);
+        } else if (!activeTeamId || !list.some((t) => t._id === activeTeamId)) {
           setActiveTeamId(list[0]._id);
           localStorage.setItem('seyal_active_team_id', list[0]._id);
         }
@@ -54,9 +99,15 @@ export const WorkspaceProvider = ({ children }) => {
       const res = await api.getOrganizations();
       const list = res.data || [];
       setOrganizations(list);
+      try {
+        localStorage.setItem('seyal_orgs_cache', JSON.stringify(list));
+      } catch (e) {}
 
       if (list.length > 0) {
-        if (!activeOrgId || !list.some((o) => o._id === activeOrgId)) {
+        const savedOrgId = localStorage.getItem('seyal_active_org_id');
+        if (savedOrgId && list.some((o) => o._id === savedOrgId)) {
+          setActiveOrgId(savedOrgId);
+        } else if (!activeOrgId || !list.some((o) => o._id === activeOrgId)) {
           setActiveOrgId(list[0]._id);
           localStorage.setItem('seyal_active_org_id', list[0]._id);
         }
@@ -72,6 +123,9 @@ export const WorkspaceProvider = ({ children }) => {
   };
 
   useEffect(() => {
+    // CRITICAL: Do NOT reset or wipe workspace state while auth check is in flight!
+    if (authLoading) return;
+
     if (isAuthenticated) {
       setLoadingWorkspace(true);
       Promise.all([refreshTeams(), refreshOrgs()]).finally(() => {
@@ -81,8 +135,15 @@ export const WorkspaceProvider = ({ children }) => {
       setTeams([]);
       setOrganizations([]);
       setWorkspaceType('personal');
+      try {
+        localStorage.removeItem('seyal_teams_cache');
+        localStorage.removeItem('seyal_orgs_cache');
+        localStorage.removeItem('seyal_active_team_id');
+        localStorage.removeItem('seyal_active_org_id');
+        localStorage.removeItem('seyal_workspace_type');
+      } catch (e) {}
     }
-  }, [isAuthenticated, user?.plan]);
+  }, [isAuthenticated, authLoading, user?.plan]);
 
   const activeTeam = teams.find((t) => t._id === activeTeamId) || (teams.length > 0 ? teams[0] : null);
   const activeOrg = organizations.find((o) => o._id === activeOrgId) || (organizations.length > 0 ? organizations[0] : null);
