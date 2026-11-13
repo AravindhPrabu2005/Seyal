@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Users,
   DollarSign,
@@ -40,6 +40,7 @@ import { useNotification } from '../../context/NotificationContext';
 export const SalesDashboardPage = () => {
   const { user } = useAuth();
   const { toast } = useNotification();
+  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
 
   // Active Tab from URL query or default
@@ -250,96 +251,49 @@ export const SalesDashboardPage = () => {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-20 select-none">
-      {/* Enterprise Sales Header */}
-      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-6 rounded-3xl bg-slate-900 text-white border border-slate-800 shadow-md relative overflow-hidden">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center font-black text-xl shadow-inner shrink-0">
-            S
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight">
-                Sales & Revenue Operations
-              </h1>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-indigo-950 text-indigo-300 border border-indigo-800">
-                Live Console
-              </span>
-            </div>
-            <p className="text-xs text-slate-400 mt-0.5">
-              Logged in as <span className="text-white font-bold">{user?.email || 'sales@email.com'}</span> • Direct Database Metrics
-            </p>
-          </div>
+      {/* Top Action Bar */}
+      <div className="flex items-center justify-between pb-1">
+        <div>
+          <h1 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
+            {activeTab === 'crm'
+              ? 'Customer CRM & Storage Intelligence'
+              : activeTab === 'pricing'
+              ? 'Pricing & Subscription Tiers'
+              : activeTab === 'coupons'
+              ? 'Coupons & Promotional Offers'
+              : 'Sales & Growth Velocity'}
+          </h1>
+          <p className="text-xs text-slate-500 dark:text-zinc-400">
+            {activeTab === 'crm'
+              ? `Real-time database footprint for ${data?.users?.length || 0} registered accounts`
+              : activeTab === 'pricing'
+              ? 'Configure plans, storage quotas, and feature flags live'
+              : activeTab === 'coupons'
+              ? 'Manage active promo codes and custom campaign discounts'
+              : 'Direct MongoDB Atlas metrics & revenue pipeline'}
+          </p>
         </div>
 
-        <div className="flex items-center gap-2.5">
-          <button
-            onClick={() => setShowCreateCouponModal(true)}
-            className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition active:scale-95 shrink-0"
-          >
-            <Plus size={14} />
-            <span>Create Coupon</span>
-          </button>
+        <div className="flex items-center gap-2">
+          {activeTab === 'coupons' && (
+            <button
+              onClick={() => setShowCreateCouponModal(true)}
+              className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition active:scale-95"
+            >
+              <Plus size={13} />
+              <span>New Coupon</span>
+            </button>
+          )}
 
           <button
             onClick={fetchSalesData}
             disabled={loading}
-            className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
-            title="Refresh Live Database Metrics"
+            className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-600 dark:text-zinc-300 transition"
+            title="Refresh database metrics"
           >
-            <RefreshCw size={15} className={loading ? 'animate-spin text-indigo-400' : ''} />
+            <RefreshCw size={14} className={loading ? 'animate-spin text-indigo-500' : ''} />
           </button>
         </div>
-      </header>
-
-      {/* Navigation Sub-Tabs */}
-      <div className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 overflow-x-auto">
-        <button
-          onClick={() => setActiveTab('overview')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
-            activeTab === 'overview'
-              ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
-              : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
-          }`}
-        >
-          <TrendingUp size={14} />
-          <span>Overview & Metrics</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('crm')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
-            activeTab === 'crm'
-              ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
-              : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
-          }`}
-        >
-          <Users size={14} />
-          <span>Customer CRM & Storage ({data?.users?.length || 0})</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('pricing')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
-            activeTab === 'pricing'
-              ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
-              : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
-          }`}
-        >
-          <CreditCard size={14} />
-          <span>Pricing & Plans</span>
-        </button>
-
-        <button
-          onClick={() => setActiveTab('coupons')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap ${
-            activeTab === 'coupons'
-              ? 'bg-white dark:bg-zinc-800 text-indigo-600 dark:text-indigo-400 shadow-sm'
-              : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-200'
-          }`}
-        >
-          <Ticket size={14} />
-          <span>Coupons & Offers ({coupons?.length || 0})</span>
-        </button>
       </div>
 
       {/* ========================================================================= */}
@@ -662,10 +616,7 @@ export const SalesDashboardPage = () => {
                       return (
                         <tr
                           key={u._id}
-                          onClick={() => {
-                            setInspectingUser(u);
-                            setPlanModalData({ plan: u.plan, bonusStorageGB: '', crmNotes: u.crmNotes || '' });
-                          }}
+                          onClick={() => navigate(`/sales/customer/${u._id}`)}
                           className="hover:bg-slate-50/80 dark:hover:bg-zinc-800/40 transition cursor-pointer"
                         >
                           {/* Name & Email */}
@@ -737,8 +688,7 @@ export const SalesDashboardPage = () => {
                             <button
                               onClick={(e) => {
                                 e.stopPropagation();
-                                setInspectingUser(u);
-                                setPlanModalData({ plan: u.plan, bonusStorageGB: '', crmNotes: u.crmNotes || '' });
+                                navigate(`/sales/customer/${u._id}`);
                               }}
                               className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 font-bold text-[11px] transition"
                             >
@@ -975,10 +925,8 @@ export const SalesDashboardPage = () => {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* CRM SLIDE-OVER INSPECTION DRAWER                                          */}
-      {/* ========================================================================= */}
-      {inspectingUser && (
+      {/* Inspecting user CRM drawer moved to dedicated page /sales/customer/:userId */}
+      {false && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="w-full max-w-lg bg-white dark:bg-zinc-900 border-l border-slate-200 dark:border-zinc-800 h-full overflow-y-auto p-6 space-y-6 shadow-2xl animate-in slide-in-from-right duration-200">
             {/* Header */}
@@ -1314,7 +1262,7 @@ export const SalesDashboardPage = () => {
       {/* ========================================================================= */}
       {/* MODAL: RECORD PAYMENT                                                     */}
       {/* ========================================================================= */}
-      {showPaymentModal && inspectingUser && (
+      {false && showPaymentModal && inspectingUser && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
           <div className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between">

@@ -194,7 +194,13 @@ export const PublicNotePage = () => {
           <button
             onClick={() => {
               const url = window.location.href;
-              const text = encodeURIComponent(`*${note.title || 'Shared Note'}* | Seyal\n\n${url}`);
+              const snippet = (note.content || '')
+                .replace(/<[^>]+>/g, ' ')
+                .replace(/&nbsp;/g, ' ')
+                .replace(/\s+/g, ' ')
+                .trim()
+                .slice(0, 140);
+              const text = encodeURIComponent(`*${note.title || 'Shared Note'}* | Seyal\n${snippet ? snippet + '\n\n' : ''}${url}`);
               window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
             }}
             className="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-xs font-semibold text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 flex items-center gap-1.5 transition"

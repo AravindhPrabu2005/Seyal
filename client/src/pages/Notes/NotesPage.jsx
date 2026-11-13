@@ -2510,8 +2510,8 @@ export const NotesPage = () => {
               }}
               className={`p-1.5 rounded-lg transition ${
                 note.isPublic
-                  ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 dark:text-indigo-400 opacity-100'
-                  : 'text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-zinc-800 opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
+                  ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 dark:text-indigo-400 opacity-100 font-bold'
+                  : 'text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-zinc-800 opacity-90 sm:opacity-80 hover:opacity-100'
               }`}
               title={note.isPublic ? 'Public Web Link Live (Click to Share)' : 'Share & Publish Note'}
             >
@@ -2704,8 +2704,8 @@ export const NotesPage = () => {
                   }}
                   className={`p-1.5 rounded-xl transition ${
                     note.isPublic
-                      ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 dark:text-indigo-400 opacity-100'
-                      : 'text-slate-400 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-zinc-800 opacity-100 sm:opacity-0 sm:group-hover:opacity-100'
+                      ? 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/40 dark:text-indigo-400 opacity-100 font-bold'
+                      : 'text-slate-500 hover:text-indigo-600 hover:bg-slate-100 dark:hover:bg-zinc-800 opacity-90 sm:opacity-80 hover:opacity-100'
                   }`}
                   title={note.isPublic ? 'Public Web Link Live (Click to Share)' : 'Share & Publish Note'}
                 >
@@ -5680,23 +5680,65 @@ export const NotesPage = () => {
                     </div>
 
                     {/* WhatsApp 1-Tap Direct Share */}
-                    <a
-                      href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
-                        (activeNote.title || 'Note') + ' — ' + publicUrl
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition active:scale-95"
-                    >
-                      <Share2 size={14} />
-                      <span>Share Directly to WhatsApp</span>
-                    </a>
+                    {(() => {
+                      const snippet = (activeNote.content || '')
+                        .replace(/<[^>]+>/g, ' ')
+                        .replace(/&nbsp;/g, ' ')
+                        .replace(/\s+/g, ' ')
+                        .trim()
+                        .slice(0, 140);
+                      const waShareText = `*${activeNote.title || 'Note'}* | Seyal\n${snippet ? snippet + '\n\n' : ''}${publicUrl}`;
+                      return (
+                        <div className="space-y-3">
+                          <a
+                            href={`https://api.whatsapp.com/send?text=${encodeURIComponent(waShareText)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-2 shadow-sm transition active:scale-95"
+                          >
+                            <Share2 size={14} />
+                            <span>Share Directly to WhatsApp</span>
+                          </a>
+
+                          {/* Social Card Preview Mockup */}
+                          <div className="p-3 rounded-2xl bg-slate-100 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 space-y-2">
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                              Live WhatsApp & Social Preview
+                            </div>
+                            <div className="rounded-xl overflow-hidden bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-700/60 shadow-2xs">
+                              <div className="h-24 bg-gradient-to-tr from-indigo-900 via-slate-900 to-indigo-950 flex items-center justify-center p-3 relative">
+                                <div className="flex items-center gap-2 text-white">
+                                  <span className="text-2xl">{activeNote.icon || '📝'}</span>
+                                  <span className="font-extrabold text-sm tracking-tight truncate max-w-[200px]">
+                                    {activeNote.title || 'Untitled'}
+                                  </span>
+                                </div>
+                                <span className="absolute bottom-2 right-2.5 text-[9px] font-black uppercase tracking-wider text-indigo-300/80 bg-indigo-950/80 px-2 py-0.5 rounded-md border border-indigo-700/50">
+                                  Seyal
+                                </span>
+                              </div>
+                              <div className="p-2.5 space-y-1">
+                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                  {activeNote.title || 'Untitled'} | Seyal
+                                </p>
+                                <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-2 leading-relaxed">
+                                  {snippet || 'View this Notion-grade document on Seyal — Unified Workspace.'}
+                                </p>
+                                <p className="text-[10px] font-mono text-slate-400">
+                                  seyal-pro.vercel.app
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     <a
                       href={publicUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 font-semibold"
+                      className="text-xs text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1 font-semibold justify-center pt-1"
                     >
                       <ExternalLink size={12} />
                       <span>Open live published view in new tab</span>

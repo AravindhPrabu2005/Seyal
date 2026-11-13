@@ -158,18 +158,10 @@ export const Sidebar = () => {
         {/* Multi-Color Brand Hairline Accent */}
         <div className="h-0.5 w-full bg-gradient-to-r from-red-500 via-green-500 via-amber-400 to-blue-500 opacity-60 rounded-full mb-3" />
 
-        {/* Workspace Switcher or Sales Console Badge */}
+        {/* Workspace Switcher or Sales Console Header */}
         {isSalesOnly ? (
-          <div className="mb-3 px-3 py-2.5 rounded-2xl bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200/60 dark:border-indigo-800/40">
-            <div className="flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-xs font-bold text-indigo-900 dark:text-indigo-200">
-                Sales & Revenue Console
-              </span>
-            </div>
-            <p className="text-[10px] text-slate-500 dark:text-zinc-400 mt-0.5">
-              Customer CRM & Pricing Operations
-            </p>
+          <div className="mb-2 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+            Sales & Revenue
           </div>
         ) : (
           <>
@@ -215,7 +207,9 @@ export const Sidebar = () => {
                 className={({ isActive }) =>
                   `flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all group relative ${
                     isActive
-                      ? 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/40 shadow-sm'
+                      ? isSalesOnly
+                        ? 'bg-slate-100 dark:bg-zinc-800 text-slate-900 dark:text-white font-bold'
+                        : 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800/40 shadow-sm'
                       : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100 hover:bg-slate-100 dark:hover:bg-zinc-900/60'
                   }`
                 }
@@ -225,13 +219,15 @@ export const Sidebar = () => {
                     <Icon
                       className={`w-4 h-4 transition-transform group-hover:scale-110 ${
                         isActive
-                          ? 'text-indigo-600 dark:text-indigo-400'
+                          ? isSalesOnly
+                            ? 'text-slate-900 dark:text-white'
+                            : 'text-indigo-600 dark:text-indigo-400'
                           : 'text-slate-400 dark:text-zinc-500 group-hover:text-slate-700 dark:group-hover:text-zinc-300'
                       }`}
                     />
                     <span>{item.label}</span>
                     {isActive && (
-                      <div className="absolute right-2.5 w-1.5 h-1.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />
+                      <div className={`absolute right-2.5 w-1.5 h-1.5 rounded-full ${isSalesOnly ? 'bg-slate-900 dark:bg-white' : 'bg-indigo-600 dark:bg-indigo-400'}`} />
                     )}
                   </>
                 )}

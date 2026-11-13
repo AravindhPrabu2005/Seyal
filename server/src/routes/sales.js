@@ -291,6 +291,103 @@ router.delete('/coupons/:id', requireAuth, requireSalesOrAdmin, async (req, res)
   }
 });
 
+// @route   GET /api/sales/users/:userId
+// @desc    CRM: Get detailed customer profile with 100% real database footprint
+router.get('/users/:userId', requireAuth, requireSalesOrAdmin, async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const user = await userStore.findById(userId);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Customer not found.' });
+    }
+
+    const db = mongoose.connection.db;
+    const uidStr = user._id ? user._id.toString() : userId;
+
+    let userBytes = 0;
+    let notesCount = 0;
+    let todosCount = 0;
+    let habitsCount = 0;
+    let eventsCount = 0;
+
+    if (db) {
+      try {
+        let userObjectId = null;
+        try {
+          if (mongoose.Types.ObjectId.isValid(uidStr)) {
+            userObjectId = new mongoose.Types.ObjectId(uidStr);
+          }
+        } catch {}
+
+        const userQuery = userObjectId ? { $or: [{ userId: userObjectId }, { userId: uidStr }] } : { userId: uidStr };
+
+        const [notes, todos, habits, events] = await Promise.all([
+          db.collection('notes').find(userQuery).toArray(),
+          db.collection('todos').find(userQuery).toArray(),
+          db.collection('habits').find(userQuery).toArray(),
+          db.collection('calendarevents').find(userQuery).toArray(),
+        ]);
+
+        notesCount = notes.length;
+        todosCount = todos.length;
+        habitsCount = habits.length;
+        eventsCount = events.length;
+
+        for (const n of notes) {
+          userBytes += Buffer.byteLength(n.content || '', 'utf8');
+          userBytes += Buffer.byteLength(n.title || '', 'utf8');
+          if (n.cover && n.cover.startsWith('data:')) {
+            userBytes += Buffer.byteLength(n.cover, 'utf8');
+          }
+        }
+        for (const t of todos) {
+          userBytes += Buffer.byteLength(JSON.stringify(t), 'utf8');
+        }
+        for (const h of habits) {
+          userBytes += Buffer.byteLength(JSON.stringify(h), 'utf8');
+        }
+        for (const ev of events) {
+          userBytes += Buffer.byteLength(JSON.stringify(ev), 'utf8');
+        }
+      } catch (qErr) {
+        console.warn('Error querying individual user collection sizes:', qErr.message);
+      }
+    }
+
+    const planKey = (user.plan || 'individual').toLowerCase();
+    const limitBytes = user.storageLimitBytes || (planKey === 'enterprise' ? 100 * 1024 * 1024 * 1024 : planKey === 'team' ? 25 * 1024 * 1024 * 1024 : 5 * 1024 * 1024 * 1024);
+    const createdAt = new Date(user.createdAt || user._id?.getTimestamp?.() || Date.now());
+
+    return res.json({
+      success: true,
+      user: {
+        _id: uidStr,
+        name: user.name || 'Seyal Member',
+        email: user.email,
+        avatar: user.avatar,
+        plan: user.plan || 'individual',
+        role: user.role || 'user',
+        isEmailVerified: !!user.isEmailVerified,
+        createdAt: createdAt.toISOString(),
+        storageUsedBytes: userBytes,
+        storageLimitBytes: limitBytes,
+        totalPaidAmount: Number(user.totalPaidAmount) || 0,
+        paymentHistory: user.paymentHistory || [],
+        crmNotes: user.crmNotes || '',
+        footprint: {
+          notesCount,
+          todosCount,
+          habitsCount,
+          eventsCount,
+          storageUsedBytes: userBytes,
+        },
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to fetch customer profile.' });
+  }
+});
+
 // @route   POST /api/sales/users/:userId/plan
 // @desc    CRM: Update user plan & storage allocation
 router.post('/users/:userId/plan', requireAuth, requireSalesOrAdmin, async (req, res) => {

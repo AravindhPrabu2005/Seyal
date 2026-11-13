@@ -297,6 +297,7 @@ export const api = {
 
   // Sales, Pricing, Discounts & CRM Operations
   getSalesOverview: () => request('/sales/overview'),
+  getSalesUser: (userId) => request(`/sales/users/${userId}`),
   createCoupon: (body) => request('/sales/coupons', { method: 'POST', body: JSON.stringify(body) }),
   updateCoupon: (id, body) => request(`/sales/coupons/${id}`, { method: 'PATCH', body: JSON.stringify(body) }),
   deleteCoupon: (id) => request(`/sales/coupons/${id}`, { method: 'DELETE' }),
