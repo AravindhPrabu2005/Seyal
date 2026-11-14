@@ -59,6 +59,8 @@ import {
   ZoomIn,
   ZoomOut,
   RotateCcw,
+  RotateCw,
+  ChevronLeft,
   Info,
   User,
   Users,
@@ -312,10 +314,23 @@ export const NotesPage = () => {
   // Media Inputs & Inline Voice Note Recording
   const noteAudioInputRef = useRef(null);
   const noteImageInputRef = useRef(null);
+  const noteAttachmentInputRef = useRef(null);
   const [isRecordingNoteAudio, setIsRecordingNoteAudio] = useState(false);
   const [noteRecordingDuration, setNoteRecordingDuration] = useState(0);
   const noteMediaRecorderRef = useRef(null);
   const noteRecordingTimerRef = useRef(null);
+
+  // Full View Lightbox Modal for Attachments & Images
+  const [fullViewModal, setFullViewModal] = useState({
+    isOpen: false,
+    items: [],
+    currentIndex: 0,
+    zoom: 1,
+    rotation: 0,
+    pan: { x: 0, y: 0 },
+  });
+  const [isFullViewDragging, setIsFullViewDragging] = useState(false);
+  const [fullViewDragStart, setFullViewDragStart] = useState({ x: 0, y: 0 });
 
   // Note link ([[) and Task mention (@) state
   const [linkPicker, setLinkPicker] = useState({
@@ -1472,6 +1487,9 @@ export const NotesPage = () => {
       case 'image':
         noteImageInputRef.current?.click();
         break;
+      case 'attachment':
+        noteAttachmentInputRef.current?.click();
+        break;
       case 'linkNote':
         {
           const coords = getCursorCoordinates() || { x: 300, y: 220 };
@@ -1602,6 +1620,238 @@ export const NotesPage = () => {
     }
   };
 
+  // Helper to discover all embedded images and attachments in active note editor
+  const scanAttachmentsInNote = () => {
+    if (!editorRef.current) return [];
+    const items = [];
+    const elements = editorRef.current.querySelectorAll('.note-image-card, img, .note-file-attachment');
+    const seenUrls = new Set();
+
+    elements.forEach((el, idx) => {
+      if (el.classList.contains('note-file-attachment')) {
+        const url = el.getAttribute('data-file-url');
+        const name = el.getAttribute('data-file-name') || 'Attachment';
+        const fileType = el.getAttribute('data-file-type') || '';
+        if (url && !seenUrls.has(url)) {
+          seenUrls.add(url);
+          items.push({
+            id: el.id || `file-${idx}`,
+            type: 'file',
+            url,
+            title: name,
+            fileType,
+          });
+        }
+      } else {
+        const img = el.tagName === 'IMG' ? el : el.querySelector('img');
+        if (img && img.src && !seenUrls.has(img.src)) {
+          seenUrls.add(img.src);
+          const figure = el.closest('figure');
+          const figcaption = figure ? figure.querySelector('figcaption') : null;
+          items.push({
+            id: (figure && figure.id) || `img-${idx}`,
+            type: 'image',
+            url: img.src,
+            title: figcaption ? figcaption.innerText : (img.alt || 'Note Image'),
+            fileType: 'image',
+          });
+        }
+      }
+    });
+    return items;
+  };
+
+  const openFullViewForMedia = (targetUrl, targetTitle = '', targetType = 'image', fileType = '') => {
+    sounds.playClick();
+    const allAttachments = scanAttachmentsInNote();
+    let index = allAttachments.findIndex((item) => item.url === targetUrl);
+    if (index === -1) {
+      allAttachments.push({
+        id: `att-${Date.now()}`,
+        type: targetType,
+        url: targetUrl,
+        title: targetTitle || (targetType === 'image' ? 'Note Image' : 'Attachment'),
+        fileType,
+      });
+      index = allAttachments.length - 1;
+    }
+    setFullViewModal({
+      isOpen: true,
+      items: allAttachments,
+      currentIndex: index,
+      zoom: 1,
+      rotation: 0,
+      pan: { x: 0, y: 0 },
+    });
+  };
+
+  const closeFullView = () => {
+    setFullViewModal((prev) => ({ ...prev, isOpen: false, zoom: 1, rotation: 0, pan: { x: 0, y: 0 } }));
+  };
+
+  const nextFullViewItem = () => {
+    setFullViewModal((prev) => {
+      if (prev.items.length <= 1) return prev;
+      const nextIdx = (prev.currentIndex + 1) % prev.items.length;
+      return { ...prev, currentIndex: nextIdx, zoom: 1, rotation: 0, pan: { x: 0, y: 0 } };
+    });
+  };
+
+  const prevFullViewItem = () => {
+    setFullViewModal((prev) => {
+      if (prev.items.length <= 1) return prev;
+      const prevIdx = (prev.currentIndex - 1 + prev.items.length) % prev.items.length;
+      return { ...prev, currentIndex: prevIdx, zoom: 1, rotation: 0, pan: { x: 0, y: 0 } };
+    });
+  };
+
+  const handleFullViewZoomIn = () => {
+    setFullViewModal((prev) => ({ ...prev, zoom: Math.min(4, Number((prev.zoom + 0.25).toFixed(2))) }));
+  };
+
+  const handleFullViewZoomOut = () => {
+    setFullViewModal((prev) => ({
+      ...prev,
+      zoom: Math.max(0.5, Number((prev.zoom - 0.25).toFixed(2))),
+      pan: prev.zoom <= 1.25 ? { x: 0, y: 0 } : prev.pan,
+    }));
+  };
+
+  const handleFullViewResetZoom = () => {
+    setFullViewModal((prev) => ({ ...prev, zoom: 1, rotation: 0, pan: { x: 0, y: 0 } }));
+  };
+
+  const handleFullViewRotate = () => {
+    setFullViewModal((prev) => ({ ...prev, rotation: (prev.rotation + 90) % 360 }));
+  };
+
+  const handleFullViewWheel = (e) => {
+    e.preventDefault();
+    if (e.deltaY < 0) {
+      handleFullViewZoomIn();
+    } else {
+      handleFullViewZoomOut();
+    }
+  };
+
+  const handleFullViewMouseDown = (e) => {
+    if (fullViewModal.zoom <= 1) return;
+    setIsFullViewDragging(true);
+    setFullViewDragStart({ x: e.clientX - fullViewModal.pan.x, y: e.clientY - fullViewModal.pan.y });
+  };
+
+  const handleFullViewMouseMove = (e) => {
+    if (!isFullViewDragging) return;
+    setFullViewModal((prev) => ({
+      ...prev,
+      pan: {
+        x: e.clientX - fullViewDragStart.x,
+        y: e.clientY - fullViewDragStart.y,
+      },
+    }));
+  };
+
+  const handleFullViewMouseUp = () => {
+    setIsFullViewDragging(false);
+  };
+
+  // Lightbox keyboard shortcuts
+  useEffect(() => {
+    if (!fullViewModal.isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        closeFullView();
+      } else if (e.key === 'ArrowRight') {
+        nextFullViewItem();
+      } else if (e.key === 'ArrowLeft') {
+        prevFullViewItem();
+      } else if (e.key === '+' || e.key === '=') {
+        handleFullViewZoomIn();
+      } else if (e.key === '-') {
+        handleFullViewZoomOut();
+      } else if (e.key === '0') {
+        handleFullViewResetZoom();
+      } else if (e.key.toLowerCase() === 'r') {
+        handleFullViewRotate();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [fullViewModal.isOpen, fullViewModal.items.length]);
+
+  const formatFileSize = (bytes) => {
+    if (!bytes || isNaN(bytes)) return '';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  const getFileIconBadge = (mimetype = '', filename = '') => {
+    const ext = (filename || '').split('.').pop().toLowerCase();
+    if (mimetype.includes('pdf') || ext === 'pdf') return '📄 PDF';
+    if (mimetype.includes('word') || ext === 'doc' || ext === 'docx') return '📝 DOC';
+    if (mimetype.includes('sheet') || mimetype.includes('excel') || ext === 'xls' || ext === 'xlsx' || ext === 'csv') return '📊 XLS';
+    if (mimetype.includes('presentation') || ext === 'ppt' || ext === 'pptx') return '📽️ PPT';
+    if (mimetype.includes('zip') || mimetype.includes('rar') || ext === 'zip' || ext === 'tar' || ext === 'gz') return '🗜️ ZIP';
+    if (mimetype.includes('text') || ext === 'txt' || ext === 'md') return '📃 TXT';
+    if (mimetype.includes('json') || mimetype.includes('javascript') || ext === 'json' || ext === 'js' || ext === 'ts') return '💻 CODE';
+    return '📎 FILE';
+  };
+
+  const insertFileAttachmentBlock = (fileUrl, fileName, fileSize = 0, fileType = '') => {
+    if (editorRef.current) {
+      editorRef.current.focus();
+    }
+    const fileId = `note-file-${Date.now()}`;
+    const nextPId = `next-p-${Date.now()}`;
+    const badge = getFileIconBadge(fileType, fileName);
+    const sizeStr = formatFileSize(fileSize);
+
+    const fileBlock = `
+      <figure id="${fileId}" class="note-file-attachment my-3 p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/90 shadow-2xs hover:border-purple-300 dark:hover:border-purple-800 hover:shadow-sm transition-all flex items-center justify-between gap-3 select-none group max-w-xl mx-auto" data-file-url="${fileUrl}" data-file-name="${fileName}" data-file-type="${fileType}" contenteditable="false">
+        <div class="flex items-center gap-3 min-w-0 flex-1 cursor-pointer" data-action="preview-attachment">
+          <div class="w-11 h-11 rounded-xl bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 flex items-center justify-center font-bold text-xs shrink-0 border border-purple-200/60 dark:border-purple-800/40">
+            ${badge}
+          </div>
+          <div class="min-w-0 flex-1">
+            <h5 class="text-xs sm:text-sm font-bold text-slate-900 dark:text-zinc-100 truncate group-hover:text-purple-600 dark:group-hover:text-purple-400 transition">
+              ${fileName}
+            </h5>
+            <p class="text-[11px] text-slate-400 dark:text-zinc-500 flex items-center gap-2 mt-0.5">
+              ${sizeStr ? `<span>${sizeStr}</span><span>•</span>` : ''}
+              <span class="text-purple-600 dark:text-purple-400 font-semibold hover:underline">Click for Full View ↗</span>
+            </p>
+          </div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" data-action="preview-attachment" title="Full View / Preview" class="p-2 rounded-xl text-slate-500 hover:text-purple-600 dark:text-zinc-400 dark:hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition">
+            🔍
+          </button>
+          <a href="${fileUrl}" download="${fileName}" target="_blank" rel="noreferrer" title="Download File" class="p-2 rounded-xl text-slate-500 hover:text-emerald-600 dark:text-zinc-400 dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition">
+            ⬇️
+          </a>
+          <button type="button" data-action="delete-attachment" title="Remove Attachment" class="p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition">
+            🗑️
+          </button>
+        </div>
+      </figure>
+      <p id="${nextPId}"><br></p>
+    `;
+    document.execCommand('insertHTML', false, fileBlock);
+
+    setTimeout(() => {
+      const nextP = document.getElementById(nextPId);
+      if (nextP) {
+        placeCaretIn(nextP);
+      } else if (editorRef.current) {
+        editorRef.current.focus();
+      }
+      if (editorRef.current) {
+        updateActiveNoteField('content', editorRef.current.innerHTML);
+      }
+    }, 60);
+  };
+
   const insertImageBlock = (imageUrl, caption = '') => {
     if (editorRef.current) {
       editorRef.current.focus();
@@ -1611,6 +1861,8 @@ export const NotesPage = () => {
     const imgBlock = `
       <figure id="${imgId}" class="note-image-card my-4 relative group rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/60 shadow-xs transition-all mx-auto max-w-md block select-none" data-align="center" data-size="medium" contenteditable="false">
         <div class="note-image-toolbar absolute top-2 right-2 z-20 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity bg-slate-900/95 backdrop-blur-md text-white rounded-xl shadow-xl p-1 flex items-center gap-1 border border-white/10" contenteditable="false">
+          <button type="button" data-action="preview-image" title="Full View (Zoom, Rotate & Inspect)" class="p-1 hover:bg-white/20 rounded-lg text-xs transition">🔍</button>
+          <div class="w-px h-3 bg-white/20 my-auto"></div>
           <button type="button" data-action="align-left" title="Align Left" class="p-1 hover:bg-white/20 rounded-lg text-xs transition">⬅️</button>
           <button type="button" data-action="align-center" title="Align Center" class="p-1 hover:bg-white/20 rounded-lg text-xs transition">⏹️</button>
           <button type="button" data-action="align-right" title="Align Right" class="p-1 hover:bg-white/20 rounded-lg text-xs transition">➡️</button>
@@ -1622,7 +1874,14 @@ export const NotesPage = () => {
           <button type="button" data-action="crop-image" title="Crop & Adjust" class="p-1 hover:bg-white/20 rounded-lg text-xs transition">✂️</button>
           <button type="button" data-action="delete-image" title="Delete Image" class="p-1 hover:bg-rose-600 rounded-lg text-xs text-rose-300 hover:text-white transition">🗑️</button>
         </div>
-        <img src="${imageUrl}" alt="${caption || 'Embedded note visual'}" class="note-image-el w-full h-auto object-cover rounded-xl" loading="lazy" />
+        <div class="relative overflow-hidden rounded-xl cursor-zoom-in group/img" data-action="preview-image">
+          <img src="${imageUrl}" alt="${caption || 'Embedded note visual'}" class="note-image-el w-full h-auto object-cover rounded-xl transition duration-200 group-hover/img:scale-[1.01]" loading="lazy" />
+          <div class="absolute inset-0 bg-black/0 group-hover/img:bg-black/15 transition-colors flex items-center justify-center pointer-events-none">
+            <span class="opacity-0 group-hover/img:opacity-100 transition-opacity bg-black/75 backdrop-blur-md text-white text-[11px] font-bold px-2.5 py-1 rounded-full shadow-lg flex items-center gap-1.5">
+              🔍 Click for Full View
+            </span>
+          </div>
+        </div>
         ${caption ? `<figcaption class="p-2 text-center text-xs text-slate-500 dark:text-zinc-400 font-medium italic border-t border-slate-100 dark:border-zinc-800">${caption}</figcaption>` : ''}
       </figure>
       <p id="${nextPId}"><br></p>
@@ -1641,6 +1900,43 @@ export const NotesPage = () => {
         updateActiveNoteField('content', editorRef.current.innerHTML);
       }
     }, 60);
+  };
+
+  const handleNoteAttachmentFileChange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    const isImg = file.type.startsWith('image/');
+    toast(isImg ? 'Uploading image... 🖼️' : 'Uploading attachment... 📎', 'info');
+    try {
+      const res = await api.uploadMedia(file);
+      const url = res.data?.url || res.url;
+      if (url) {
+        if (isImg) {
+          insertImageBlock(url, file.name);
+          toast('Image embedded in document! 🖼️', 'success');
+        } else {
+          insertFileAttachmentBlock(url, file.name, file.size, file.type);
+          toast('File attached to document! 📎', 'success');
+        }
+      } else {
+        const localUrl = URL.createObjectURL(file);
+        if (isImg) {
+          insertImageBlock(localUrl, file.name);
+        } else {
+          insertFileAttachmentBlock(localUrl, file.name, file.size, file.type);
+        }
+        toast('Attachment added locally! 📎', 'info');
+      }
+    } catch (err) {
+      const localUrl = URL.createObjectURL(file);
+      if (isImg) {
+        insertImageBlock(localUrl, file.name);
+      } else {
+        insertFileAttachmentBlock(localUrl, file.name, file.size, file.type);
+      }
+      toast('Attachment added locally! 📎', 'info');
+    }
   };
 
   const handleNoteImageFileChange = async (e) => {
@@ -1798,100 +2094,163 @@ export const NotesPage = () => {
       return;
     }
 
-    // 2. Image Toolbar Actions (Align, Size, Crop, Delete)
+    // 2. Image & Attachment Toolbar Actions
     const actionBtn = e.target.closest('[data-action]');
     if (actionBtn) {
       e.preventDefault();
       e.stopPropagation();
       const action = actionBtn.getAttribute('data-action');
       const figure = actionBtn.closest('.note-image-card');
-      if (!figure) return;
+      const fileCard = actionBtn.closest('.note-file-attachment');
 
-      if (action === 'delete-image') {
-        sounds.playClick();
-        const nextElem = figure.nextElementSibling;
-        figure.remove();
-        if (!nextElem && editorRef.current) {
-          const p = document.createElement('p');
-          p.innerHTML = '<br>';
-          editorRef.current.appendChild(p);
-          placeCaretIn(p);
-        }
-        if (editorRef.current) {
-          updateActiveNoteField('content', editorRef.current.innerHTML);
-        }
-        toast('Image deleted from note', 'info');
-        return;
-      }
-
-      if (action === 'align-left') {
-        sounds.playClick();
-        figure.setAttribute('data-align', 'left');
-        figure.classList.remove('mx-auto', 'ml-auto', 'mr-auto');
-        figure.classList.add('mr-auto', 'ml-0');
-        if (editorRef.current) updateActiveNoteField('content', editorRef.current.innerHTML);
-        toast('Image aligned left ⬅️', 'info');
-        return;
-      }
-
-      if (action === 'align-center') {
-        sounds.playClick();
-        figure.setAttribute('data-align', 'center');
-        figure.classList.remove('mr-auto', 'ml-auto', 'ml-0', 'mr-0');
-        figure.classList.add('mx-auto');
-        if (editorRef.current) updateActiveNoteField('content', editorRef.current.innerHTML);
-        toast('Image centered ⏹️', 'info');
-        return;
-      }
-
-      if (action === 'align-right') {
-        sounds.playClick();
-        figure.setAttribute('data-align', 'right');
-        figure.classList.remove('mx-auto', 'mr-auto', 'ml-0');
-        figure.classList.add('ml-auto', 'mr-0');
-        if (editorRef.current) updateActiveNoteField('content', editorRef.current.innerHTML);
-        toast('Image aligned right ➡️', 'info');
-        return;
-      }
-
-      if (action === 'size-small') {
-        sounds.playClick();
-        figure.setAttribute('data-size', 'small');
-        figure.classList.remove('max-w-xs', 'max-w-md', 'max-w-xl', 'max-w-2xl', 'max-w-full');
-        figure.classList.add('max-w-xs');
-        if (editorRef.current) updateActiveNoteField('content', editorRef.current.innerHTML);
-        toast('Image resized to small (25%)', 'info');
-        return;
-      }
-
-      if (action === 'size-medium') {
-        sounds.playClick();
-        figure.setAttribute('data-size', 'medium');
-        figure.classList.remove('max-w-xs', 'max-w-md', 'max-w-xl', 'max-w-2xl', 'max-w-full');
-        figure.classList.add('max-w-md');
-        if (editorRef.current) updateActiveNoteField('content', editorRef.current.innerHTML);
-        toast('Image resized to medium (50%)', 'info');
-        return;
-      }
-
-      if (action === 'size-full') {
-        sounds.playClick();
-        figure.setAttribute('data-size', 'full');
-        figure.classList.remove('max-w-xs', 'max-w-md', 'max-w-xl', 'max-w-2xl');
-        figure.classList.add('max-w-full');
-        if (editorRef.current) updateActiveNoteField('content', editorRef.current.innerHTML);
-        toast('Image resized to full width (100%)', 'info');
-        return;
-      }
-
-      if (action === 'crop-image') {
-        sounds.playClick();
-        const img = figure.querySelector('img');
+      if (action === 'preview-image' || action === 'fullscreen-image') {
+        const img = figure ? figure.querySelector('img') : actionBtn.querySelector('img');
+        const figcaption = figure ? figure.querySelector('figcaption') : null;
         if (img && img.src) {
-          openImageCropperForNote(figure.id, img.src);
+          openFullViewForMedia(img.src, figcaption ? figcaption.innerText : (img.alt || 'Note Image'), 'image');
         }
         return;
       }
+
+      if (action === 'preview-attachment') {
+        if (fileCard) {
+          const url = fileCard.getAttribute('data-file-url');
+          const name = fileCard.getAttribute('data-file-name') || 'Attachment';
+          const fileType = fileCard.getAttribute('data-file-type') || '';
+          openFullViewForMedia(url, name, 'file', fileType);
+        }
+        return;
+      }
+
+      if (action === 'delete-attachment') {
+        sounds.playClick();
+        if (fileCard) {
+          const nextElem = fileCard.nextElementSibling;
+          fileCard.remove();
+          if (!nextElem && editorRef.current) {
+            const p = document.createElement('p');
+            p.innerHTML = '<br>';
+            editorRef.current.appendChild(p);
+            placeCaretIn(p);
+          }
+          if (editorRef.current) {
+            updateActiveNoteField('content', editorRef.current.innerHTML);
+          }
+          toast('Attachment removed from note', 'info');
+        }
+        return;
+      }
+
+      if (figure) {
+        if (action === 'delete-image') {
+          sounds.playClick();
+          const nextElem = figure.nextElementSibling;
+          figure.remove();
+          if (!nextElem && editorRef.current) {
+            const p = document.createElement('p');
+            p.innerHTML = '<br>';
+            editorRef.current.appendChild(p);
+            placeCaretIn(p);
+          }
+          if (editorRef.current) {
+            updateActiveNoteField('content', editorRef.current.innerHTML);
+          }
+          toast('Image deleted from note', 'info');
+          return;
+        }
+
+        if (action === 'align-left') {
+          sounds.playClick();
+          figure.setAttribute('data-align', 'left');
+          figure.classList.remove('mx-auto', 'ml-auto', 'mr-auto');
+          figure.classList.add('mr-auto', 'ml-0');
+          if (editorRef.current) updateActiveNoteField('content', editorRef.current.innerHTML);
+          toast('Image aligned left ⬅️', 'info');
+          return;
+        }
+
+        if (action === 'align-center') {
+          sounds.playClick();
+          figure.setAttribute('data-align', 'center');
+          figure.classList.remove('mr-auto', 'ml-auto', 'ml-0', 'mr-0');
+          figure.classList.add('mx-auto');
+          if (editorRef.current) updateActiveNoteField('content', editorRef.current.innerHTML);
+          toast('Image centered ⏹️', 'info');
+          return;
+        }
+
+        if (action === 'align-right') {
+          sounds.playClick();
+          figure.setAttribute('data-align', 'right');
+          figure.classList.remove('mx-auto', 'mr-auto', 'ml-0');
+          figure.classList.add('ml-auto', 'mr-0');
+          if (editorRef.current) updateActiveNoteField('content', editorRef.current.innerHTML);
+          toast('Image aligned right ➡️', 'info');
+          return;
+        }
+
+        if (action === 'size-small') {
+          sounds.playClick();
+          figure.setAttribute('data-size', 'small');
+          figure.classList.remove('max-w-xs', 'max-w-md', 'max-w-xl', 'max-w-2xl', 'max-w-full');
+          figure.classList.add('max-w-xs');
+          if (editorRef.current) updateActiveNoteField('content', editorRef.current.innerHTML);
+          toast('Image resized to small (25%)', 'info');
+          return;
+        }
+
+        if (action === 'size-medium') {
+          sounds.playClick();
+          figure.setAttribute('data-size', 'medium');
+          figure.classList.remove('max-w-xs', 'max-w-md', 'max-w-xl', 'max-w-2xl', 'max-w-full');
+          figure.classList.add('max-w-md');
+          if (editorRef.current) updateActiveNoteField('content', editorRef.current.innerHTML);
+          toast('Image resized to medium (50%)', 'info');
+          return;
+        }
+
+        if (action === 'size-full') {
+          sounds.playClick();
+          figure.setAttribute('data-size', 'full');
+          figure.classList.remove('max-w-xs', 'max-w-md', 'max-w-xl', 'max-w-2xl');
+          figure.classList.add('max-w-full');
+          if (editorRef.current) updateActiveNoteField('content', editorRef.current.innerHTML);
+          toast('Image resized to full width (100%)', 'info');
+          return;
+        }
+
+        if (action === 'crop-image') {
+          sounds.playClick();
+          const img = figure.querySelector('img');
+          if (img && img.src) {
+            openImageCropperForNote(figure.id, img.src);
+          }
+          return;
+        }
+      }
+    }
+
+    // Direct click on any image inside the editor to open Full View
+    const clickedImg = e.target.closest('img') || (e.target.tagName === 'IMG' ? e.target : null);
+    if (clickedImg && !e.target.closest('.note-image-toolbar')) {
+      e.preventDefault();
+      e.stopPropagation();
+      const figure = clickedImg.closest('figure');
+      const figcaption = figure ? figure.querySelector('figcaption') : null;
+      openFullViewForMedia(clickedImg.src, figcaption ? figcaption.innerText : (clickedImg.alt || 'Note Image'), 'image');
+      return;
+    }
+
+    // Direct click on file attachment card to open Full View
+    const clickedFileCard = e.target.closest('.note-file-attachment');
+    if (clickedFileCard && !e.target.closest('[data-action="delete-attachment"]') && !e.target.closest('a')) {
+      e.preventDefault();
+      e.stopPropagation();
+      const url = clickedFileCard.getAttribute('data-file-url');
+      const name = clickedFileCard.getAttribute('data-file-name') || 'Attachment';
+      const fileType = clickedFileCard.getAttribute('data-file-type') || '';
+      openFullViewForMedia(url, name, 'file', fileType);
+      return;
     }
 
     // 3. Prevent user from being trapped: if clicking canvas below image/audio, auto-insert editable paragraph
@@ -4612,6 +4971,16 @@ export const NotesPage = () => {
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
+                onClick={() => noteAttachmentInputRef.current?.click()}
+                className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 transition"
+                title="Attach Document or File (PDF, Docs, etc.)"
+              >
+                <Paperclip size={14} />
+              </button>
+
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => noteAudioInputRef.current?.click()}
                 className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-200 transition"
                 title="Attach Audio File"
@@ -4929,6 +5298,12 @@ export const NotesPage = () => {
                   ref={noteImageInputRef}
                   onChange={handleNoteImageFileChange}
                   accept="image/*"
+                  className="hidden"
+                />
+                <input
+                  type="file"
+                  ref={noteAttachmentInputRef}
+                  onChange={handleNoteAttachmentFileChange}
                   className="hidden"
                 />
 
@@ -6205,6 +6580,258 @@ export const NotesPage = () => {
           </div>
         </div>
       )}
+
+      {/* ========================================================= */}
+      {/* FULL VIEW LIGHTBOX MODAL FOR ATTACHMENTS & IMAGES         */}
+      {/* ========================================================= */}
+      {fullViewModal.isOpen && (() => {
+        const currentItem = fullViewModal.items[fullViewModal.currentIndex] || null;
+        if (!currentItem) return null;
+
+        return (
+          <div
+            className="fixed inset-0 z-50 bg-black/90 backdrop-blur-md flex flex-col justify-between select-none animate-fadeIn transition-all duration-200"
+            onClick={closeFullView}
+          >
+            {/* Top Header Bar */}
+            <div
+              className="h-16 px-4 sm:px-6 border-b border-white/10 flex items-center justify-between gap-3 bg-black/40 backdrop-blur-lg shrink-0 z-10"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Left: File metadata / title */}
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-white/10 text-white flex items-center justify-center font-bold text-sm shrink-0 border border-white/10">
+                  {currentItem.type === 'file' ? '📎' : '🖼️'}
+                </div>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-white truncate max-w-xs sm:max-w-md md:max-w-xl">
+                    {currentItem.title || 'Attachment'}
+                  </h3>
+                  <p className="text-[11px] text-zinc-400 flex items-center gap-2">
+                    <span>{currentItem.type === 'file' ? 'Document / Attachment' : 'Note Image'}</span>
+                    {fullViewModal.items.length > 1 && (
+                      <>
+                        <span>•</span>
+                        <span className="text-purple-400 font-bold">
+                          {fullViewModal.currentIndex + 1} of {fullViewModal.items.length}
+                        </span>
+                      </>
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              {/* Right: Controls & Actions */}
+              <div className="flex items-center gap-1 sm:gap-2">
+                {/* Zoom controls for images */}
+                {currentItem.type === 'image' && (
+                  <div className="flex items-center bg-white/10 rounded-xl p-1 border border-white/10 gap-0.5">
+                    <button
+                      type="button"
+                      onClick={handleFullViewZoomOut}
+                      className="p-1.5 rounded-lg text-zinc-300 hover:text-white hover:bg-white/15 transition cursor-pointer"
+                      title="Zoom Out (-)"
+                    >
+                      <ZoomOut size={16} />
+                    </button>
+                    <span
+                      onClick={handleFullViewResetZoom}
+                      className="px-2 text-xs font-mono font-bold text-zinc-300 hover:text-white cursor-pointer select-none"
+                      title="Reset Zoom (0)"
+                    >
+                      {Math.round(fullViewModal.zoom * 100)}%
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleFullViewZoomIn}
+                      className="p-1.5 rounded-lg text-zinc-300 hover:text-white hover:bg-white/15 transition cursor-pointer"
+                      title="Zoom In (+)"
+                    >
+                      <ZoomIn size={16} />
+                    </button>
+                    <div className="w-px h-4 bg-white/20 my-auto mx-0.5" />
+                    <button
+                      type="button"
+                      onClick={handleFullViewRotate}
+                      className="p-1.5 rounded-lg text-zinc-300 hover:text-white hover:bg-white/15 transition cursor-pointer"
+                      title="Rotate 90° (R)"
+                    >
+                      <RotateCw size={16} />
+                    </button>
+                  </div>
+                )}
+
+                {/* Copy Link */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(currentItem.url);
+                    toast('Asset link copied! 📋', 'success');
+                  }}
+                  className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-zinc-300 hover:text-white transition border border-white/10 cursor-pointer"
+                  title="Copy Link"
+                >
+                  <Copy size={16} />
+                </button>
+
+                {/* Open Raw in New Tab */}
+                <a
+                  href={currentItem.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-zinc-300 hover:text-white transition border border-white/10 cursor-pointer"
+                  title="Open in New Tab"
+                >
+                  <ExternalLink size={16} />
+                </a>
+
+                {/* Download Button */}
+                <a
+                  href={currentItem.url}
+                  download={currentItem.title || 'attachment'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="p-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold transition shadow-sm flex items-center gap-1.5 text-xs px-3 cursor-pointer"
+                  title="Download File"
+                >
+                  <Download size={14} />
+                  <span className="hidden sm:inline">Download</span>
+                </a>
+
+                {/* Close Button */}
+                <button
+                  type="button"
+                  onClick={closeFullView}
+                  className="p-2 rounded-xl bg-white/10 hover:bg-rose-600 text-zinc-300 hover:text-white transition border border-white/10 ml-1 cursor-pointer"
+                  title="Close (Esc)"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            {/* Center Viewport */}
+            <div
+              className="flex-1 relative overflow-hidden flex items-center justify-center p-4 sm:p-8"
+              onWheel={currentItem.type === 'image' ? handleFullViewWheel : undefined}
+              onMouseDown={currentItem.type === 'image' ? handleFullViewMouseDown : undefined}
+              onMouseMove={currentItem.type === 'image' ? handleFullViewMouseMove : undefined}
+              onMouseUp={currentItem.type === 'image' ? handleFullViewMouseUp : undefined}
+              style={{ cursor: fullViewModal.zoom > 1 ? (isFullViewDragging ? 'grabbing' : 'grab') : 'default' }}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) closeFullView();
+              }}
+            >
+              {/* Prev Arrow */}
+              {fullViewModal.items.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    prevFullViewItem();
+                  }}
+                  className="absolute left-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white/10 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-md border border-white/10 shadow-xl transition active:scale-95 cursor-pointer"
+                  title="Previous (←)"
+                >
+                  <ChevronLeft size={22} />
+                </button>
+              )}
+
+              {/* Next Arrow */}
+              {fullViewModal.items.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    nextFullViewItem();
+                  }}
+                  className="absolute right-4 top-1/2 -translate-y-1/2 z-20 w-11 h-11 rounded-full bg-white/10 hover:bg-white/25 text-white flex items-center justify-center backdrop-blur-md border border-white/10 shadow-xl transition active:scale-95 cursor-pointer"
+                  title="Next (→)"
+                >
+                  <ChevronRight size={22} />
+                </button>
+              )}
+
+              {/* Media Display */}
+              {currentItem.type === 'image' ? (
+                <img
+                  src={currentItem.url}
+                  alt={currentItem.title || 'Full View'}
+                  className="max-h-[85vh] max-w-[90vw] object-contain rounded-xl shadow-2xl transition-transform duration-100 ease-out select-none pointer-events-auto"
+                  style={{
+                    transform: `translate(${fullViewModal.pan.x}px, ${fullViewModal.pan.y}px) scale(${fullViewModal.zoom}) rotate(${fullViewModal.rotation}deg)`,
+                  }}
+                  draggable={false}
+                  onClick={(e) => e.stopPropagation()}
+                />
+              ) : (
+                /* PDF / Document Embed Viewer */
+                <div
+                  className="w-full max-w-4xl h-[82vh] bg-zinc-900 rounded-3xl border border-white/10 shadow-2xl overflow-hidden flex flex-col pointer-events-auto"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {currentItem.url?.toLowerCase().endsWith('.pdf') || currentItem.fileType?.includes('pdf') ? (
+                    <iframe
+                      src={currentItem.url}
+                      title={currentItem.title}
+                      className="w-full h-full border-none rounded-3xl bg-white"
+                    />
+                  ) : (
+                    <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-4">
+                      <div className="w-20 h-20 rounded-3xl bg-purple-500/20 text-purple-400 border border-purple-500/30 flex items-center justify-center text-3xl font-bold">
+                        📄
+                      </div>
+                      <div className="space-y-1">
+                        <h4 className="text-lg font-bold text-white">{currentItem.title}</h4>
+                        <p className="text-xs text-zinc-400">
+                          {currentItem.fileType || 'Document'} • Ready to view or download
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3 pt-2">
+                        <a
+                          href={currentItem.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-lg transition flex items-center gap-2 cursor-pointer"
+                        >
+                          <ExternalLink size={14} />
+                          <span>Open in Browser</span>
+                        </a>
+                        <a
+                          href={currentItem.url}
+                          download={currentItem.title || 'attachment'}
+                          className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs transition border border-white/10 flex items-center gap-2 cursor-pointer"
+                        >
+                          <Download size={14} />
+                          <span>Download</span>
+                        </a>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Footer Bar */}
+            <div
+              className="h-12 px-6 flex items-center justify-between text-xs text-zinc-400 bg-black/40 backdrop-blur-lg border-t border-white/10 shrink-0 z-10"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center gap-3">
+                <span>Use arrow keys <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-[10px] text-zinc-300">←</kbd> <kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-[10px] text-zinc-300">→</kbd> to cycle</span>
+                <span>•</span>
+                <span><kbd className="px-1.5 py-0.5 rounded bg-white/10 font-mono text-[10px] text-zinc-300">Esc</kbd> to close</span>
+              </div>
+
+              <div className="flex items-center gap-3">
+                {currentItem.type === 'image' && (
+                  <span>Scroll wheel to zoom • Drag to pan</span>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 };

@@ -16,6 +16,7 @@ import {
   Volume2,
   Image as ImageIcon,
   Link2,
+  Paperclip,
 } from 'lucide-react';
 
 export const SLASH_COMMANDS = [
@@ -146,6 +147,14 @@ export const SLASH_COMMANDS = [
     icon: ImageIcon,
     badge: '🖼️ Image',
     action: 'image',
+  },
+  {
+    id: 'attachment',
+    title: 'File / Attachment',
+    description: 'Attach PDF, document, spreadsheet, or archive',
+    icon: Paperclip,
+    badge: '📎 File',
+    action: 'attachment',
   },
   {
     id: 'linkNote',
