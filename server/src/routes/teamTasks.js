@@ -289,6 +289,12 @@ router.post('/:teamId/tasks/:taskId/comments', async (req, res) => {
     };
 
     task.comments.push(newComment);
+    task.activityLog.push({
+      action: 'comment_added',
+      user: req.user.name,
+      details: `Commented: "${content.slice(0, 50)}${content.length > 50 ? '...' : ''}" 💬`,
+      timestamp: new Date(),
+    });
     await task.save();
 
     await logActivity({
