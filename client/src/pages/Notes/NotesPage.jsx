@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Plus,
@@ -136,19 +136,71 @@ const TEMPLATES = [
   },
 ];
 
+// Fast note enricher for instant 0ms search & snippet rendering
+const enrichNote = (n) => {
+  if (!n) return n;
+  if (n._plainText !== undefined && n._snippet !== undefined) return n;
+  const rawContent = n.content || '';
+  const clean = rawContent.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  const plainText = clean.toLowerCase();
+  const snippet = clean.slice(0, 110) + (clean.length > 110 ? '...' : '');
+  const wordCount = clean ? clean.split(' ').filter(Boolean).length : 0;
+  return {
+    ...n,
+    _clean: clean,
+    _plainText: plainText,
+    _snippet: snippet || 'No additional text...',
+    _wordCount: wordCount,
+  };
+};
+
+const getNotesCacheKey = (workspaceType, activeTeamId) => {
+  const isTeam = workspaceType === 'team' || workspaceType === 'enterprise';
+  const targetTeamId = isTeam
+    ? activeTeamId || (typeof window !== 'undefined' ? localStorage.getItem('seyal_active_team_id') : 'team_default')
+    : 'personal';
+  return `seyal_notes_cache_${targetTeamId}`;
+};
+
+const getCachedNotes = (workspaceType, activeTeamId) => {
+  if (typeof window === 'undefined') return [];
+  try {
+    const key = getNotesCacheKey(workspaceType, activeTeamId);
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map(enrichNote);
+      }
+    }
+  } catch (e) {}
+  return [];
+};
+
 export const NotesPage = () => {
   const { toast } = useNotification();
   const { user: currentUser } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
-  const [notes, setNotes] = useState([]);
+
+  // Team Workspaces & Space Separation (Strictly Isolated by Workspace Context)
+  const { workspaceType, activeTeamId, activeTeam, teams: contextTeams } = useWorkspace();
+  const [teams, setTeams] = useState([]);
+  const [sharingTeam, setSharingTeam] = useState(false);
+
+  const isTeamWorkspace = workspaceType === 'team' || workspaceType === 'enterprise';
+  const activeSpace = isTeamWorkspace ? 'team' : 'personal';
+  const selectedTeamId = isTeamWorkspace ? (activeTeamId || teams[0]?._id || null) : null;
+
+  // Instant 0ms Cache Loading from localStorage
+  const [notes, setNotes] = useState(() => getCachedNotes(workspaceType, activeTeamId));
+  const [loading, setLoading] = useState(() => getCachedNotes(workspaceType, activeTeamId).length === 0);
   const [selectedNoteId, setSelectedNoteId] = useState(null);
   const activeNote = notes.find((n) => n._id === selectedNoteId) || null;
   const canEditNote = activeNote ? activeNote.access?.canEdit !== false : true;
   const canShareNote = activeNote ? activeNote.access?.canShare !== false : true;
   const canDeleteNote = activeNote ? activeNote.access?.canDelete !== false : true;
   const isOwner = activeNote ? activeNote.access?.isOwner !== false : true;
-  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [quickFilter, setQuickFilter] = useState('');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -170,27 +222,35 @@ export const NotesPage = () => {
   const [saveStatus, setSaveStatus] = useState('Saved');
   const [mobileActionsOpen, setMobileActionsOpen] = useState(false);
 
-  // Team Workspaces & Space Separation (Personal vs Team)
-  // Team Workspaces & Space Separation (Strictly Isolated by Workspace Context)
-  const { workspaceType, activeTeamId, activeTeam, teams: contextTeams } = useWorkspace();
-  const [teams, setTeams] = useState([]);
-  const [sharingTeam, setSharingTeam] = useState(false);
-
-  const isTeamWorkspace = workspaceType === 'team' || workspaceType === 'enterprise';
-  const activeSpace = isTeamWorkspace ? 'team' : 'personal';
-  const selectedTeamId = isTeamWorkspace ? (activeTeamId || teams[0]?._id || null) : null;
-
   useEffect(() => {
     if (contextTeams && contextTeams.length > 0) {
       setTeams(contextTeams);
     }
   }, [contextTeams]);
 
-  // Synchronize when switching workspaces in sidebar
+  // Synchronize when switching workspaces in sidebar: 0ms instant display from cache + background revalidation
   useEffect(() => {
     setSelectedNoteId(null);
-    fetchNotes();
+    const cached = getCachedNotes(workspaceType, activeTeamId);
+    if (cached.length > 0) {
+      setNotes(cached);
+      setLoading(false);
+    } else {
+      setNotes([]);
+      setLoading(true);
+    }
+    fetchNotes(cached.length > 0);
   }, [workspaceType, activeTeamId]);
+
+  // Persist notes cache to localStorage on updates
+  useEffect(() => {
+    if (!loading && notes) {
+      try {
+        const key = getNotesCacheKey(workspaceType, activeTeamId);
+        localStorage.setItem(key, JSON.stringify(notes));
+      } catch (e) {}
+    }
+  }, [notes, loading, workspaceType, activeTeamId]);
 
   // Search Engine & Spotlight (Ctrl+K)
   const [searchScope, setSearchScope] = useState('all'); // 'all' | 'title' | 'content'
@@ -317,7 +377,7 @@ export const NotesPage = () => {
     }
   };
 
-  const fetchNotes = async () => {
+  const fetchNotes = async (silent = false) => {
     try {
       const isTeam = workspaceType === 'team' || workspaceType === 'enterprise';
       const targetTeamId = isTeam ? (activeTeamId || teams[0]?._id) : null;
@@ -325,8 +385,12 @@ export const NotesPage = () => {
         ? { space: 'team', ...(targetTeamId ? { teamId: targetTeamId } : {}) }
         : { space: 'personal' };
 
+      if (!silent && notes.length === 0) {
+        setLoading(true);
+      }
+
       const res = await api.getNotes(params);
-      let list = res.data || [];
+      let list = (res.data || []).map(enrichNote);
 
       // Support opening specific note via URL param e.g. /notes?id=xyz or /notes?share=n_xyz
       const urlParams = new URLSearchParams(window.location.search);
@@ -348,7 +412,7 @@ export const NotesPage = () => {
               externalRes = await api.getNote(paramId);
             }
             if (externalRes?.success && externalRes?.data) {
-              targetNote = externalRes.data;
+              targetNote = enrichNote(externalRes.data);
               targetNote.isExternalShared = true;
               list = [targetNote, ...list];
             }
@@ -363,8 +427,12 @@ export const NotesPage = () => {
       }
 
       setNotes(list);
+      try {
+        const key = getNotesCacheKey(workspaceType, activeTeamId);
+        localStorage.setItem(key, JSON.stringify(list));
+      } catch (e) {}
     } catch (err) {
-      toast('Failed to load notes', 'error');
+      if (notes.length === 0) toast('Failed to load notes', 'error');
     } finally {
       setLoading(false);
     }
@@ -392,9 +460,8 @@ export const NotesPage = () => {
   };
 
   useEffect(() => {
-    fetchNotes();
     fetchTeams();
-    const handleUpdate = () => fetchNotes();
+    const handleUpdate = () => fetchNotes(true);
     window.addEventListener('seyal_notes_updated', handleUpdate);
     return () => window.removeEventListener('seyal_notes_updated', handleUpdate);
   }, []);
@@ -2352,39 +2419,60 @@ export const NotesPage = () => {
   // Space categorization:
   // Personal notes: note.team and note.teamId are strictly null/empty
   // Team notes: note.team or note.teamId is strictly present
-  const currentSpaceNotes = notes.filter((n) => {
-    const isTeamNote = Boolean(n.team || n.teamId);
-    if (activeSpace === 'personal') {
-      return !isTeamNote;
-    }
-    if (activeSpace === 'team') {
-      if (!isTeamNote) return false;
+  const currentSpaceNotes = useMemo(() => {
+    return notes.filter((n) => {
+      const isTeamNote = Boolean(n.team || n.teamId);
+      if (activeSpace === 'personal') {
+        return !isTeamNote;
+      }
+      if (activeSpace === 'team') {
+        if (!isTeamNote) return false;
+        if (selectedTeamId) {
+          const tId = n.team?._id || n.team || n.teamId;
+          return tId && tId.toString() === selectedTeamId.toString();
+        }
+        return true;
+      }
+      return true;
+    });
+  }, [notes, activeSpace, selectedTeamId]);
+
+  const personalNotesCount = useMemo(() => notes.filter((n) => !n.team && !n.teamId).length, [notes]);
+  const teamNotesCount = useMemo(() => {
+    return notes.filter((n) => {
+      if (!n.team && !n.teamId) return false;
       if (selectedTeamId) {
         const tId = n.team?._id || n.team || n.teamId;
         return tId && tId.toString() === selectedTeamId.toString();
       }
       return true;
-    }
-    return true;
-  });
+    }).length;
+  }, [notes, selectedTeamId]);
 
-  const personalNotesCount = notes.filter((n) => !n.team && !n.teamId).length;
-  const teamNotesCount = notes.filter((n) => {
-    if (!n.team && !n.teamId) return false;
-    if (selectedTeamId) {
-      const tId = n.team?._id || n.team || n.teamId;
-      return tId && tId.toString() === selectedTeamId.toString();
-    }
-    return true;
-  }).length;
+  // Single-pass counts & categorization within current space
+  const { folderCounts, unfiledCount, pinnedNotes, sharedNotes } = useMemo(() => {
+    const counts = {};
+    let unfiled = 0;
+    const pinned = [];
+    const shared = [];
 
-  // Counts & filtering within current space
-  const getFolderNoteCount = (folderName) => currentSpaceNotes.filter((n) => n.folder === folderName).length;
-  const unfiledCount = currentSpaceNotes.filter((n) => !n.folder).length;
-  const pinnedNotes = currentSpaceNotes.filter((n) => n.isPinned);
-  const sharedNotes = currentSpaceNotes.filter(
-    (n) => (n.collaborators && n.collaborators.length > 0) || n.access?.isOwner === false
-  );
+    for (let i = 0; i < currentSpaceNotes.length; i++) {
+      const n = currentSpaceNotes[i];
+      if (n.folder) {
+        counts[n.folder] = (counts[n.folder] || 0) + 1;
+      } else {
+        unfiled++;
+      }
+      if (n.isPinned) pinned.push(n);
+      if ((n.collaborators && n.collaborators.length > 0) || n.access?.isOwner === false) {
+        shared.push(n);
+      }
+    }
+
+    return { folderCounts: counts, unfiledCount: unfiled, pinnedNotes: pinned, sharedNotes: shared };
+  }, [currentSpaceNotes]);
+
+  const getFolderNoteCount = (folderName) => folderCounts[folderName] || 0;
 
   // Helper to highlight matching query text in titles and snippets
   const highlightMatch = (text, query) => {
@@ -2409,62 +2497,74 @@ export const NotesPage = () => {
     );
   };
 
-  const getNoteSnippet = (content, query = '') => {
-    const text = (content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    if (!text) return 'No additional text...';
+  // High-performance snippet extractor (bypasses heavy regex via precomputed _clean/_snippet)
+  const getNoteSnippet = (content, query = '', noteObj = null) => {
     if (!query || !query.trim()) {
-      return text.slice(0, 95) + (text.length > 95 ? '...' : '');
+      if (noteObj && noteObj._snippet) return noteObj._snippet;
+      const text = (content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      return text ? (text.slice(0, 95) + (text.length > 95 ? '...' : '')) : 'No additional text...';
     }
+
+    const clean = noteObj && noteObj._clean ? noteObj._clean : (content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!clean) return 'No additional text...';
+
     const q = query.trim().toLowerCase();
-    const index = text.toLowerCase().indexOf(q);
+    const index = clean.toLowerCase().indexOf(q);
     if (index === -1) {
-      return text.slice(0, 95) + (text.length > 95 ? '...' : '');
+      return clean.slice(0, 95) + (clean.length > 95 ? '...' : '');
     }
     const start = Math.max(0, index - 30);
-    const end = Math.min(text.length, index + q.length + 60);
+    const end = Math.min(clean.length, index + q.length + 60);
     const prefix = start > 0 ? '...' : '';
-    const suffix = end < text.length ? '...' : '';
-    return prefix + text.slice(start, end) + suffix;
+    const suffix = end < clean.length ? '...' : '';
+    return prefix + clean.slice(start, end) + suffix;
   };
 
-  const filteredNotes = currentSpaceNotes.filter((n) => {
+  // Instant filtered notes: uses _plainText to avoid expensive regex execution during keystrokes
+  const filteredNotes = useMemo(() => {
     const q = search.trim().toLowerCase();
-    let matchesSearch = true;
-    if (q) {
-      if (searchScope === 'title') {
-        matchesSearch = (n.title || '').toLowerCase().includes(q);
-      } else if (searchScope === 'content') {
-        const text = (n.content || '').replace(/<[^>]+>/g, ' ').toLowerCase();
-        matchesSearch = text.includes(q);
-      } else {
-        const text = (n.content || '').replace(/<[^>]+>/g, ' ').toLowerCase();
-        matchesSearch = (n.title || '').toLowerCase().includes(q) || text.includes(q);
+    return currentSpaceNotes.filter((n) => {
+      if (q) {
+        const titleLower = (n.title || '').toLowerCase();
+        const plainText = n._plainText || (n.content || '').replace(/<[^>]+>/g, ' ').toLowerCase();
+
+        if (searchScope === 'title') {
+          if (!titleLower.includes(q)) return false;
+        } else if (searchScope === 'content') {
+          if (!plainText.includes(q)) return false;
+        } else {
+          const matchesTitle = titleLower.includes(q);
+          const matchesBody = plainText.includes(q);
+          const matchesFolder = (n.folder || '').toLowerCase().includes(q);
+          const matchesTags = (n.tags || []).some((t) => t.toLowerCase().includes(q));
+          if (!matchesTitle && !matchesBody && !matchesFolder && !matchesTags) return false;
+        }
       }
-    }
 
-    if (!matchesSearch) return false;
-
-    if (selectedFolderFilter === 'all') return true;
-    if (selectedFolderFilter === 'shared') {
-      return (n.collaborators && n.collaborators.length > 0) || n.access?.isOwner === false;
-    }
-    if (selectedFolderFilter === 'pinned') return n.isPinned;
-    if (selectedFolderFilter === 'unfiled') return !n.folder;
-    return n.folder === selectedFolderFilter;
-  });
+      if (selectedFolderFilter === 'all') return true;
+      if (selectedFolderFilter === 'shared') {
+        return (n.collaborators && n.collaborators.length > 0) || n.access?.isOwner === false;
+      }
+      if (selectedFolderFilter === 'pinned') return n.isPinned;
+      if (selectedFolderFilter === 'unfiled') return !n.folder;
+      return n.folder === selectedFolderFilter;
+    });
+  }, [currentSpaceNotes, search, searchScope, selectedFolderFilter]);
 
   // Spotlight search results strictly within current space
-  const spotlightResults = currentSpaceNotes
-    .filter((n) => {
-      if (!spotlightQuery.trim()) return true;
-      const q = spotlightQuery.trim().toLowerCase();
-      const matchesTitle = (n.title || '').toLowerCase().includes(q);
-      const contentText = (n.content || '').replace(/<[^>]+>/g, ' ').toLowerCase();
-      const matchesContent = contentText.includes(q);
-      const matchesFolder = (n.folder || '').toLowerCase().includes(q);
-      return matchesTitle || matchesContent || matchesFolder;
-    })
-    .slice(0, 8);
+  const spotlightResults = useMemo(() => {
+    if (!spotlightQuery.trim()) return currentSpaceNotes.slice(0, 8);
+    const q = spotlightQuery.trim().toLowerCase();
+    return currentSpaceNotes
+      .filter((n) => {
+        const matchesTitle = (n.title || '').toLowerCase().includes(q);
+        const plainText = n._plainText || (n.content || '').replace(/<[^>]+>/g, ' ').toLowerCase();
+        const matchesContent = plainText.includes(q);
+        const matchesFolder = (n.folder || '').toLowerCase().includes(q);
+        return matchesTitle || matchesContent || matchesFolder;
+      })
+      .slice(0, 8);
+  }, [currentSpaceNotes, spotlightQuery]);
 
   const handleSpotlightKeyDown = (e) => {
     if (e.key === 'ArrowDown') {
@@ -2485,40 +2585,45 @@ export const NotesPage = () => {
     }
   };
 
-  const sortedFilteredNotes = [...filteredNotes].sort((a, b) => {
-    if (hubSortOrder === 'az') {
-      return (a.title || 'Untitled').localeCompare(b.title || 'Untitled');
-    }
-    if (hubSortOrder === 'za') {
-      return (b.title || 'Untitled').localeCompare(a.title || 'Untitled');
-    }
-    if (hubSortOrder === 'newest') {
-      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
-    }
-    if (hubSortOrder === 'oldest') {
-      return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
-    }
-    return new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0);
-  });
+  const sortedFilteredNotes = useMemo(() => {
+    return [...filteredNotes].sort((a, b) => {
+      if (hubSortOrder === 'az') {
+        return (a.title || 'Untitled').localeCompare(b.title || 'Untitled');
+      }
+      if (hubSortOrder === 'za') {
+        return (b.title || 'Untitled').localeCompare(a.title || 'Untitled');
+      }
+      if (hubSortOrder === 'newest') {
+        return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+      }
+      if (hubSortOrder === 'oldest') {
+        return new Date(a.createdAt || 0) - new Date(b.createdAt || 0);
+      }
+      return new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0);
+    });
+  }, [filteredNotes, hubSortOrder]);
 
-  const recentNotes = [...currentSpaceNotes]
-    .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0))
-    .slice(0, 4);
+  const recentNotes = useMemo(() => {
+    return [...currentSpaceNotes]
+      .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0))
+      .slice(0, 4);
+  }, [currentSpaceNotes]);
 
-  const totalWordsAcrossNotes = notes.reduce((acc, n) => {
-    const text = (n.content || '').replace(/<[^>]+>/g, ' ').trim();
-    return acc + (text ? text.split(/\s+/).filter(Boolean).length : 0);
-  }, 0);
+  const totalWordsAcrossNotes = useMemo(() => {
+    return notes.reduce((acc, n) => acc + (n._wordCount || 0), 0);
+  }, [notes]);
 
-  const switcherNotes = currentSpaceNotes.filter((n) => {
-    if (!quickFilter.trim()) return true;
+  const switcherNotes = useMemo(() => {
+    if (!quickFilter.trim()) return currentSpaceNotes;
     const q = quickFilter.toLowerCase();
-    return (
-      (n.title && n.title.toLowerCase().includes(q)) ||
-      (n.folder && n.folder.toLowerCase().includes(q)) ||
-      (n.category && n.category.toLowerCase().includes(q))
-    );
-  });
+    return currentSpaceNotes.filter((n) => {
+      return (
+        (n.title && n.title.toLowerCase().includes(q)) ||
+        (n.folder && n.folder.toLowerCase().includes(q)) ||
+        (n.category && n.category.toLowerCase().includes(q))
+      );
+    });
+  }, [currentSpaceNotes, quickFilter]);
 
   // Calculate word count & reading time
   const plainText = (activeNote?.content || '').replace(/<[^>]+>/g, ' ').trim();
@@ -2527,7 +2632,7 @@ export const NotesPage = () => {
 
   const renderNoteCard = (note) => {
     const isSharedWithMe = note.access?.isOwner === false;
-    const snippet = getNoteSnippet(note.content, search);
+    const snippet = getNoteSnippet(note.content, search, note);
     const isMenuOpen = activeMenuNoteId === note._id;
 
     if (hubViewMode === 'list') {
@@ -3380,7 +3485,7 @@ export const NotesPage = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                   {recentNotes.slice(0, 4).map((note) => {
-                    const snippet = getNoteSnippet(note.content);
+                    const snippet = getNoteSnippet(note.content, '', note);
                     return (
                       <div
                         key={`recent-${note._id}`}
@@ -3558,6 +3663,33 @@ export const NotesPage = () => {
                     {sortedFilteredNotes.map(renderNoteCard)}
                   </div>
                 )}
+              </div>
+            ) : loading && notes.length === 0 ? (
+              /* Sleek shimmer skeleton while initial notes load */
+              <div className="space-y-4 pt-1">
+                <div className="h-5 w-40 bg-slate-200/80 dark:bg-zinc-800 rounded-lg animate-pulse" />
+                <div className={hubViewMode === 'grid' ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" : "space-y-2.5"}>
+                  {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                    <div
+                      key={`skel-${i}`}
+                      className="h-[210px] rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800/80 p-5 flex flex-col justify-between animate-pulse"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between">
+                          <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-zinc-800" />
+                          <div className="w-12 h-3 rounded-md bg-slate-100 dark:bg-zinc-800" />
+                        </div>
+                        <div className="w-2/3 h-4 rounded-md bg-slate-200 dark:bg-zinc-800" />
+                        <div className="w-full h-3 rounded-md bg-slate-100 dark:bg-zinc-800/60" />
+                        <div className="w-4/5 h-3 rounded-md bg-slate-100 dark:bg-zinc-800/60" />
+                      </div>
+                      <div className="pt-3 border-t border-slate-100 dark:border-zinc-800 flex justify-between">
+                        <div className="w-16 h-3 rounded bg-slate-100 dark:bg-zinc-800" />
+                        <div className="w-12 h-3 rounded bg-slate-100 dark:bg-zinc-800" />
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             ) : selectedFolderFilter === 'all' ? (
               <div className="space-y-8 pt-1">
@@ -5954,7 +6086,7 @@ export const NotesPage = () => {
                   </div>
                   {spotlightResults.map((note, idx) => {
                     const isSelected = idx === spotlightIndex;
-                    const snippet = getNoteSnippet(note.content, spotlightQuery);
+                    const snippet = getNoteSnippet(note.content, spotlightQuery, note);
                     const isTeam = Boolean(note.team || note.teamId);
                     return (
                       <div

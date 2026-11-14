@@ -182,7 +182,7 @@ router.get('/', async (req, res) => {
             { 'members.user': req.userId },
             { 'members.email': userEmail },
           ],
-        });
+        }).lean();
       } catch (err) {}
     }
     const userTeamIds = userTeams.map((t) => t._id);
@@ -228,7 +228,8 @@ router.get('/', async (req, res) => {
       allNotes = await Note.find(query)
         .populate('userId', 'name email avatar')
         .populate('team', 'name icon')
-        .sort({ updatedAt: -1 });
+        .sort({ updatedAt: -1 })
+        .lean();
     } else {
       const rawNotes = await noteStore.find();
       allNotes = rawNotes.filter((n) => {
