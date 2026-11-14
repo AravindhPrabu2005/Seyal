@@ -1197,14 +1197,14 @@ export const TeamTodosView = () => {
         })}
       </div>
 
-      {/* 4. SLIDING TASK DETAILS & DISCUSSION DRAWER */}
+      {/* 4. CENTER TASK DETAILS & DISCUSSION MODAL */}
       {activeTask && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex justify-end animate-fadeIn"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 md:p-6 bg-black/70 backdrop-blur-md animate-fadeIn"
           onClick={() => setActiveTaskId(null)}
         >
           <div
-            className="w-full max-w-xl bg-white dark:bg-zinc-900 border-l border-slate-200 dark:border-zinc-800 h-full p-6 shadow-2xl flex flex-col overflow-y-auto space-y-5"
+            className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl max-h-[90vh] p-5 sm:p-6 shadow-2xl flex flex-col overflow-y-auto space-y-5"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}

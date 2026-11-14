@@ -1371,7 +1371,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                   return (
                     <div
                       key={todo._id}
-                      onClick={() => setActiveTodo(todo)}
+                      onClick={() => setActiveTodoId(todo._id)}
                       className={`group bg-white dark:bg-zinc-900 border rounded-2xl p-3 sm:p-3.5 transition-all shadow-xs cursor-pointer flex items-center gap-3 ${
                         isSelected
                           ? "border-purple-500 ring-2 ring-purple-500/20 shadow-md"
@@ -1644,7 +1644,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                     {completedTasks.map((todo) => (
                       <div
                         key={todo._id}
-                        onClick={() => setActiveTodo(todo)}
+                        onClick={() => setActiveTodoId(todo._id)}
                         className="group bg-slate-50/70 dark:bg-zinc-900/50 border border-slate-200/60 dark:border-zinc-800/60 rounded-2xl p-3 transition cursor-pointer flex items-center gap-3 opacity-70 hover:opacity-100"
                       >
                         <button
@@ -1687,10 +1687,17 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
       </main>
 
       {/* ======================================================== */}
-      {/* RIGHT SLIDING DRAWER: MICROSOFT TO DO TASK INSPECTOR    */}
+      {/* CENTER MODAL: MICROSOFT TO DO TASK INSPECTOR             */}
       {/* ======================================================== */}
       {activeTodo && (
-        <aside className="w-full sm:w-80 md:w-96 bg-white dark:bg-zinc-900 border-l border-slate-200 dark:border-zinc-800 fixed md:static inset-y-0 right-0 z-50 p-4 sm:p-5 pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))] md:pb-5 shadow-2xl md:shadow-none flex flex-col justify-between overflow-y-auto animate-in slide-in-from-right duration-200">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 md:p-6 bg-black/70 backdrop-blur-md animate-fadeIn"
+          onClick={() => setActiveTodoId(null)}
+        >
+          <div
+            className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl max-h-[90vh] p-5 sm:p-6 shadow-2xl flex flex-col justify-between overflow-y-auto space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
           <div className="space-y-5">
             {/* Drawer Header with Checkbox and Title */}
             <div className="flex items-start gap-3 border-b border-slate-100 dark:border-zinc-800 pb-4">
@@ -2020,7 +2027,8 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
               <span>Delete</span>
             </button>
           </div>
-        </aside>
+          </div>
+        </div>
       )}
 
       {/* ======================================================== */}
