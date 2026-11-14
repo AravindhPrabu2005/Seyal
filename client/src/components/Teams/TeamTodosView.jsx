@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   CheckSquare,
   Square,
@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
   AlertCircle,
+  AlertTriangle,
   Users,
   Send,
   MessageSquare,
@@ -30,6 +31,10 @@ import {
   ArrowRight,
   MoreVertical,
   Link2,
+  Tag,
+  Zap,
+  History,
+  AtSign,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { api } from '../../api';
@@ -69,8 +74,79 @@ const COLUMNS = [
   },
 ];
 
+const PRESET_LABELS = [
+  { name: 'Bug', color: 'rose' },
+  { name: 'Feature', color: 'indigo' },
+  { name: 'Design', color: 'purple' },
+  { name: 'Dev', color: 'sky' },
+  { name: 'Docs', color: 'emerald' },
+  { name: 'Urgent', color: 'amber' },
+  { name: 'Infra', color: 'slate' },
+];
+
+const LABEL_COLOR_CLASSES = {
+  rose: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800/60',
+  indigo: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60',
+  purple: 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-200 dark:border-purple-800/60',
+  sky: 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border-sky-200 dark:border-sky-800/60',
+  emerald: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60',
+  amber: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800/60',
+  slate: 'bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
+};
+
+const getDueDateInfo = (deadline, status) => {
+  if (!deadline) return null;
+  const d = new Date(deadline);
+  if (isNaN(d.getTime())) return null;
+
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+  const diffTime = target.getTime() - today.getTime();
+  const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+  const isDone = status === 'done';
+
+  if (isDone) {
+    return {
+      text: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      state: 'completed',
+      color: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/50',
+    };
+  }
+
+  if (diffDays < 0) {
+    return {
+      text: `Overdue (${Math.abs(diffDays)}d)`,
+      state: 'overdue',
+      color: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400 border-rose-200 dark:border-rose-800/80 font-bold',
+      isOverdue: true,
+    };
+  } else if (diffDays === 0) {
+    return {
+      text: 'Due Today',
+      state: 'today',
+      color: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400 border-amber-200 dark:border-amber-800 font-bold',
+    };
+  } else if (diffDays === 1) {
+    return {
+      text: 'Due Tomorrow',
+      state: 'tomorrow',
+      color: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800',
+    };
+  } else {
+    return {
+      text: d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+      state: 'upcoming',
+      color: 'bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300 border-slate-200 dark:border-zinc-700',
+    };
+  }
+};
+
 export const TeamTodosView = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const { activeTeamId, activeTeam } = useWorkspace();
   const { toast } = useNotification();
@@ -78,10 +154,14 @@ export const TeamTodosView = () => {
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Available Team Notes for Living Spec Linking
+  const [teamNotes, setTeamNotes] = useState([]);
+
   // Filters
   const [search, setSearch] = useState('');
   const [selectedMemberFilter, setSelectedMemberFilter] = useState('all');
   const [priorityFilter, setPriorityFilter] = useState('all');
+  const [labelFilter, setLabelFilter] = useState('all');
 
   // Quick Task Creation
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -91,12 +171,15 @@ export const TeamTodosView = () => {
   const [newDeadline, setNewDeadline] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newStatus, setNewStatus] = useState('todo');
+  const [newLabels, setNewLabels] = useState([]);
   const [creating, setCreating] = useState(false);
 
   // Sliding Task Details & Discussion Drawer
   const [activeTaskId, setActiveTaskId] = useState(null);
+  const [drawerTab, setDrawerTab] = useState('comments'); // 'comments' | 'specs' | 'activity'
   const [commentText, setCommentText] = useState('');
   const [postingComment, setPostingComment] = useState(false);
+  const [mentionQuery, setMentionQuery] = useState(null);
 
   // Card-level expandable subtasks state
   const [expandedCardSubtasks, setExpandedCardSubtasks] = useState({});
@@ -109,6 +192,25 @@ export const TeamTodosView = () => {
   const [linkUrl, setLinkUrl] = useState('');
   const fileInputRef = useRef(null);
 
+  // Auto-open task if URL has ?id= or ?taskId=
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const id = params.get('id') || params.get('taskId');
+    if (id) {
+      setActiveTaskId(id);
+    }
+  }, [location.search]);
+
+  // Fetch Team Notes for Living Spec linking
+  useEffect(() => {
+    if (activeTeamId) {
+      api
+        .getNotes({ teamId: activeTeamId })
+        .then((res) => setTeamNotes(res.data || []))
+        .catch(() => {});
+    }
+  }, [activeTeamId]);
+
   // Determine current user role
   const currentMember = useMemo(() => {
     if (!activeTeam?.members || !user) return null;
@@ -118,6 +220,43 @@ export const TeamTodosView = () => {
         (m.user && (m.user === user._id || m.user?._id === user._id))
     );
   }, [activeTeam, user]);
+
+  // All unique labels across tasks
+  const allLabels = useMemo(() => {
+    const set = new Set();
+    tasks.forEach((t) => {
+      (t.labels || []).forEach((l) => {
+        if (l.name) set.add(l.name);
+      });
+    });
+    return Array.from(set);
+  }, [tasks]);
+
+  // Mention Suggestions for comments
+  const mentionSuggestions = useMemo(() => {
+    if (mentionQuery === null) return [];
+    const members = activeTeam?.members || [];
+    return members.filter((m) =>
+      (m.name || m.email).toLowerCase().includes(mentionQuery)
+    );
+  }, [mentionQuery, activeTeam?.members]);
+
+  const handleCommentChange = (e) => {
+    const val = e.target.value;
+    setCommentText(val);
+    const atMatch = val.match(/@(\w*)$/);
+    if (atMatch) {
+      setMentionQuery(atMatch[1].toLowerCase());
+    } else {
+      setMentionQuery(null);
+    }
+  };
+
+  const handleSelectMention = (memberName) => {
+    const newVal = commentText.replace(/@(\w*)$/, `@${memberName} `);
+    setCommentText(newVal);
+    setMentionQuery(null);
+  };
 
   // Fetch Team Tasks
   const fetchTasks = async () => {
@@ -178,7 +317,17 @@ export const TeamTodosView = () => {
         const matchAttachments = (task.attachments || []).some((a) =>
           (a.name || '').toLowerCase().includes(q)
         );
-        if (!matchTitle && !matchDesc && !matchAssignee && !matchSubtasks && !matchAttachments) {
+        const matchLabels = (task.labels || []).some((l) =>
+          (l.name || '').toLowerCase().includes(q)
+        );
+        if (
+          !matchTitle &&
+          !matchDesc &&
+          !matchAssignee &&
+          !matchSubtasks &&
+          !matchAttachments &&
+          !matchLabels
+        ) {
           return false;
         }
       }
@@ -199,9 +348,17 @@ export const TeamTodosView = () => {
           return false;
       }
 
+      // 4. Label Filter
+      if (labelFilter !== 'all') {
+        const hasLabel = (task.labels || []).some(
+          (l) => l.name?.toLowerCase() === labelFilter.toLowerCase()
+        );
+        if (!hasLabel) return false;
+      }
+
       return true;
     });
-  }, [tasks, search, selectedMemberFilter, priorityFilter, user]);
+  }, [tasks, search, selectedMemberFilter, priorityFilter, labelFilter, user]);
 
   // Create Task Handler
   const handleCreateTask = async (e) => {
@@ -217,6 +374,7 @@ export const TeamTodosView = () => {
         priority: newPriority,
         status: newStatus,
         deadline: newDeadline || null,
+        labels: newLabels,
         subtasks: [],
         attachments: [],
         assignedTo: targetMember
@@ -233,6 +391,7 @@ export const TeamTodosView = () => {
       setNewTitle('');
       setNewDesc('');
       setNewDeadline('');
+      setNewLabels([]);
       setShowCreateModal(false);
       setTasks((prev) => [res.data, ...prev]);
       window.dispatchEvent(new CustomEvent('seyal_team_tasks_updated'));
@@ -240,6 +399,83 @@ export const TeamTodosView = () => {
       toast(err.message || 'Failed to create task', 'error');
     } finally {
       setCreating(false);
+    }
+  };
+
+  const toggleCreateLabel = (label) => {
+    setNewLabels((prev) => {
+      const exists = prev.some((l) => l.name === label.name);
+      if (exists) return prev.filter((l) => l.name !== label.name);
+      return [...prev, label];
+    });
+  };
+
+  const handleToggleTaskLabel = async (taskId, label) => {
+    const task = tasks.find((t) => t._id === taskId);
+    if (!task) return;
+    const current = task.labels || [];
+    const exists = current.some((l) => l.name === label.name);
+    const updated = exists
+      ? current.filter((l) => l.name !== label.name)
+      : [...current, label];
+
+    setTasks((prev) =>
+      prev.map((t) => (t._id === taskId ? { ...t, labels: updated } : t))
+    );
+
+    try {
+      await api.updateTeamTask(activeTeamId, taskId, { labels: updated });
+    } catch (err) {
+      toast('Failed to update labels', 'error');
+    }
+  };
+
+  const handleCreateSpecNote = async () => {
+    if (!activeTask || !activeTeamId) return;
+    sounds.playClick();
+    try {
+      const noteTitle = `[Spec] ${activeTask.title}`;
+      const noteContent = `<h1>${activeTask.title}</h1>
+<p><strong>Team Spec &amp; Living Document</strong></p>
+<div class="callout-box"><span>📋</span><div>Connected to Kanban Task: <strong>${activeTask.title}</strong> (Priority: ${activeTask.priority.toUpperCase()})</div></div>
+<h2>1. Objectives &amp; Requirements</h2>
+<p>Describe what needs to be built, user stories, and acceptance criteria.</p>
+<h2>2. Technical Architecture &amp; Key Decisions</h2>
+<p>Document technical choices, APIs, database schemas, and edge cases.</p>
+<h2>3. Deliverables &amp; Checklist</h2>
+<div class="checklist-item"><input type="checkbox"/> <span>Architecture &amp; interface review</span></div>
+<div class="checklist-item"><input type="checkbox"/> <span>Core implementation</span></div>
+<div class="checklist-item"><input type="checkbox"/> <span>Testing &amp; verification</span></div>`;
+
+      const res = await api.createNote({
+        title: noteTitle,
+        content: noteContent,
+        category: 'Project Spec',
+        teamId: activeTeamId,
+        tags: ['Spec', 'Kanban'],
+      });
+
+      if (res.data?._id) {
+        await api.linkNoteToTeamTask(activeTeamId, activeTask._id, res.data._id, noteTitle);
+        toast('Spec created and linked to task! 📝', 'success');
+        fetchTasks();
+        api.getNotes({ teamId: activeTeamId }).then((r) => setTeamNotes(r.data || []));
+      }
+    } catch (err) {
+      toast('Failed to create spec note', 'error');
+    }
+  };
+
+  const handleLinkExistingNote = async (noteId) => {
+    if (!noteId || !activeTask || !activeTeamId) return;
+    const note = teamNotes.find((n) => n._id === noteId);
+    if (!note) return;
+    try {
+      await api.linkNoteToTeamTask(activeTeamId, activeTask._id, note._id, note.title);
+      toast(`Linked "${note.title}" to this task! 📝`, 'success');
+      fetchTasks();
+    } catch (err) {
+      toast('Failed to link note', 'error');
     }
   };
 
@@ -577,6 +813,19 @@ export const TeamTodosView = () => {
             <option value="low">Low</option>
           </select>
 
+          <select
+            value={labelFilter}
+            onChange={(e) => setLabelFilter(e.target.value)}
+            className="h-10 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-2xl px-3 text-xs font-semibold text-slate-700 dark:text-zinc-200 outline-none cursor-pointer"
+          >
+            <option value="all">Tag: All</option>
+            {allLabels.map((lbl) => (
+              <option key={lbl} value={lbl}>
+                #{lbl}
+              </option>
+            ))}
+          </select>
+
           <button
             type="button"
             onClick={() => {
@@ -635,6 +884,7 @@ export const TeamTodosView = () => {
                   const totalSubtasks = subtasks.length;
                   const subtaskProgress = totalSubtasks > 0 ? Math.round((completedSubtasks / totalSubtasks) * 100) : 0;
                   const isSubtasksExpanded = Boolean(expandedCardSubtasks[task._id]);
+                  const dueDateInfo = getDueDateInfo(task.deadline, task.status);
 
                   // Image attachment cover
                   const imageCover = (task.attachments || []).find((a) => a.type === 'image' || a.url?.match(/\.(jpeg|jpg|gif|png|webp)/i));
@@ -659,24 +909,43 @@ export const TeamTodosView = () => {
                       )}
 
                       <div className="p-3 space-y-2.5">
-                        {/* Top row: Priority & Column navigation */}
+                        {/* Top row: Priority, Labels & Column navigation */}
                         <div className="flex items-center justify-between gap-1">
-                          <span
-                            className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
-                              task.priority === 'urgent'
-                                ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
-                                : task.priority === 'high'
-                                ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
-                                : task.priority === 'low'
-                                ? 'bg-slate-100 text-slate-600 dark:bg-zinc-700 dark:text-zinc-300'
-                                : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
-                            }`}
-                          >
-                            {task.priority || 'medium'}
-                          </span>
+                          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                            <span
+                              className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
+                                task.priority === 'urgent'
+                                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                                  : task.priority === 'high'
+                                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                                  : task.priority === 'low'
+                                  ? 'bg-slate-100 text-slate-600 dark:bg-zinc-700 dark:text-zinc-300'
+                                  : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
+                              }`}
+                            >
+                              {task.priority || 'medium'}
+                            </span>
+
+                            {/* Labels / Tags on card */}
+                            {(task.labels || []).slice(0, 2).map((lbl, idx) => (
+                              <span
+                                key={idx}
+                                className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border ${
+                                  LABEL_COLOR_CLASSES[lbl.color] || LABEL_COLOR_CLASSES.indigo
+                                }`}
+                              >
+                                #{lbl.name}
+                              </span>
+                            ))}
+                            {(task.labels || []).length > 2 && (
+                              <span className="text-[9px] font-bold text-slate-400">
+                                +{task.labels.length - 2}
+                              </span>
+                            )}
+                          </div>
 
                           {/* Quick 1-Click Column navigation buttons */}
-                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition shrink-0" onClick={(e) => e.stopPropagation()}>
                             {col.id !== 'todo' && (
                               <button
                                 type="button"
@@ -716,6 +985,48 @@ export const TeamTodosView = () => {
                               {task.description}
                             </p>
                           )}
+                        </div>
+
+                        {/* Due Date Indicator & Focus / Deep Work button */}
+                        <div className="flex items-center justify-between gap-1.5 pt-0.5 flex-wrap">
+                          {dueDateInfo ? (
+                            <div
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigate('/team/calendar');
+                              }}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] border cursor-pointer hover:opacity-85 transition ${dueDateInfo.color}`}
+                              title="View deadline on Team Calendar"
+                            >
+                              {dueDateInfo.isOverdue ? (
+                                <AlertTriangle size={11} className="shrink-0 text-rose-600 dark:text-rose-400" />
+                              ) : (
+                                <CalendarIcon size={11} className="shrink-0" />
+                              )}
+                              <span>{dueDateInfo.text}</span>
+                            </div>
+                          ) : (
+                            <span />
+                          )}
+
+                          {/* 1-Click Deep Work Focus Timer Button */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              sounds.playClick();
+                              navigate(
+                                `/focus?taskId=${task._id}&taskTitle=${encodeURIComponent(
+                                  task.title
+                                )}&teamId=${activeTeamId}`
+                              );
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 transition shadow-2xs ml-auto"
+                            title="Launch Focus Timer session for this task"
+                          >
+                            <Zap size={10} className="text-amber-500 fill-amber-500" />
+                            <span>{task.timeSpentMinutes > 0 ? `${task.timeSpentMinutes}m` : 'Focus'}</span>
+                          </button>
                         </div>
 
                         {/* Subtasks Progress Meter & Inline Checklist */}
@@ -809,7 +1120,7 @@ export const TeamTodosView = () => {
                           </div>
                         )}
 
-                        {/* Metadata row: Assignee, Deadline, Attachments, Comments */}
+                        {/* Metadata row: Assignee, Living Spec, Attachments, Comments */}
                         <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-zinc-700/60 text-[11px] text-slate-400">
                           {/* Assignee Avatar */}
                           <div className="flex items-center gap-1.5 min-w-0">
@@ -828,6 +1139,21 @@ export const TeamTodosView = () => {
                           </div>
 
                           <div className="flex items-center gap-2 shrink-0">
+                            {/* Living Spec / Linked Note Badge */}
+                            {(task.linkedNotes || []).length > 0 && (
+                              <span
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  navigate(`/notes?id=${task.linkedNotes[0].noteId}`);
+                                }}
+                                className="flex items-center gap-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                                title={`Linked Living Spec: ${task.linkedNotes[0].title}`}
+                              >
+                                <FileText size={11} />
+                                <span>{task.linkedNotes.length === 1 ? 'Spec' : `${task.linkedNotes.length} specs`}</span>
+                              </span>
+                            )}
+
                             {/* Attachments Badge */}
                             {(task.attachments || []).length > 0 && (
                               <span className="flex items-center gap-0.5 text-[10px] font-bold text-slate-500 dark:text-zinc-400" title={`${task.attachments.length} attachments`}>
@@ -841,14 +1167,6 @@ export const TeamTodosView = () => {
                               <span className="flex items-center gap-0.5 text-[10px] font-bold text-slate-500 dark:text-zinc-400" title={`${task.comments.length} comments`}>
                                 <MessageSquare size={11} />
                                 <span>{task.comments.length}</span>
-                              </span>
-                            )}
-
-                            {/* Deadline */}
-                            {task.deadline && (
-                              <span className="flex items-center gap-1 text-[10px] font-semibold text-slate-500 dark:text-zinc-400">
-                                <Clock size={11} />
-                                <span>{new Date(task.deadline).toLocaleDateString([], { month: 'short', day: 'numeric' })}</span>
                               </span>
                             )}
                           </div>
@@ -891,7 +1209,7 @@ export const TeamTodosView = () => {
           >
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <span
                   className={`text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full tracking-wider ${
                     activeTask.status === 'done'
@@ -917,6 +1235,13 @@ export const TeamTodosView = () => {
                 >
                   {activeTask.priority || 'medium'}
                 </span>
+
+                {activeTask.timeSpentMinutes > 0 && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 flex items-center gap-1 border border-amber-200 dark:border-amber-800/60">
+                    <Zap size={11} className="text-amber-500 fill-amber-500" />
+                    <span>{activeTask.timeSpentMinutes}m focused</span>
+                  </span>
+                )}
               </div>
 
               <div className="flex items-center gap-2">
@@ -950,8 +1275,8 @@ export const TeamTodosView = () => {
               )}
             </div>
 
-            {/* Status & Attributes Modifier */}
-            <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/40 border border-slate-100 dark:border-zinc-800 text-xs">
+            {/* Attributes Modifier: Status, Assignee, Due Date */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/40 border border-slate-100 dark:border-zinc-800 text-xs">
               <div>
                 <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">
                   Status Column
@@ -995,6 +1320,170 @@ export const TeamTodosView = () => {
                   ))}
                 </select>
               </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-[10px] font-bold text-slate-400 uppercase">
+                    Due Date
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/team/calendar')}
+                    className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline"
+                    title="Open on Team Calendar"
+                  >
+                    Calendar ↗
+                  </button>
+                </div>
+                <input
+                  type="date"
+                  value={activeTask.deadline ? new Date(activeTask.deadline).toISOString().split('T')[0] : ''}
+                  onChange={async (e) => {
+                    const newDeadline = e.target.value ? new Date(e.target.value) : null;
+                    await api.updateTeamTask(activeTeamId, activeTask._id, { deadline: newDeadline });
+                    setTasks((prev) =>
+                      prev.map((t) => (t._id === activeTask._id ? { ...t, deadline: newDeadline } : t))
+                    );
+                    toast('Due date updated', 'success');
+                  }}
+                  className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 font-semibold text-slate-800 dark:text-zinc-200 outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Labels & Tags Manager */}
+            <div className="space-y-1.5 p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/40 border border-slate-100 dark:border-zinc-800">
+              <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+                <Tag size={12} />
+                <span>Task Labels &amp; Categories</span>
+              </span>
+              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+                {PRESET_LABELS.map((lbl) => {
+                  const isSelected = (activeTask.labels || []).some((l) => l.name === lbl.name);
+                  return (
+                    <button
+                      key={lbl.name}
+                      type="button"
+                      onClick={() => handleToggleTaskLabel(activeTask._id, lbl)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 ${
+                        isSelected
+                          ? LABEL_COLOR_CLASSES[lbl.color] + ' shadow-xs ring-1 ring-current'
+                          : 'bg-white dark:bg-zinc-800 text-slate-500 dark:text-zinc-400 border border-slate-200 dark:border-zinc-700 hover:border-slate-300'
+                      }`}
+                    >
+                      <span>#{lbl.name}</span>
+                      {isSelected && <Check size={11} strokeWidth={3} />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* CONNECTED APP ACTION: Launch Deep Work Focus Session */}
+            <div className="p-3.5 rounded-2xl bg-gradient-to-r from-amber-50 to-amber-100/50 dark:from-amber-950/30 dark:to-zinc-900 border border-amber-200/80 dark:border-amber-800/40 flex items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <p className="text-xs font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+                  <Zap size={14} className="text-amber-500 fill-amber-500" />
+                  <span>Deep Work Focus Session</span>
+                </p>
+                <p className="text-[11px] text-amber-800/80 dark:text-amber-400/80">
+                  {activeTask.timeSpentMinutes > 0
+                    ? `${activeTask.timeSpentMinutes} minutes logged to this task so far.`
+                    : 'Start a Pomodoro focus sprint to log time on this task.'}
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  navigate(
+                    `/focus?taskId=${activeTask._id}&taskTitle=${encodeURIComponent(
+                      activeTask.title
+                    )}&teamId=${activeTeamId}`
+                  );
+                }}
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs shadow-sm transition flex items-center gap-1.5 shrink-0"
+              >
+                <Zap size={13} className="fill-white" />
+                <span>Start Focus</span>
+              </button>
+            </div>
+
+            {/* CONNECTED APP ACTION: Living Specs & Team Notes */}
+            <div className="space-y-2.5 p-4 rounded-3xl bg-slate-50 dark:bg-zinc-800/40 border border-slate-200 dark:border-zinc-800">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                  <FileText size={14} />
+                  <span>Living Specs &amp; Team Notes ({(activeTask.linkedNotes || []).length})</span>
+                </span>
+
+                <button
+                  type="button"
+                  onClick={handleCreateSpecNote}
+                  className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline flex items-center gap-1"
+                >
+                  <Plus size={12} />
+                  <span>+ Create Linked Spec</span>
+                </button>
+              </div>
+
+              {/* Linked Notes List */}
+              <div className="space-y-1.5">
+                {(activeTask.linkedNotes || []).map((ln, idx) => (
+                  <div
+                    key={idx}
+                    className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700/80 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-sm">📝</span>
+                      <span className="font-bold text-slate-900 dark:text-white truncate">
+                        {ln.title}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/notes?id=${ln.noteId}`)}
+                      className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-600 dark:text-indigo-400 font-bold text-[11px] flex items-center gap-1 transition"
+                    >
+                      <span>Open Note</span>
+                      <ExternalLink size={10} />
+                    </button>
+                  </div>
+                ))}
+
+                {(activeTask.linkedNotes || []).length === 0 && (
+                  <p className="text-xs text-slate-400 italic">
+                    No documents linked yet. Create a live spec doc or link an existing team note.
+                  </p>
+                )}
+              </div>
+
+              {/* Link existing team note dropdown */}
+              {teamNotes.length > 0 && (
+                <div className="pt-1 flex items-center gap-2 text-xs">
+                  <select
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        handleLinkExistingNote(e.target.value);
+                        e.target.value = '';
+                      }
+                    }}
+                    className="flex-1 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 text-xs text-slate-700 dark:text-zinc-300 outline-none"
+                  >
+                    <option value="" disabled>
+                      + Link an existing Team Note...
+                    </option>
+                    {teamNotes.map((n) => (
+                      <option key={n._id} value={n._id}>
+                        {n.icon || '📝'} {n.title}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
 
             {/* SUBTASKS & CHECKLIST MANAGER */}
@@ -1003,7 +1492,7 @@ export const TeamTodosView = () => {
                 <span className="text-xs font-black uppercase tracking-wider text-purple-600 dark:text-purple-400 flex items-center gap-1.5">
                   <CheckSquare size={14} />
                   <span>
-                    Subtasks & Checklist ({(activeTask.subtasks || []).filter((s) => s.completed).length}/{(activeTask.subtasks || []).length})
+                    Subtasks &amp; Checklist ({(activeTask.subtasks || []).filter((s) => s.completed).length}/{(activeTask.subtasks || []).length})
                   </span>
                 </span>
                 {(activeTask.subtasks || []).length > 0 && (
@@ -1107,7 +1596,7 @@ export const TeamTodosView = () => {
               <div className="flex items-center justify-between">
                 <span className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
                   <Paperclip size={14} />
-                  <span>Files & Image Attachments ({(activeTask.attachments || []).length})</span>
+                  <span>Files &amp; Image Attachments ({(activeTask.attachments || []).length})</span>
                 </span>
 
                 <div className="flex items-center gap-2">
@@ -1228,53 +1717,146 @@ export const TeamTodosView = () => {
               </div>
             </div>
 
-            {/* DISCUSSION & COMMENTS */}
+            {/* TABBED FOOTER: DISCUSSION / @MENTIONS vs ACTIVITY TIMELINE */}
             <div className="space-y-3 pt-2 border-t border-slate-100 dark:border-zinc-800">
-              <span className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-zinc-200 flex items-center gap-1.5">
-                <MessageSquare size={14} className="text-purple-600 dark:text-purple-400" />
-                <span>Discussion & Updates ({(activeTask.comments || []).length})</span>
-              </span>
+              <div className="flex items-center gap-3 border-b border-slate-200 dark:border-zinc-800 pb-2">
+                <button
+                  type="button"
+                  onClick={() => setDrawerTab('comments')}
+                  className={`text-xs font-bold pb-1 flex items-center gap-1.5 transition ${
+                    drawerTab === 'comments'
+                      ? 'text-purple-600 dark:text-purple-400 border-b-2 border-purple-600 dark:border-purple-400'
+                      : 'text-slate-400 hover:text-slate-600 dark:hover:text-zinc-300'
+                  }`}
+                >
+                  <MessageSquare size={13} />
+                  <span>Discussion ({(activeTask.comments || []).length})</span>
+                </button>
 
-              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                {(activeTask.comments || []).length === 0 ? (
-                  <p className="text-xs text-slate-400 italic">No comments yet. Start the discussion below.</p>
-                ) : (
-                  (activeTask.comments || []).map((c, i) => (
-                    <div key={i} className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-700/60 space-y-1 text-xs">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-bold text-slate-900 dark:text-white">
-                          {c.name}
-                        </span>
-                        <span className="text-slate-400">
-                          {new Date(c.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                        </span>
-                      </div>
-                      <p className="text-slate-700 dark:text-zinc-300 leading-relaxed">
-                        {c.content}
-                      </p>
-                    </div>
-                  ))
-                )}
+                <button
+                  type="button"
+                  onClick={() => setDrawerTab('activity')}
+                  className={`text-xs font-bold pb-1 flex items-center gap-1.5 transition ${
+                    drawerTab === 'activity'
+                      ? 'text-purple-600 dark:text-purple-400 border-b-2 border-purple-600 dark:border-purple-400'
+                      : 'text-slate-400 hover:text-slate-600 dark:hover:text-zinc-300'
+                  }`}
+                >
+                  <History size={13} />
+                  <span>Activity History ({(activeTask.activityLog || []).length})</span>
+                </button>
               </div>
 
-              {/* Comment Input */}
-              <form onSubmit={handleAddComment} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  placeholder="Write a comment or update for the team..."
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                  className="flex-1 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={!commentText.trim() || postingComment}
-                  className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white font-bold text-xs shadow-xs transition flex items-center gap-1"
-                >
-                  <Send size={12} />
-                  <span>Send</span>
-                </button>
-              </form>
+              {/* COMMENTS TAB */}
+              {drawerTab === 'comments' && (
+                <div className="space-y-3">
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {(activeTask.comments || []).length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">No comments yet. Type below (use @ to mention teammate).</p>
+                    ) : (
+                      (activeTask.comments || []).map((c, i) => (
+                        <div key={i} className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-700/60 space-y-1 text-xs">
+                          <div className="flex items-center justify-between text-[11px]">
+                            <span className="font-bold text-slate-900 dark:text-white">
+                              {c.name}
+                            </span>
+                            <span className="text-slate-400">
+                              {new Date(c.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+                            </span>
+                          </div>
+                          <p className="text-slate-700 dark:text-zinc-300 leading-relaxed">
+                            {renderCommentContent(c.content)}
+                          </p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  {/* Comment Input with @Mention autocomplete */}
+                  <div className="relative">
+                    {/* Mention popup */}
+                    {mentionSuggestions.length > 0 && (
+                      <div className="absolute bottom-full mb-1 left-0 w-64 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl shadow-xl p-1 z-30 space-y-0.5 animate-in fade-in duration-100">
+                        <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase">
+                          Mention team member
+                        </div>
+                        {mentionSuggestions.map((m) => (
+                          <button
+                            key={m.email}
+                            type="button"
+                            onClick={() => handleSelectMention(m.name || m.email.split('@')[0])}
+                            className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-purple-50 dark:hover:bg-zinc-700 text-xs text-slate-800 dark:text-zinc-200 flex items-center justify-between"
+                          >
+                            <span className="font-bold">{m.name || m.email}</span>
+                            <span className="text-[10px] text-slate-400">@{m.name || m.email.split('@')[0]}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    <form onSubmit={handleAddComment} className="flex items-center gap-2">
+                      <div className="relative flex-1">
+                        <input
+                          type="text"
+                          placeholder="Write comment... (type @ to mention a teammate)"
+                          value={commentText}
+                          onChange={handleCommentChange}
+                          className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl pl-3 pr-8 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setCommentText((prev) => prev + '@')}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-purple-600"
+                          title="Mention teammate"
+                        >
+                          <AtSign size={13} />
+                        </button>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={!commentText.trim() || postingComment}
+                        className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white font-bold text-xs shadow-xs transition flex items-center gap-1 shrink-0"
+                      >
+                        <Send size={12} />
+                        <span>Send</span>
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              )}
+
+              {/* ACTIVITY TIMELINE TAB */}
+              {drawerTab === 'activity' && (
+                <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                  {(activeTask.activityLog || []).length === 0 ? (
+                    <p className="text-xs text-slate-400 italic">No activity recorded yet.</p>
+                  ) : (
+                    [...(activeTask.activityLog || [])].reverse().map((act, i) => (
+                      <div
+                        key={i}
+                        className="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-100 dark:border-zinc-800 text-xs flex items-start gap-2.5"
+                      >
+                        <span className="text-xs mt-0.5">📌</span>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-slate-800 dark:text-zinc-200 font-semibold">
+                            <span className="font-bold text-slate-900 dark:text-white">{act.user}</span>{' '}
+                            {act.details || act.action}
+                          </p>
+                          <p className="text-[10px] text-slate-400 mt-0.5">
+                            {new Date(act.timestamp || Date.now()).toLocaleString([], {
+                              month: 'short',
+                              day: 'numeric',
+                              hour: 'numeric',
+                              minute: '2-digit',
+                            })}
+                          </p>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1321,7 +1903,7 @@ export const TeamTodosView = () => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1">
-                  Description & Specifications
+                  Description &amp; Specifications
                 </label>
                 <textarea
                   rows={3}
@@ -1330,6 +1912,33 @@ export const TeamTodosView = () => {
                   placeholder="Add technical requirements, links, or instructions..."
                   className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white outline-none resize-none"
                 />
+              </div>
+
+              {/* Tags / Labels Selector */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1">
+                  Tags &amp; Labels
+                </label>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {PRESET_LABELS.map((lbl) => {
+                    const isSelected = newLabels.some((l) => l.name === lbl.name);
+                    return (
+                      <button
+                        key={lbl.name}
+                        type="button"
+                        onClick={() => toggleCreateLabel(lbl)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 ${
+                          isSelected
+                            ? LABEL_COLOR_CLASSES[lbl.color] + ' shadow-xs ring-1 ring-current'
+                            : 'bg-slate-50 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-700'
+                        }`}
+                      >
+                        <span>#{lbl.name}</span>
+                        {isSelected && <Check size={11} strokeWidth={3} />}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -1386,9 +1995,32 @@ export const TeamTodosView = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1">
-                    Deadline Date
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300">
+                      Due Date
+                    </label>
+                    <div className="flex items-center gap-1 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => setNewDeadline(new Date().toISOString().split('T')[0])}
+                        className="text-purple-600 dark:text-purple-400 hover:underline"
+                      >
+                        Today
+                      </button>
+                      <span>•</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const tomorrow = new Date();
+                          tomorrow.setDate(tomorrow.getDate() + 1);
+                          setNewDeadline(tomorrow.toISOString().split('T')[0]);
+                        }}
+                        className="text-purple-600 dark:text-purple-400 hover:underline"
+                      >
+                        Tmrw
+                      </button>
+                    </div>
+                  </div>
                   <input
                     type="date"
                     value={newDeadline}

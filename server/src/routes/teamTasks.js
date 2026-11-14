@@ -30,7 +30,7 @@ router.get('/:teamId/tasks', async (req, res) => {
 // @desc    Create and assign task to team member
 router.post('/:teamId/tasks', async (req, res) => {
   try {
-    const { title, description, status, priority, deadline, assignedTo, attachments, subtasks } = req.body;
+    const { title, description, status, priority, deadline, dueDate, assignedTo, attachments, subtasks, labels, linkedNotes } = req.body;
     if (!title || !title.trim()) {
       return res.status(400).json({ success: false, message: 'Task title is required.' });
     }
@@ -55,6 +55,8 @@ router.post('/:teamId/tasks', async (req, res) => {
       };
     }
 
+    const targetDeadline = deadline || dueDate;
+
     const newTask = await TeamTask.create({
       team: team._id,
       organization: team.organization || null,
@@ -62,11 +64,21 @@ router.post('/:teamId/tasks', async (req, res) => {
       description: description?.trim() || '',
       status: ['todo', 'in_progress', 'review', 'done'].includes(status) ? status : 'todo',
       priority: ['low', 'medium', 'high', 'urgent'].includes(priority) ? priority : 'medium',
-      deadline: deadline ? new Date(deadline) : null,
+      deadline: targetDeadline ? new Date(targetDeadline) : null,
       createdBy: req.userId,
       assignedTo: assigneeData,
       attachments: attachments || [],
       subtasks: subtasks || [],
+      labels: labels || [],
+      linkedNotes: linkedNotes || [],
+      activityLog: [
+        {
+          action: 'created',
+          user: req.user.name,
+          details: `Created task "${title.trim()}"`,
+          timestamp: new Date(),
+        },
+      ],
     });
 
     await logActivity({
@@ -85,23 +97,48 @@ router.post('/:teamId/tasks', async (req, res) => {
 });
 
 // @route   PUT /api/teams/:teamId/tasks/:taskId
-// @desc    Update task details (status, assignee, priority, deadline, attachments, subtasks)
+// @desc    Update task details (status, assignee, priority, deadline, attachments, subtasks, labels, linkedNotes)
 router.put('/:teamId/tasks/:taskId', async (req, res) => {
   try {
-    const { title, description, status, priority, deadline, assignedTo, attachments, subtasks } = req.body;
+    const { title, description, status, priority, deadline, dueDate, assignedTo, attachments, subtasks, labels, linkedNotes, timeSpentMinutes } = req.body;
     const task = await TeamTask.findOne({ _id: req.params.taskId, team: req.params.teamId });
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
 
     const previousStatus = task.status;
+    const previousAssigneeEmail = task.assignedTo?.email;
 
     if (title) task.title = title.trim();
     if (description !== undefined) task.description = description.trim();
-    if (status) task.status = status;
+    if (status && status !== task.status) {
+      task.status = status;
+      task.activityLog.push({
+        action: 'status_change',
+        user: req.user.name,
+        details: `Moved to ${status.replace('_', ' ').toUpperCase()}`,
+        timestamp: new Date(),
+      });
+    }
     if (priority) task.priority = priority;
-    if (deadline !== undefined) task.deadline = deadline ? new Date(deadline) : null;
-    if (assignedTo !== undefined) task.assignedTo = assignedTo;
+
+    const targetDeadline = deadline !== undefined ? deadline : dueDate;
+    if (targetDeadline !== undefined) task.deadline = targetDeadline ? new Date(targetDeadline) : null;
+
+    if (assignedTo !== undefined) {
+      task.assignedTo = assignedTo;
+      if (assignedTo?.email !== previousAssigneeEmail) {
+        task.activityLog.push({
+          action: 'assignee_change',
+          user: req.user.name,
+          details: `Assigned to ${assignedTo?.name || 'Unassigned'}`,
+          timestamp: new Date(),
+        });
+      }
+    }
     if (attachments !== undefined) task.attachments = attachments;
     if (subtasks !== undefined) task.subtasks = subtasks;
+    if (labels !== undefined) task.labels = labels;
+    if (linkedNotes !== undefined) task.linkedNotes = linkedNotes;
+    if (timeSpentMinutes !== undefined) task.timeSpentMinutes = Number(timeSpentMinutes);
 
     await task.save();
 
@@ -119,6 +156,64 @@ router.put('/:teamId/tasks/:taskId', async (req, res) => {
     return res.json({ success: true, data: task, message: 'Task updated successfully.' });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Failed to update task.' });
+  }
+});
+
+// @route   POST /api/teams/:teamId/tasks/:taskId/log-time
+// @desc    Log focus session time to a task
+router.post('/:teamId/tasks/:taskId/log-time', async (req, res) => {
+  try {
+    const { minutes } = req.body;
+    const mins = Math.max(1, Number(minutes) || 0);
+
+    const task = await TeamTask.findOne({ _id: req.params.taskId, team: req.params.teamId });
+    if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
+
+    task.timeSpentMinutes = (task.timeSpentMinutes || 0) + mins;
+    task.activityLog.push({
+      action: 'focus_time',
+      user: req.user.name,
+      details: `Logged ${mins}m deep work session ⏱️`,
+      timestamp: new Date(),
+    });
+
+    await task.save();
+
+    return res.json({ success: true, data: task, message: `Logged ${mins}m focus time.` });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to log focus time.' });
+  }
+});
+
+// @route   POST /api/teams/:teamId/tasks/:taskId/link-note
+// @desc    Link a team note / spec to a task
+router.post('/:teamId/tasks/:taskId/link-note', async (req, res) => {
+  try {
+    const { noteId, title } = req.body;
+    if (!noteId) return res.status(400).json({ success: false, message: 'noteId is required' });
+
+    const task = await TeamTask.findOne({ _id: req.params.taskId, team: req.params.teamId });
+    if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
+
+    const alreadyLinked = task.linkedNotes.some((n) => String(n.noteId) === String(noteId));
+    if (!alreadyLinked) {
+      task.linkedNotes.push({
+        noteId,
+        title: title || 'Linked Note',
+        linkedAt: new Date(),
+      });
+      task.activityLog.push({
+        action: 'note_linked',
+        user: req.user.name,
+        details: `Linked document "${title || 'Note'}" 📝`,
+        timestamp: new Date(),
+      });
+      await task.save();
+    }
+
+    return res.json({ success: true, data: task, message: 'Note linked to task.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to link note.' });
   }
 });
 

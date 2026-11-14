@@ -1291,20 +1291,38 @@ export const NotesPage = () => {
     if (!activeNote) return;
     sounds.playClick();
     try {
-      const res = await api.createTodo({
-        title: activeNote.title || 'Untitled Note Task',
-        category: activeNote.category || 'General',
-        priority: 'high',
-        linkedNoteId: activeNote._id,
-        notes: `Created from Note: "${activeNote.title}"`,
-      });
+      if (isTeamWorkspace && selectedTeamId) {
+        const res = await api.createTeamTask(selectedTeamId, {
+          title: activeNote.title || 'Untitled Spec Task',
+          description: `Living Spec created from Team Note: "${activeNote.title}"`,
+          priority: 'high',
+          status: 'todo',
+          linkedNotes: [{ noteId: activeNote._id, title: activeNote.title || 'Document Spec' }],
+          labels: [{ name: 'Spec', color: 'indigo' }],
+        });
 
-      if (res.data?._id) {
-        sounds.playSuccess();
-        confetti({ particleCount: 35, spread: 60, origin: { y: 0.7 } });
-        toast(`Task created in Kanban: "${activeNote.title}"! 🚀`, 'success');
-        window.dispatchEvent(new CustomEvent('seyal_todos_updated'));
-        window.dispatchEvent(new CustomEvent('seyal_dashboard_updated'));
+        if (res.data?._id) {
+          sounds.playSuccess();
+          confetti({ particleCount: 35, spread: 60, origin: { y: 0.7 } });
+          toast(`Task created on Team Kanban: "${activeNote.title}"! 🚀`, 'success');
+          window.dispatchEvent(new CustomEvent('seyal_team_tasks_updated'));
+        }
+      } else {
+        const res = await api.createTodo({
+          title: activeNote.title || 'Untitled Note Task',
+          category: activeNote.category || 'General',
+          priority: 'high',
+          linkedNoteId: activeNote._id,
+          notes: `Created from Note: "${activeNote.title}"`,
+        });
+
+        if (res.data?._id) {
+          sounds.playSuccess();
+          confetti({ particleCount: 35, spread: 60, origin: { y: 0.7 } });
+          toast(`Task created in Kanban: "${activeNote.title}"! 🚀`, 'success');
+          window.dispatchEvent(new CustomEvent('seyal_todos_updated'));
+          window.dispatchEvent(new CustomEvent('seyal_dashboard_updated'));
+        }
       }
     } catch (err) {
       toast('Failed to create task from note', 'error');

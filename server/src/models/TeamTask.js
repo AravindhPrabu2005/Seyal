@@ -76,6 +76,55 @@ const subtaskSchema = new mongoose.Schema(
   { _id: true }
 );
 
+const labelSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true },
+    color: { type: String, default: 'indigo' },
+  },
+  { _id: false }
+);
+
+const linkedNoteSchema = new mongoose.Schema(
+  {
+    noteId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Note',
+      required: true,
+    },
+    title: {
+      type: String,
+      default: 'Linked Note',
+    },
+    linkedAt: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { _id: true }
+);
+
+const activityLogSchema = new mongoose.Schema(
+  {
+    action: {
+      type: String,
+      required: true,
+    },
+    user: {
+      type: String,
+      default: 'Team Member',
+    },
+    details: {
+      type: String,
+      default: '',
+    },
+    timestamp: {
+      type: Date,
+      default: Date.now,
+    },
+  },
+  { _id: true }
+);
+
 const teamTaskSchema = new mongoose.Schema(
   {
     team: {
@@ -142,6 +191,13 @@ const teamTaskSchema = new mongoose.Schema(
     },
     attachments: [attachmentSchema],
     subtasks: [subtaskSchema],
+    labels: [labelSchema],
+    linkedNotes: [linkedNoteSchema],
+    timeSpentMinutes: {
+      type: Number,
+      default: 0,
+    },
+    activityLog: [activityLogSchema],
     comments: [commentSchema],
   },
   {

@@ -40,6 +40,7 @@ export const FocusTimerPage = () => {
   // Connected Task from Kanban (Connected App Bridge)
   const [linkedTaskId, setLinkedTaskId] = useState(null);
   const [linkedTaskTitle, setLinkedTaskTitle] = useState('');
+  const [linkedTeamId, setLinkedTeamId] = useState(null);
   const [taskCompleted, setTaskCompleted] = useState(false);
 
   // Sync tab & linked task with URL query parameter
@@ -54,6 +55,9 @@ export const FocusTimerPage = () => {
 
     const tid = params.get('taskId');
     const ttitle = params.get('taskTitle');
+    const tTeam = params.get('teamId');
+    if (tTeam) setLinkedTeamId(tTeam);
+
     if (tid && ttitle) {
       setLinkedTaskId(tid);
       const decoded = decodeURIComponent(ttitle);
@@ -144,14 +148,20 @@ export const FocusTimerPage = () => {
       // If connected to a Kanban task, log minutes to the task directly!
       if (linkedTaskId && mode === 'work') {
         try {
-          const todosRes = await api.getTodos();
-          const target = (todosRes.data || []).find((t) => t._id === linkedTaskId);
-          if (target) {
-            const updatedMins = (target.focusMinutes || 0) + durationMinutes;
-            await api.updateTodo(linkedTaskId, { focusMinutes: updatedMins, status: 'in_progress' });
-            window.dispatchEvent(new CustomEvent('seyal_todos_updated'));
-            window.dispatchEvent(new CustomEvent('seyal_dashboard_updated'));
-            toast(`Logged ${durationMinutes} mins of focus to "${linkedTaskTitle}"! ⏱️`, 'success');
+          if (linkedTeamId) {
+            await api.logTeamTaskFocusTime(linkedTeamId, linkedTaskId, durationMinutes);
+            window.dispatchEvent(new CustomEvent('seyal_team_tasks_updated'));
+            toast(`Logged ${durationMinutes} mins of deep focus to Team Task "${linkedTaskTitle}"! ⏱️`, 'success');
+          } else {
+            const todosRes = await api.getTodos();
+            const target = (todosRes.data || []).find((t) => t._id === linkedTaskId);
+            if (target) {
+              const updatedMins = (target.focusMinutes || 0) + durationMinutes;
+              await api.updateTodo(linkedTaskId, { focusMinutes: updatedMins, status: 'in_progress' });
+              window.dispatchEvent(new CustomEvent('seyal_todos_updated'));
+              window.dispatchEvent(new CustomEvent('seyal_dashboard_updated'));
+              toast(`Logged ${durationMinutes} mins of focus to "${linkedTaskTitle}"! ⏱️`, 'success');
+            }
           }
         } catch (taskErr) {
           console.error('Failed to update task focus time:', taskErr);

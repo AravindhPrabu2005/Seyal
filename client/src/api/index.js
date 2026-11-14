@@ -206,6 +206,8 @@ export const api = {
   deleteTeamTask: (teamId, taskId) => request(`/teams/${teamId}/tasks/${taskId}`, { method: 'DELETE' }),
   addTaskComment: (teamId, taskId, content) => request(`/teams/${teamId}/tasks/${taskId}/comments`, { method: 'POST', body: JSON.stringify({ content }) }),
   deleteTaskComment: (teamId, taskId, commentId) => request(`/teams/${teamId}/tasks/${taskId}/comments/${commentId}`, { method: 'DELETE' }),
+  logTeamTaskFocusTime: (teamId, taskId, minutes) => request(`/teams/${teamId}/tasks/${taskId}/log-time`, { method: 'POST', body: JSON.stringify({ minutes }) }),
+  linkNoteToTeamTask: (teamId, taskId, noteId, title) => request(`/teams/${teamId}/tasks/${taskId}/link-note`, { method: 'POST', body: JSON.stringify({ noteId, title }) }),
 
   // Announcements (Team & Org Broadcasts)
   getAnnouncements: (params = {}) => {

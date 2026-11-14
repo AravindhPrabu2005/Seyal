@@ -1614,12 +1614,14 @@ ${agendaList}
                   <button
                     type="button"
                     onClick={() => {
+                      const tId = selectedEvent.taskId;
                       setSelectedEvent(null);
-                      navigate('/todos');
+                      navigate(tId ? `/todos?id=${tId}` : '/todos');
                     }}
-                    className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold"
+                    className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition flex items-center gap-1 shadow-sm hover:shadow"
                   >
-                    Open To-Do Board →
+                    <span>Open Task on Kanban</span>
+                    <span>→</span>
                   </button>
                 </div>
               )}
