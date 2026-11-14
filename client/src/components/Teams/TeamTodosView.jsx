@@ -35,6 +35,9 @@ import {
   Zap,
   History,
   AtSign,
+  List as ListIcon,
+  CalendarRange,
+  ChevronLeft,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { api } from '../../api';
@@ -42,6 +45,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { sounds } from '../../utils/audio';
+import { localDb } from '../../utils/localDb';
 
 const COLUMNS = [
   {
@@ -170,7 +174,7 @@ export const TeamTodosView = () => {
   const { activeTeamId, activeTeam } = useWorkspace();
   const { toast } = useNotification();
 
-  // Instant 0ms cache loading: render tasks from localStorage immediately
+  // Instant 0ms cache loading: render tasks from localStorage & IndexedDB immediately
   const [tasks, setTasks] = useState(() => {
     try {
       const tid = activeTeamId || (typeof window !== 'undefined' ? localStorage.getItem('seyal_active_team_id') : null);
@@ -181,6 +185,20 @@ export const TeamTodosView = () => {
     } catch (e) {}
     return [];
   });
+
+  // Enterprise IndexedDB async hydration (handles thousands of records)
+  useEffect(() => {
+    const tid = activeTeamId || (typeof window !== 'undefined' ? localStorage.getItem('seyal_active_team_id') : null);
+    if (tid) {
+      localDb.get(`seyal_team_tasks_${tid}`).then((cached) => {
+        if (cached && Array.isArray(cached) && cached.length > 0) {
+          setTasks((prev) => (prev.length === 0 ? cached : prev));
+          setLoading(false);
+        }
+      });
+    }
+  }, [activeTeamId]);
+
   const [loading, setLoading] = useState(() => {
     try {
       const tid = activeTeamId || (typeof window !== 'undefined' ? localStorage.getItem('seyal_active_team_id') : null);
@@ -190,6 +208,23 @@ export const TeamTodosView = () => {
     } catch (e) {}
     return true;
   });
+
+  // View mode switcher: 'board' | 'timeline' | 'list'
+  const [viewMode, setViewMode] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('seyal_todos_view_mode') || 'board';
+    }
+    return 'board';
+  });
+  const [timelineOffsetDays, setTimelineOffsetDays] = useState(0);
+
+  const handleSetViewMode = (mode) => {
+    sounds.playClick();
+    setViewMode(mode);
+    try {
+      localStorage.setItem('seyal_todos_view_mode', mode);
+    } catch (e) {}
+  };
 
   // Available Team Notes for Living Spec Linking
   const [teamNotes, setTeamNotes] = useState([]);
@@ -386,6 +421,7 @@ export const TeamTodosView = () => {
       try {
         localStorage.setItem(`seyal_team_tasks_${tid}`, JSON.stringify(data));
       } catch (e) {}
+      localDb.set(`seyal_team_tasks_${tid}`, data);
     } catch (err) {
       console.warn('Failed to fetch team tasks:', err);
     } finally {
@@ -480,6 +516,78 @@ export const TeamTodosView = () => {
       return true;
     });
   }, [tasks, search, selectedMemberFilter, priorityFilter, labelFilter, user]);
+
+  // 14-day rolling timeline sprint window
+  const TIMELINE_DAYS_COUNT = 14;
+  const timelineDays = useMemo(() => {
+    const days = [];
+    const base = new Date();
+    base.setHours(0, 0, 0, 0);
+    base.setDate(base.getDate() - 3 + timelineOffsetDays);
+    for (let i = 0; i < TIMELINE_DAYS_COUNT; i++) {
+      const d = new Date(base);
+      d.setDate(base.getDate() + i);
+      days.push(d);
+    }
+    return days;
+  }, [timelineOffsetDays]);
+
+  const timelineStartMs = timelineDays[0]?.getTime() || 0;
+  const timelineEndMs = (timelineDays[timelineDays.length - 1]?.getTime() || 0) + 24 * 60 * 60 * 1000;
+  const timelineTotalMs = Math.max(1, timelineEndMs - timelineStartMs);
+
+  const todayMidnight = useMemo(() => {
+    const t = new Date();
+    t.setHours(0, 0, 0, 0);
+    return t.getTime();
+  }, []);
+
+  const todayPct = useMemo(() => {
+    const now = Date.now();
+    if (now < timelineStartMs || now > timelineEndMs) return null;
+    return Math.max(0, Math.min(100, ((now - timelineStartMs) / timelineTotalMs) * 100));
+  }, [timelineStartMs, timelineEndMs, timelineTotalMs]);
+
+  const getTaskTimelineMetrics = (task) => {
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    const createdMs = task.createdAt ? new Date(task.createdAt).getTime() : now.getTime();
+    const deadlineMs = task.deadline ? new Date(task.deadline).getTime() : (createdMs + 2 * 24 * 60 * 60 * 1000);
+
+    const startMs = Math.min(createdMs, deadlineMs);
+    const endMs = Math.max(createdMs, deadlineMs) + 24 * 60 * 60 * 1000;
+
+    if (endMs < timelineStartMs || startMs > timelineEndMs) {
+      return null;
+    }
+
+    const clampedStart = Math.max(timelineStartMs, startMs);
+    const clampedEnd = Math.min(timelineEndMs, endMs);
+
+    const left = ((clampedStart - timelineStartMs) / timelineTotalMs) * 100;
+    const width = Math.max(3.5, ((clampedEnd - clampedStart) / timelineTotalMs) * 100);
+
+    return {
+      left: Math.max(0, Math.min(96, left)),
+      width: Math.max(3.5, Math.min(100 - left, width)),
+      isOverdue: task.status !== 'done' && deadlineMs < now.getTime(),
+      hasNoDeadline: !task.deadline,
+    };
+  };
+
+  const getTimelineBarColor = (status) => {
+    switch (status) {
+      case 'done':
+        return 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white shadow-emerald-500/20';
+      case 'in_progress':
+        return 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white shadow-purple-500/20';
+      case 'review':
+        return 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-amber-500/20';
+      case 'todo':
+      default:
+        return 'bg-gradient-to-r from-slate-600 to-slate-700 dark:from-zinc-700 dark:to-zinc-800 text-white shadow-slate-500/10';
+    }
+  };
 
   // Create Task Handler
   const handleCreateTask = async (e) => {
@@ -983,6 +1091,49 @@ export const TeamTodosView = () => {
             ))}
           </select>
 
+          {/* View Switcher: Board | Timeline | List */}
+          <div className="flex items-center p-1 bg-slate-100 dark:bg-zinc-800 rounded-2xl border border-slate-200/80 dark:border-zinc-700/80">
+            <button
+              type="button"
+              onClick={() => handleSetViewMode('board')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+                viewMode === 'board'
+                  ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
+                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Kanban Board View"
+            >
+              <LayoutGrid size={13} />
+              <span className="hidden md:inline">Board</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSetViewMode('timeline')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+                viewMode === 'timeline'
+                  ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
+                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Timeline / Gantt View"
+            >
+              <CalendarRange size={13} />
+              <span className="hidden md:inline">Timeline</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSetViewMode('list')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+                viewMode === 'list'
+                  ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
+                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Linear List View"
+            >
+              <ListIcon size={13} />
+              <span className="hidden md:inline">List</span>
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={() => {
@@ -997,7 +1148,8 @@ export const TeamTodosView = () => {
         </div>
       </div>
 
-      {/* 3. DEDICATED KANBAN BOARD (4 COLUMNS) */}
+      {/* 3A. DEDICATED KANBAN BOARD (4 COLUMNS) */}
+      {viewMode === 'board' && (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
         {COLUMNS.map((col) => {
           const colTasks = filteredTasks.filter((t) => t.status === col.id);
@@ -1367,6 +1519,385 @@ export const TeamTodosView = () => {
           );
         })}
       </div>
+      )}
+
+      {/* 3B. DEDICATED TIMELINE / GANTT VIEW */}
+      {viewMode === 'timeline' && (
+        <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-sm overflow-hidden flex flex-col space-y-3 p-4">
+          {/* Timeline Navigation Header */}
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-zinc-800">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold">
+                <CalendarRange size={16} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                    {timelineDays[0]?.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} –{' '}
+                    {timelineDays[timelineDays.length - 1]?.toLocaleDateString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })}
+                  </h3>
+                  <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300">
+                    14-Day Sprint Window
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 dark:text-zinc-500">
+                  Interactive Gantt chart: horizontal duration bars from creation to deadline
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 self-end sm:self-auto">
+              <button
+                type="button"
+                onClick={() => setTimelineOffsetDays((prev) => prev - 7)}
+                className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-bold transition flex items-center gap-1"
+                title="Shift 7 days earlier"
+              >
+                <ChevronLeft size={14} />
+                <span>Prev 7d</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTimelineOffsetDays(0)}
+                className={`h-8 px-3 rounded-xl border text-xs font-bold transition ${
+                  timelineOffsetDays === 0
+                    ? 'bg-purple-50 dark:bg-purple-950/60 border-purple-200 dark:border-purple-800 text-purple-700 dark:text-purple-300'
+                    : 'border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                }`}
+                title="Reset to today"
+              >
+                Today
+              </button>
+              <button
+                type="button"
+                onClick={() => setTimelineOffsetDays((prev) => prev + 7)}
+                className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-bold transition flex items-center gap-1"
+                title="Shift 7 days later"
+              >
+                <span>Next 7d</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
+          </div>
+
+          {/* Timeline Grid */}
+          <div className="overflow-x-auto min-w-full">
+            <div className="min-w-[900px] flex flex-col">
+              {/* Day Headers Row */}
+              <div className="flex items-center border-b border-slate-200 dark:border-zinc-800 pb-2">
+                <div className="w-72 shrink-0 px-3 font-extrabold text-[11px] uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                  Task & Assignee
+                </div>
+                <div className="flex-1 flex items-center">
+                  {timelineDays.map((d, idx) => {
+                    const isToday = d.getTime() === todayMidnight;
+                    const isWeekend = d.getDay() === 0 || d.getDay() === 6;
+                    return (
+                      <div
+                        key={idx}
+                        className={`flex-1 text-center py-1 px-0.5 border-l border-slate-100 dark:border-zinc-800/80 ${
+                          isWeekend ? 'bg-slate-50/50 dark:bg-zinc-800/20' : ''
+                        }`}
+                      >
+                        <span className="block text-[10px] font-bold text-slate-400 dark:text-zinc-500 uppercase">
+                          {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
+                        </span>
+                        <span
+                          className={`inline-block text-xs font-extrabold px-1.5 py-0.5 rounded-lg ${
+                            isToday
+                              ? 'bg-purple-600 text-white shadow-xs'
+                              : 'text-slate-700 dark:text-zinc-300'
+                          }`}
+                        >
+                          {d.getDate()}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Task Rows */}
+              <div className="divide-y divide-slate-100 dark:divide-zinc-800/60 relative">
+                {/* Vertical "Today" Marker Line across all rows */}
+                {todayPct !== null && (
+                  <div
+                    style={{ left: `calc(18rem + ${todayPct * 0.01} * (100% - 18rem))` }}
+                    className="absolute top-0 bottom-0 w-0.5 bg-purple-500/70 dark:bg-purple-400/70 z-10 pointer-events-none"
+                  >
+                    <span className="absolute -top-3 -translate-x-1/2 px-1 py-0.2 rounded text-[8px] font-black uppercase bg-purple-600 text-white shadow-2xs">
+                      Today
+                    </span>
+                  </div>
+                )}
+
+                {filteredTasks.length === 0 ? (
+                  <div className="py-16 text-center text-xs text-slate-400 dark:text-zinc-500 space-y-1">
+                    <p className="font-bold text-slate-600 dark:text-zinc-300">No tasks match your filters</p>
+                    <p className="text-[11px]">Add a new task or adjust your search and assignee filters.</p>
+                  </div>
+                ) : (
+                  filteredTasks.map((task) => {
+                    const metrics = getTaskTimelineMetrics(task);
+                    const isDone = task.status === 'done';
+
+                    return (
+                      <div
+                        key={task._id}
+                        className="flex items-center min-h-[46px] hover:bg-slate-50/70 dark:hover:bg-zinc-800/40 transition group"
+                      >
+                        {/* Left Info Column */}
+                        <div
+                          onClick={() => setActiveTaskId(task._id)}
+                          className="w-72 shrink-0 px-3 py-1 flex items-center justify-between gap-2 cursor-pointer border-r border-slate-100 dark:border-zinc-800/80"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span
+                              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                                task.status === 'done'
+                                  ? 'bg-emerald-500'
+                                  : task.status === 'in_progress'
+                                  ? 'bg-purple-500'
+                                  : task.status === 'review'
+                                  ? 'bg-amber-500'
+                                  : 'bg-slate-400'
+                              }`}
+                            />
+                            <span
+                              className={`text-xs font-bold truncate ${
+                                isDone
+                                  ? 'line-through text-slate-400 dark:text-zinc-500'
+                                  : 'text-slate-800 dark:text-zinc-200 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition'
+                              }`}
+                            >
+                              {task.title}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {task.assignedTo?.email && (
+                              <div
+                                className="w-5 h-5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 flex items-center justify-center font-bold text-[9px]"
+                                title={`Assigned to: ${task.assignedTo.name || task.assignedTo.email}`}
+                              >
+                                {(task.assignedTo.name || task.assignedTo.email).slice(0, 1).toUpperCase()}
+                              </div>
+                            )}
+                            <span
+                              className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase ${
+                                task.priority === 'urgent'
+                                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                                  : task.priority === 'high'
+                                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                                  : 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400'
+                              }`}
+                            >
+                              {task.priority || 'med'}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Right Timeline Duration Track */}
+                        <div className="flex-1 relative h-9 flex items-center px-1">
+                          {/* Grid Column Backgrounds */}
+                          <div className="absolute inset-0 flex pointer-events-none">
+                            {timelineDays.map((d, i) => (
+                              <div
+                                key={i}
+                                className="flex-1 border-l border-slate-100/80 dark:border-zinc-800/40 h-full"
+                              />
+                            ))}
+                          </div>
+
+                          {/* Gantt Bar */}
+                          {metrics ? (
+                            <div
+                              onClick={() => setActiveTaskId(task._id)}
+                              style={{
+                                left: `${metrics.left}%`,
+                                width: `${metrics.width}%`,
+                              }}
+                              className={`absolute h-7 rounded-xl px-2.5 flex items-center justify-between text-xs font-bold shadow-sm cursor-pointer transition hover:brightness-110 hover:scale-[1.01] z-20 ${getTimelineBarColor(
+                                task.status
+                              )} ${metrics.isOverdue ? 'ring-2 ring-rose-500 ring-offset-1 dark:ring-offset-zinc-900' : ''}`}
+                              title={`${task.title} • Status: ${task.status} • Due: ${
+                                task.deadline ? new Date(task.deadline).toLocaleDateString() : 'No deadline'
+                              } (Click to open)`}
+                            >
+                              <span className="truncate text-[11px] leading-tight font-extrabold flex items-center gap-1.5 min-w-0">
+                                {isDone && <Check size={11} strokeWidth={3} className="shrink-0" />}
+                                <span className="truncate">{task.title}</span>
+                              </span>
+                              {metrics.isOverdue && (
+                                <span className="shrink-0 text-[9px] font-black uppercase px-1 rounded bg-rose-500 text-white ml-1">
+                                  Overdue
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <div
+                              onClick={() => setActiveTaskId(task._id)}
+                              className="text-[10px] text-slate-400 dark:text-zinc-500 italic pl-3 cursor-pointer hover:underline"
+                            >
+                              Outside current 14d window •{' '}
+                              {task.deadline ? `Due ${new Date(task.deadline).toLocaleDateString()}` : 'No date'}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3C. LINEAR-STYLE LIST VIEW */}
+      {viewMode === 'list' && (
+        <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-sm overflow-hidden flex flex-col divide-y divide-slate-100 dark:divide-zinc-800">
+          {/* Table Header */}
+          <div className="px-4 py-3 bg-slate-50/70 dark:bg-zinc-800/40 flex items-center justify-between text-[11px] font-extrabold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+            <div className="flex items-center gap-4 flex-1">
+              <span className="w-28">Status</span>
+              <span className="flex-1">Task Title</span>
+            </div>
+            <div className="flex items-center gap-6 shrink-0">
+              <span className="w-24">Assignee</span>
+              <span className="w-20">Priority</span>
+              <span className="w-24">Due Date</span>
+              <span className="w-20 text-right">Subtasks</span>
+            </div>
+          </div>
+
+          {filteredTasks.length === 0 ? (
+            <div className="py-16 text-center text-xs text-slate-400 dark:text-zinc-500 space-y-1">
+              <p className="font-bold text-slate-600 dark:text-zinc-300">No tasks match your filters</p>
+              <p className="text-[11px]">Add a new task or adjust your search and filters.</p>
+            </div>
+          ) : (
+            filteredTasks.map((task) => {
+              const isDone = task.status === 'done';
+              const subtasks = task.subtasks || [];
+              const completedSubtasks = subtasks.filter((s) => s.completed).length;
+
+              return (
+                <div
+                  key={task._id}
+                  onClick={() => setActiveTaskId(task._id)}
+                  className="px-4 py-3 flex items-center justify-between hover:bg-slate-50/80 dark:hover:bg-zinc-800/50 transition cursor-pointer group"
+                >
+                  <div className="flex items-center gap-4 flex-1 min-w-0 pr-4">
+                    {/* Status Badge */}
+                    <span
+                      className={`w-28 shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold ${
+                        task.status === 'done'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                          : task.status === 'in_progress'
+                          ? 'bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300'
+                          : task.status === 'review'
+                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                          : 'bg-slate-100 text-slate-700 dark:bg-zinc-800 dark:text-zinc-300'
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full ${
+                          task.status === 'done'
+                            ? 'bg-emerald-500'
+                            : task.status === 'in_progress'
+                            ? 'bg-purple-500'
+                            : task.status === 'review'
+                            ? 'bg-amber-500'
+                            : 'bg-slate-400'
+                        }`}
+                      />
+                      <span>{(task.status || 'todo').replace('_', ' ').toUpperCase()}</span>
+                    </span>
+
+                    {/* Title & Tags */}
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`text-xs font-bold truncate ${
+                          isDone
+                            ? 'line-through text-slate-400 dark:text-zinc-500'
+                            : 'text-slate-800 dark:text-zinc-200 group-hover:text-purple-600 dark:group-hover:text-purple-400 transition'
+                        }`}
+                      >
+                        {task.title}
+                      </p>
+                      {(task.labels || []).length > 0 && (
+                        <div className="flex items-center gap-1 mt-0.5">
+                          {task.labels.map((lbl, idx) => (
+                            <span
+                              key={idx}
+                              className="text-[9px] font-extrabold px-1.5 py-0.2 rounded-md bg-purple-50 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300"
+                            >
+                              #{lbl.name}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-6 shrink-0 text-xs">
+                    {/* Assignee */}
+                    <div className="w-24 truncate text-slate-600 dark:text-zinc-300 font-semibold text-[11px] flex items-center gap-1.5">
+                      {task.assignedTo?.email ? (
+                        <>
+                          <div className="w-5 h-5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 flex items-center justify-center font-bold text-[9px] shrink-0">
+                            {(task.assignedTo.name || task.assignedTo.email).slice(0, 1).toUpperCase()}
+                          </div>
+                          <span className="truncate">
+                            {task.assignedTo.name || task.assignedTo.email.split('@')[0]}
+                          </span>
+                        </>
+                      ) : (
+                        <span className="text-slate-400 italic">Unassigned</span>
+                      )}
+                    </div>
+
+                    {/* Priority */}
+                    <span
+                      className={`w-20 text-center px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase ${
+                        task.priority === 'urgent'
+                          ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                          : task.priority === 'high'
+                          ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                          : 'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-400'
+                      }`}
+                    >
+                      {task.priority || 'medium'}
+                    </span>
+
+                    {/* Due Date */}
+                    <div className="w-24 text-[11px] font-semibold text-slate-500 dark:text-zinc-400">
+                      {task.deadline ? (
+                        new Date(task.deadline).toLocaleDateString(undefined, {
+                          month: 'short',
+                          day: 'numeric',
+                        })
+                      ) : (
+                        <span className="text-slate-300 dark:text-zinc-600">—</span>
+                      )}
+                    </div>
+
+                    {/* Subtasks Progress */}
+                    <div className="w-20 text-right text-[11px] font-bold text-slate-500 dark:text-zinc-400">
+                      {subtasks.length > 0 ? `${completedSubtasks}/${subtasks.length}` : '—'}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+      )}
 
       {/* 4. CENTER TASK DETAILS & DISCUSSION MODAL */}
       {activeTask && (

@@ -1412,6 +1412,71 @@ export const NotesPage = () => {
     }
   };
 
+  // Connected App Bridge: Convert Highlighted Selection to Live Task & Embed
+  const handleConvertSelectionToTask = async () => {
+    sounds.playClick();
+    const sel = window.getSelection();
+    const selectedText = sel ? sel.toString().trim() : '';
+    if (!selectedText) {
+      toast('Please highlight some text first to convert to task', 'warning');
+      return;
+    }
+
+    try {
+      let createdTask = null;
+      let isTeam = false;
+
+      if (isTeamWorkspace && selectedTeamId) {
+        isTeam = true;
+        const res = await api.createTeamTask(selectedTeamId, {
+          title: selectedText,
+          description: `Extracted from note: "${activeNote?.title || 'Document'}"`,
+          priority: 'high',
+          status: 'todo',
+          linkedNotes: activeNote ? [{ noteId: activeNote._id, title: activeNote.title || 'Document' }] : [],
+          labels: [{ name: 'ActionItem', color: 'indigo' }],
+        });
+        createdTask = res.data;
+      } else {
+        const res = await api.createTodo({
+          title: selectedText,
+          category: activeNote?.category || 'General',
+          priority: 'high',
+          linkedNoteId: activeNote?._id,
+          notes: `Extracted from note: "${activeNote?.title || 'Document'}"`,
+        });
+        createdTask = res.data;
+      }
+
+      if (createdTask && createdTask._id) {
+        sounds.playSuccess();
+        confetti({ particleCount: 30, spread: 50, origin: { y: 0.6 } });
+        toast(`Task created: "${selectedText}"! 🚀`, 'success');
+
+        const taskId = createdTask._id;
+        const taskTitle = (createdTask.title || selectedText).replace(/"/g, '&quot;');
+        const taskEmbedHtml = `<div class="interactive-task-embed my-3 p-3 rounded-2xl border border-indigo-200/90 dark:border-indigo-900/70 bg-gradient-to-r from-indigo-50/60 via-white to-purple-50/40 dark:from-indigo-950/40 dark:via-zinc-900/70 dark:to-purple-950/30 shadow-xs flex items-center justify-between gap-3 group select-none" data-task-embed="true" data-task-id="${taskId}" data-task-completed="false" contenteditable="false"><div class="flex items-center gap-3 min-w-0"><button type="button" data-action="toggle-task-embed" data-task-id="${taskId}" class="task-checkbox-btn w-5 h-5 rounded-lg border-2 border-slate-300 dark:border-zinc-600 hover:border-purple-500 flex items-center justify-center transition bg-white dark:bg-zinc-800 text-transparent font-black text-xs hover:scale-105 active:scale-95" title="Toggle task completion">✓</button><div class="min-w-0"><div class="flex items-center gap-2"><span class="task-title-text text-xs font-bold text-slate-800 dark:text-zinc-200 truncate">${taskTitle}</span><span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800">High</span></div><div class="flex items-center gap-2 text-[10px] text-slate-400 dark:text-zinc-500 mt-0.5"><span>${isTeam ? '👥 Team Task' : '👤 Personal Task'}</span><span>• Live Connected Embed</span></div></div></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" data-action="open-task-modal" data-task-id="${taskId}" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white/90 dark:bg-zinc-800/90 border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:text-purple-600 hover:border-purple-300 transition shadow-2xs">Open ↗</button></div></div>&nbsp;`;
+
+        if (savedRangeRef.current) {
+          restoreSelection();
+        }
+        document.execCommand('insertHTML', false, taskEmbedHtml);
+        setSelectionBubble((prev) => ({ ...prev, visible: false }));
+
+        if (editorRef.current) {
+          updateActiveNoteField('content', editorRef.current.innerHTML);
+        }
+
+        window.dispatchEvent(new CustomEvent('seyal_todos_updated'));
+        window.dispatchEvent(new CustomEvent('seyal_team_tasks_updated'));
+        window.dispatchEvent(new CustomEvent('seyal_dashboard_updated'));
+      }
+    } catch (err) {
+      console.error(err);
+      toast('Failed to create task from selection', 'error');
+    }
+  };
+
   // Slash Command Selection Handler
   const handleSelectSlashCommand = (item) => {
     sounds.playClick();
@@ -1509,6 +1574,18 @@ export const NotesPage = () => {
           setLinkPicker({
             visible: true,
             type: 'task',
+            position: coords,
+            query: '',
+            selectedIndex: 0,
+          });
+        }
+        break;
+      case 'task_embed':
+        {
+          const coords = getCursorCoordinates() || { x: 300, y: 220 };
+          setLinkPicker({
+            visible: true,
+            type: 'task_embed',
             position: coords,
             query: '',
             selectedIndex: 0,
@@ -2056,6 +2133,7 @@ export const NotesPage = () => {
 
   const handleSelectTaskMention = (targetTask) => {
     sounds.playClick();
+    const isEmbedMode = linkPicker.type === 'task_embed';
     setLinkPicker({ visible: false, type: 'task', position: null, query: '', selectedIndex: 0 });
     if (editorRef.current) {
       editorRef.current.focus();
@@ -2075,12 +2153,24 @@ export const NotesPage = () => {
         }
       }
     }
-    const pill = `<span data-task-id="${targetTask._id}" class="task-mention-pill inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-400 font-semibold border border-emerald-200 dark:border-emerald-800/70 text-xs no-underline align-baseline mx-0.5 shadow-2xs" contenteditable="false">☑️ ${targetTask.title || 'Task'}</span>&nbsp;`;
-    document.execCommand('insertHTML', false, pill);
+
+    if (isEmbedMode) {
+      const isCompleted = Boolean(targetTask.completed || targetTask.status === 'done');
+      const isTeam = Boolean(targetTask.team);
+      const safeTitle = (targetTask.title || 'Task').replace(/"/g, '&quot;');
+      const priorityText = (targetTask.priority || 'medium').toUpperCase();
+      const embedHtml = `<div class="interactive-task-embed my-3 p-3 rounded-2xl border border-indigo-200/90 dark:border-indigo-900/70 bg-gradient-to-r from-indigo-50/60 via-white to-purple-50/40 dark:from-indigo-950/40 dark:via-zinc-900/70 dark:to-purple-950/30 shadow-xs flex items-center justify-between gap-3 group select-none" data-task-embed="true" data-task-id="${targetTask._id}" data-task-completed="${isCompleted}" contenteditable="false"><div class="flex items-center gap-3 min-w-0"><button type="button" data-action="toggle-task-embed" data-task-id="${targetTask._id}" class="task-checkbox-btn w-5 h-5 rounded-lg border-2 ${isCompleted ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-zinc-600 hover:border-purple-500 bg-white dark:bg-zinc-800 text-transparent'} flex items-center justify-center transition font-black text-xs hover:scale-105 active:scale-95" title="Toggle task completion">✓</button><div class="min-w-0"><div class="flex items-center gap-2"><span class="task-title-text text-xs font-bold ${isCompleted ? 'line-through text-slate-400 dark:text-zinc-500' : 'text-slate-800 dark:text-zinc-200'} truncate">${safeTitle}</span><span class="px-1.5 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-400 border border-amber-200 dark:border-amber-800">${priorityText}</span></div><div class="flex items-center gap-2 text-[10px] text-slate-400 dark:text-zinc-500 mt-0.5"><span>${isTeam ? '👥 Team Task' : '👤 Personal Task'}</span><span>• Live Connected Embed</span></div></div></div><div class="flex items-center gap-1.5 shrink-0"><button type="button" data-action="open-task-modal" data-task-id="${targetTask._id}" class="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-white/90 dark:bg-zinc-800/90 border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-300 hover:text-purple-600 hover:border-purple-300 transition shadow-2xs">Open ↗</button></div></div>&nbsp;`;
+      document.execCommand('insertHTML', false, embedHtml);
+      toast(`Embedded interactive task "${targetTask.title}"! ⚡`, 'success');
+    } else {
+      const pill = `<span data-task-id="${targetTask._id}" class="task-mention-pill inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-400 font-semibold border border-emerald-200 dark:border-emerald-800/70 text-xs no-underline align-baseline mx-0.5 shadow-2xs cursor-pointer hover:border-emerald-400" contenteditable="false">☑️ ${targetTask.title || 'Task'}</span>&nbsp;`;
+      document.execCommand('insertHTML', false, pill);
+      toast(`Mentioned task "${targetTask.title}"! ☑️`, 'success');
+    }
+
     if (editorRef.current) {
       updateActiveNoteField('content', editorRef.current.innerHTML);
     }
-    toast(`Mentioned task "${targetTask.title}"! ☑️`, 'success');
   };
 
   const handleEditorClick = (e) => {
@@ -2091,6 +2181,84 @@ export const NotesPage = () => {
       const noteId = noteLink.getAttribute('data-note-id');
       if (noteId && noteId !== selectedNoteId) {
         handleOpenNote(noteId);
+      }
+      return;
+    }
+
+    // 2. Interactive Task Embed: Toggle Completion
+    const toggleTaskBtn = e.target.closest('[data-action="toggle-task-embed"]');
+    if (toggleTaskBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const card = toggleTaskBtn.closest('[data-task-embed]');
+      const taskId = toggleTaskBtn.getAttribute('data-task-id');
+      if (card && taskId) {
+        sounds.playClick();
+        const currentlyDone = card.getAttribute('data-task-completed') === 'true';
+        const nextDone = !currentlyDone;
+        card.setAttribute('data-task-completed', String(nextDone));
+
+        const titleElem = card.querySelector('.task-title-text');
+        if (titleElem) {
+          if (nextDone) {
+            titleElem.classList.add('line-through', 'text-slate-400', 'dark:text-zinc-500');
+            titleElem.classList.remove('text-slate-800', 'dark:text-zinc-200');
+          } else {
+            titleElem.classList.remove('line-through', 'text-slate-400', 'dark:text-zinc-500');
+            titleElem.classList.add('text-slate-800', 'dark:text-zinc-200');
+          }
+        }
+
+        if (nextDone) {
+          toggleTaskBtn.classList.add('bg-emerald-500', 'border-emerald-500', 'text-white');
+          toggleTaskBtn.classList.remove('border-slate-300', 'dark:border-zinc-600', 'text-transparent', 'bg-white', 'dark:bg-zinc-800');
+          sounds.playSuccess();
+          toast('Task marked complete! 🎉', 'success');
+        } else {
+          toggleTaskBtn.classList.remove('bg-emerald-500', 'border-emerald-500', 'text-white');
+          toggleTaskBtn.classList.add('border-slate-300', 'dark:border-zinc-600', 'text-transparent', 'bg-white', 'dark:bg-zinc-800');
+          toast('Task marked incomplete', 'info');
+        }
+
+        // Call backend API in background
+        if (isTeamWorkspace && selectedTeamId) {
+          api.updateTeamTask(selectedTeamId, taskId, { status: nextDone ? 'done' : 'todo' })
+            .catch(() => {});
+        } else {
+          api.updateTodo(taskId, { completed: nextDone })
+            .catch(() => {});
+        }
+
+        if (editorRef.current) {
+          updateActiveNoteField('content', editorRef.current.innerHTML);
+        }
+
+        window.dispatchEvent(new CustomEvent('seyal_todos_updated'));
+        window.dispatchEvent(new CustomEvent('seyal_team_tasks_updated'));
+      }
+      return;
+    }
+
+    // 3. Interactive Task Embed: Open Task Modal
+    const openTaskBtn = e.target.closest('[data-action="open-task-modal"]');
+    if (openTaskBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const taskId = openTaskBtn.getAttribute('data-task-id');
+      if (taskId) {
+        sounds.playClick();
+        navigate(`/todos?id=${taskId}`);
+      }
+      return;
+    }
+
+    // 4. Task Mention Pill Click
+    const taskMention = e.target.closest('[data-task-id]');
+    if (taskMention && !taskMention.closest('[data-task-embed]')) {
+      e.preventDefault();
+      const taskId = taskMention.getAttribute('data-task-id');
+      if (taskId) {
+        navigate(`/todos?id=${taskId}`);
       }
       return;
     }
@@ -5425,6 +5593,17 @@ export const NotesPage = () => {
                       title="Code Block"
                     >
                       <CodeIcon size={13} />
+                    </button>
+                    <div className="w-px h-3.5 bg-white/20 mx-0.5" />
+                    <button
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={handleConvertSelectionToTask}
+                      className="px-2 py-1 bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 hover:text-emerald-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                      title="Convert selected text into an interactive Task"
+                    >
+                      <CheckSquare size={13} />
+                      <span>Task</span>
                     </button>
                   </div>
                 )}

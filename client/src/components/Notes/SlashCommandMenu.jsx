@@ -69,6 +69,14 @@ export const SLASH_COMMANDS = [
     action: 'kanban_task',
   },
   {
+    id: 'task',
+    title: 'Interactive Task Embed',
+    description: 'Insert or create a live, interactive task card directly in note',
+    icon: CheckSquare,
+    badge: '⚡ Embed',
+    action: 'task_embed',
+  },
+  {
     id: 'bullet',
     title: 'Bulleted List',
     description: 'Simple bullet point list',

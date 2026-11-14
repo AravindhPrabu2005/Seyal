@@ -44,18 +44,20 @@ export const ShortcutsModal = ({ isOpen, onClose }) => {
       items: [
         { label: 'Voice Quick-Capture', key: 'V' },
         { label: 'Global Omnisearch', key: 'Ctrl + K' },
+        { label: 'Natural Language Quick Add', key: 'Enter in Search' },
         { label: 'Keyboard Shortcuts', key: '?' },
         { label: 'Close Active Modal', key: 'Esc' },
       ],
     },
     {
-      title: 'Notion Notes Editor',
+      title: 'Connected Notes & Tasks',
       items: [
         { label: 'Open Block Menu', key: '/' },
+        { label: 'Embed Interactive Task', key: '/task' },
+        { label: 'Convert Highlight to Task', key: 'Select Text' },
         { label: 'Bold Text', key: 'Ctrl + B' },
         { label: 'Italic Text', key: 'Ctrl + I' },
-        { label: 'Underline Text', key: 'Ctrl + U' },
-        { label: 'Export Menu (PDF, MD, HTML)', key: 'Export' },
+        { label: 'Switch To-Do Views (Gantt/Board/List)', key: 'Toolbar' },
       ],
     },
   ];

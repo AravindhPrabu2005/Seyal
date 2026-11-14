@@ -27,13 +27,18 @@ import {
   Circle,
   Clock,
   Trophy,
+  Zap,
+  CalendarRange,
 } from 'lucide-react';
+import confetti from 'canvas-confetti';
 import { api } from '../../api';
 import { useTheme } from '../../context/ThemeContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { sounds } from '../../utils/audio';
+import { parseNaturalLanguageTask } from '../../utils/naturalLanguageTaskParser';
+import { localDb } from '../../utils/localDb';
 
 const TABS = [
   { id: 'all', label: 'All' },
@@ -68,6 +73,7 @@ const saveCachedSearchData = (data) => {
     try {
       localStorage.setItem('seyal_search_cache_v2', JSON.stringify(data));
     } catch (e) {}
+    localDb.set('seyal_search_cache_v2', data);
   }
 };
 
@@ -76,11 +82,14 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
   const { isDark, toggleTheme } = useTheme();
   const { soundEnabled, setSoundEnabled, toast } = useNotification();
   const { user } = useAuth();
-  const { switchWorkspace } = useWorkspace();
+  const { activeTeamId, switchWorkspace } = useWorkspace();
 
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState('all');
   const [selectedIndex, setSelectedIndex] = useState(0);
+
+  // Natural language parsed task intent
+  const parsedQuickTask = useMemo(() => parseNaturalLanguageTask(query), [query]);
 
   // Initialize immediately from persistent cache for 0ms initial paint
   const initialCache = getCachedSearchData();
@@ -96,6 +105,77 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
 
   const inputRef = useRef(null);
   const resultsContainerRef = useRef(null);
+
+  // Enterprise IndexedDB async hydration on mount
+  useEffect(() => {
+    localDb.get('seyal_search_cache_v2').then((cached) => {
+      if (cached && !memorySearchCache) {
+        memorySearchCache = cached;
+        setNotes(cached.notes || []);
+        setTodos(cached.todos || []);
+        setTeamTasks(cached.teamTasks || []);
+        setHabits(cached.habits || []);
+        setEvents(cached.events || []);
+        setAlarms(cached.alarms || []);
+        setReminders(cached.reminders || []);
+        setLoading(false);
+      }
+    });
+  }, []);
+
+  // Quick Task execution from Natural Language Search
+  const handleExecuteQuickAdd = async (e) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    if (!parsedQuickTask.title) return;
+    sounds.playClick();
+    try {
+      const isTeamTask = Boolean(activeTeamId && (parsedQuickTask.isCommand || parsedQuickTask.assignee));
+      let createdItem = null;
+
+      if (isTeamTask) {
+        const res = await api.createTeamTask(activeTeamId, {
+          title: parsedQuickTask.title,
+          priority: parsedQuickTask.priority || 'medium',
+          deadline: parsedQuickTask.dueDate || null,
+          status: 'todo',
+          labels: parsedQuickTask.tag ? [{ name: parsedQuickTask.tag, color: 'indigo' }] : [],
+        });
+        createdItem = res.data;
+        window.dispatchEvent(new CustomEvent('seyal_team_tasks_updated'));
+      } else {
+        const res = await api.createTodo({
+          title: parsedQuickTask.title,
+          priority: parsedQuickTask.priority || 'medium',
+          dueDate: parsedQuickTask.dueDate || null,
+          category: parsedQuickTask.tag ? `#${parsedQuickTask.tag}` : 'General',
+        });
+        createdItem = res.data;
+        window.dispatchEvent(new CustomEvent('seyal_todos_updated'));
+        window.dispatchEvent(new CustomEvent('seyal_dashboard_updated'));
+      }
+
+      sounds.playSuccess();
+      confetti({ particleCount: 35, spread: 60, origin: { y: 0.5 } });
+      toast(`Task created: "${parsedQuickTask.title}"! 🚀`, 'success');
+
+      if (createdItem) {
+        if (isTeamTask) {
+          setTeamTasks((prev) => [createdItem, ...prev]);
+        } else {
+          setTodos((prev) => [createdItem, ...prev]);
+        }
+      }
+
+      setQuery('');
+      onClose();
+    } catch (err) {
+      console.error(err);
+      toast('Failed to create quick task', 'error');
+    }
+  };
 
   // Background refresh function using the high-performance unified search snapshot
   const refreshSearchData = async (showLoadingSpinner = false) => {
@@ -545,9 +625,36 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
 
     // Sort by relevance score descending and cap to top 60 items for blazing fast rendering
     items.sort((a, b) => b.score - a.score);
+
+    // Prepend Natural Language Quick-Add action when query has a valid task title
+    if (parsedQuickTask.title && parsedQuickTask.title.length >= 2) {
+      const isTeam = Boolean(activeTeamId);
+      items.unshift({
+        score: 99999,
+        id: 'quick-action-natural-task',
+        isQuickAdd: true,
+        type: 'quick-add',
+        title: `Create Task: "${parsedQuickTask.title}"`,
+        subtitle: `⚡ Quick Add • ${
+          parsedQuickTask.dueLabel ? `📅 ${parsedQuickTask.dueLabel} • ` : ''
+        }${
+          parsedQuickTask.priority !== 'medium' ? `⚡ ${parsedQuickTask.priority.toUpperCase()} • ` : ''
+        }${parsedQuickTask.assignee ? `👤 @${parsedQuickTask.assignee} • ` : ''}${
+          parsedQuickTask.tag ? `🏷️ #${parsedQuickTask.tag} • ` : ''
+        }${isTeam ? 'Team Kanban' : 'Personal Tasks'} • Press Enter ↵`,
+        icon: Zap,
+        badge: '↵ Create',
+        badgeColor: 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-black shadow-xs',
+        run: handleExecuteQuickAdd,
+        parsed: parsedQuickTask,
+      });
+    }
+
     return items.slice(0, 60);
   }, [
     query,
+    parsedQuickTask,
+    activeTeamId,
     activeTab,
     notes,
     todos,
@@ -670,6 +777,50 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
           )}
         </div>
 
+        {/* Smart Natural Language Quick-Add Card when intent is detected */}
+        {parsedQuickTask.title && parsedQuickTask.isCommand && (
+          <div className="px-4 py-2.5 bg-gradient-to-r from-purple-50 via-indigo-50/50 to-pink-50/30 dark:from-purple-950/40 dark:via-indigo-950/30 dark:to-pink-950/20 border-b border-purple-200/60 dark:border-purple-800/60 flex items-center justify-between gap-3 animate-in fade-in duration-100">
+            <div className="flex items-center gap-2 flex-wrap min-w-0">
+              <span className="flex items-center gap-1 text-xs font-black text-purple-700 dark:text-purple-300 shrink-0">
+                <Zap size={14} className="fill-current text-purple-600 dark:text-purple-400" />
+                <span>Quick Add:</span>
+              </span>
+              <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                "{parsedQuickTask.title}"
+              </span>
+              {parsedQuickTask.dueLabel && (
+                <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 shadow-2xs">
+                  📅 {parsedQuickTask.dueLabel}
+                </span>
+              )}
+              {parsedQuickTask.priority !== 'medium' && (
+                <span className="px-2 py-0.5 rounded-lg text-[10px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 uppercase shadow-2xs">
+                  ⚡ {parsedQuickTask.priority}
+                </span>
+              )}
+              {parsedQuickTask.assignee && (
+                <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 shadow-2xs">
+                  👤 @{parsedQuickTask.assignee}
+                </span>
+              )}
+              {parsedQuickTask.tag && (
+                <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-purple-100 text-purple-800 dark:bg-purple-950 dark:text-purple-300 shadow-2xs">
+                  🏷️ #{parsedQuickTask.tag}
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleExecuteQuickAdd}
+              className="shrink-0 px-3 py-1 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-extrabold text-xs shadow-xs hover:scale-105 active:scale-95 transition flex items-center gap-1"
+            >
+              <span>Create Task</span>
+              <CornerDownLeft size={12} />
+            </button>
+          </div>
+        )}
+
         {/* Filter Category Pills */}
         <div className="px-4 py-2.5 border-b border-slate-100 dark:border-zinc-800/80 bg-slate-50/80 dark:bg-zinc-900/60 flex items-center gap-2 overflow-x-auto no-scrollbar">
           {TABS.map((tab) => {
@@ -739,7 +890,9 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div
                       className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 border ${
-                        item.type === 'note'
+                        item.isQuickAdd
+                          ? 'bg-gradient-to-tr from-purple-600 to-indigo-600 text-white border-purple-500 shadow-xs'
+                          : item.type === 'note'
                           ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-900/50'
                           : item.type === 'todo'
                           ? 'bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 border-purple-200 dark:border-purple-900/50'
@@ -786,7 +939,7 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
                     )}
                     {isSelected && (
                       <span className="flex items-center gap-1 text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-white dark:bg-zinc-900 px-1.5 py-0.5 rounded border border-purple-200 dark:border-purple-800">
-                        <CornerDownLeft size={10} /> Jump
+                        <CornerDownLeft size={10} /> {item.isQuickAdd ? 'Create' : 'Jump'}
                       </span>
                     )}
                   </div>
@@ -812,7 +965,7 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
               <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 font-bold text-[9px] text-slate-700 dark:text-zinc-300">
                 ↵
               </kbd>{' '}
-              Select
+              Select / Quick Add
             </span>
             <span className="hidden sm:inline-flex items-center gap-1">
               <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 font-bold text-[9px] text-slate-700 dark:text-zinc-300">
@@ -822,9 +975,10 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
             </span>
           </div>
 
-          <span className="text-[10px] font-medium text-slate-400 dark:text-zinc-500">
-            {filteredResults.length} result{filteredResults.length === 1 ? '' : 's'} across Seyal
-          </span>
+          <div className="hidden sm:flex items-center gap-1.5 text-purple-600 dark:text-purple-400 font-semibold text-[11px]">
+            <Zap size={12} className="fill-current" />
+            <span>Type "+task title Friday !urgent" to quick add</span>
+          </div>
         </div>
       </div>
     </div>

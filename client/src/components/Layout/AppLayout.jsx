@@ -9,6 +9,7 @@ import { GlobalSearchModal } from '../Common/GlobalSearchModal';
 import { ShortcutsModal } from '../Common/ShortcutsModal';
 import { VoiceCaptureModal } from '../Common/VoiceCaptureModal';
 import { api } from '../../api';
+import { localDb } from '../../utils/localDb';
 
 export const AppLayout = () => {
   const location = useLocation();
@@ -22,16 +23,11 @@ export const AppLayout = () => {
   useEffect(() => {
     const timer = setTimeout(() => {
       api.getSearchSnapshot().then((res) => {
-        if (res?.data?.items) {
+        if (res?.data) {
           try {
-            localStorage.setItem(
-              'seyal_search_cache_v2',
-              JSON.stringify({
-                timestamp: Date.now(),
-                items: res.data.items,
-              })
-            );
+            localStorage.setItem('seyal_search_cache_v2', JSON.stringify(res.data));
           } catch (e) {}
+          localDb.set('seyal_search_cache_v2', res.data);
         }
       }).catch(() => {});
     }, 400);
