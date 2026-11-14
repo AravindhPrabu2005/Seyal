@@ -32,6 +32,7 @@ import { api } from '../../api';
 import { useTheme } from '../../context/ThemeContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { sounds } from '../../utils/audio';
 
 const TABS = [
@@ -49,6 +50,7 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
   const { isDark, toggleTheme } = useTheme();
   const { soundEnabled, setSoundEnabled, toast } = useNotification();
   const { user } = useAuth();
+  const { switchWorkspace } = useWorkspace();
 
   const [query, setQuery] = useState('');
   const [activeTab, setActiveTab] = useState('all');
@@ -57,6 +59,7 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
   // Cached data sets
   const [notes, setNotes] = useState([]);
   const [todos, setTodos] = useState([]);
+  const [teamTasks, setTeamTasks] = useState([]);
   const [habits, setHabits] = useState([]);
   const [events, setEvents] = useState([]);
   const [alarms, setAlarms] = useState([]);
@@ -77,10 +80,11 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
     const loadData = async () => {
       setLoading(true);
       try {
-        const [notesRes, todosRes, habitsRes, eventsRes, alarmsRes, remRes] =
+        const [notesRes, todosRes, teamTasksRes, habitsRes, eventsRes, alarmsRes, remRes] =
           await Promise.allSettled([
             api.getNotes(),
             api.getTodos(),
+            api.getAllTeamTasks(),
             api.getHabits(),
             api.getEvents(),
             api.getAlarms(),
@@ -89,6 +93,7 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
 
         if (notesRes.status === 'fulfilled') setNotes(notesRes.value?.data || []);
         if (todosRes.status === 'fulfilled') setTodos(todosRes.value?.data || []);
+        if (teamTasksRes.status === 'fulfilled') setTeamTasks(teamTasksRes.value?.data || []);
         if (habitsRes.status === 'fulfilled') setHabits(habitsRes.value?.data || []);
         if (eventsRes.status === 'fulfilled') setEvents(eventsRes.value?.data || []);
         if (alarmsRes.status === 'fulfilled') setAlarms(alarmsRes.value?.data || []);
@@ -288,29 +293,129 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
       });
     }
 
-    // 2. TODOS
+    // 2. TODOS (Team Tasks & Personal Tasks)
     if (activeTab === 'all' || activeTab === 'todos') {
+      // 2A. Team Workspace Kanban Tasks
+      teamTasks.forEach((task) => {
+        const titleMatch = (task.title || '').toLowerCase().includes(q);
+        const descMatch = (task.description || '').toLowerCase().includes(q);
+        const assigneeMatch =
+          (task.assignedTo?.name || '').toLowerCase().includes(q) ||
+          (task.assignedTo?.email || '').toLowerCase().includes(q);
+        const labelMatch = (task.labels || []).some((l) =>
+          (l.name || l || '').toLowerCase().includes(q)
+        );
+        const subtaskMatch = (task.subtasks || []).some((s) =>
+          (s.title || '').toLowerCase().includes(q)
+        );
+        const commentMatch = (task.comments || []).some((c) =>
+          (c.content || '').toLowerCase().includes(q)
+        );
+        const specMatch = (task.linkedNotes || []).some((n) =>
+          (n.title || '').toLowerCase().includes(q)
+        );
+        const teamMatch = (task.team?.name || '').toLowerCase().includes(q);
+        const statusMatch =
+          (task.status || '').toLowerCase().includes(q) ||
+          (task.status || '').toLowerCase().replace('_', ' ').includes(q);
+        const priorityMatch = (task.priority || '').toLowerCase().includes(q);
+
+        if (
+          !q ||
+          titleMatch ||
+          descMatch ||
+          assigneeMatch ||
+          labelMatch ||
+          subtaskMatch ||
+          commentMatch ||
+          specMatch ||
+          teamMatch ||
+          statusMatch ||
+          priorityMatch
+        ) {
+          const teamId = task.team?._id || task.team;
+          const teamName = task.team?.name || 'Team Workspace';
+          const isDone = task.status === 'done';
+          const readableStatus = (task.status || 'todo').replace('_', ' ').toUpperCase();
+
+          items.push({
+            id: `team-task-${task._id}`,
+            entityId: task._id,
+            type: 'todo',
+            title: task.title,
+            subtitle: task.description
+              ? task.description.slice(0, 95)
+              : `${teamName} • ${task.assignedTo?.name || 'Unassigned'} • ${readableStatus}`,
+            icon: isDone ? CheckCircle2 : CheckSquare,
+            badge: `${teamName} • ${readableStatus}`,
+            badgeColor: isDone
+              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+              : task.priority === 'urgent'
+              ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+              : task.priority === 'high'
+              ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300 border-amber-200 dark:border-amber-800'
+              : 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950/80 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800',
+            date: task.deadline
+              ? new Date(task.deadline).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+              : null,
+            run: () => {
+              if (teamId) {
+                switchWorkspace('team', teamId);
+              }
+              navigate(`/todos?id=${task._id}`);
+            },
+          });
+        }
+      });
+
+      // 2B. Personal Tasks
       todos.forEach((todo) => {
         const titleMatch = (todo.title || '').toLowerCase().includes(q);
+        const descMatch = (todo.description || '').toLowerCase().includes(q);
         const catMatch = (todo.category || '').toLowerCase().includes(q);
         const notesMatch = (todo.notes || '').toLowerCase().includes(q);
+        const tagsMatch = (todo.tags || []).some((t) => (t || '').toLowerCase().includes(q));
+        const subtasksMatch = (todo.subtasks || []).some((s) =>
+          (s.title || s.text || '').toLowerCase().includes(q)
+        );
+        const priorityMatch = (todo.priority || '').toLowerCase().includes(q);
 
-        if (!q || titleMatch || catMatch || notesMatch) {
+        if (
+          !q ||
+          titleMatch ||
+          descMatch ||
+          catMatch ||
+          notesMatch ||
+          tagsMatch ||
+          subtasksMatch ||
+          priorityMatch
+        ) {
           items.push({
             id: `todo-${todo._id}`,
             entityId: todo._id,
             type: 'todo',
             title: todo.title,
-            subtitle: todo.notes ? todo.notes.slice(0, 90) : `${todo.category || 'General'} • ${todo.priority || 'medium'} priority`,
+            subtitle: todo.description
+              ? todo.description.slice(0, 95)
+              : todo.notes
+              ? todo.notes.slice(0, 95)
+              : `Personal • ${todo.category || 'General'} • ${todo.priority || 'medium'} priority`,
             icon: todo.completed ? CheckCircle2 : CheckSquare,
-            badge: todo.completed ? 'Done' : (todo.priority ? todo.priority.toUpperCase() : 'TASK'),
+            badge: todo.completed
+              ? 'Personal • Done'
+              : `Personal • ${todo.priority ? todo.priority.toUpperCase() : 'TASK'}`,
             badgeColor: todo.completed
               ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
               : todo.priority === 'urgent' || todo.priority === 'high'
               ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/80 dark:text-rose-300 border-rose-200 dark:border-rose-800'
               : 'bg-purple-100 text-purple-800 dark:bg-purple-950/80 dark:text-purple-300 border-purple-200 dark:border-purple-800',
-            date: todo.dueDate ? new Date(todo.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : null,
-            run: () => navigate(`/todos?id=${todo._id}`),
+            date: todo.dueDate
+              ? new Date(todo.dueDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+              : null,
+            run: () => {
+              switchWorkspace('personal');
+              navigate(`/todos?id=${todo._id}`);
+            },
           });
         }
       });
@@ -411,7 +516,20 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
     }
 
     return items;
-  }, [query, activeTab, notes, todos, habits, events, alarms, reminders, quickActions, navigate]);
+  }, [
+    query,
+    activeTab,
+    notes,
+    todos,
+    teamTasks,
+    habits,
+    events,
+    alarms,
+    reminders,
+    quickActions,
+    navigate,
+    switchWorkspace,
+  ]);
 
   // Adjust selection if out of bounds
   useEffect(() => {

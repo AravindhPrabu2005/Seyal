@@ -7,6 +7,36 @@ import { logActivity } from './teams.js';
 const router = express.Router();
 router.use(requireAuth);
 
+// @route   GET /api/teams/tasks/all
+// @desc    Get all team tasks across workspaces user belongs to (for Global Search & multi-workspace views)
+router.get('/tasks/all', async (req, res) => {
+  try {
+    const userEmail = (req.user?.email || '').toLowerCase().trim();
+    const teams = await Team.find({
+      $or: [
+        { owner: req.userId },
+        { 'members.user': req.userId },
+        { 'members.email': userEmail },
+      ],
+    }).select('_id name icon');
+
+    const teamIds = teams.map((t) => t._id);
+    const query = { team: { $in: teamIds } };
+    if (req.query.teamId && teamIds.some((id) => id.toString() === req.query.teamId)) {
+      query.team = req.query.teamId;
+    }
+
+    const tasks = await TeamTask.find(query)
+      .populate('team', 'name icon')
+      .sort({ createdAt: -1 });
+
+    return res.json({ success: true, data: tasks });
+  } catch (err) {
+    console.error('Fetch all team tasks error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to fetch team tasks.' });
+  }
+});
+
 // @route   GET /api/teams/:teamId/tasks
 // @desc    Get all tasks for a specific team workspace
 router.get('/:teamId/tasks', async (req, res) => {

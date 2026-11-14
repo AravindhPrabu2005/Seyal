@@ -197,6 +197,10 @@ export const api = {
   getTeamActivities: (teamId) => request(`/teams/${teamId}/activities`),
 
   // Team Tasks (Assign to members, discussions, priorities, deadlines)
+  getAllTeamTasks: (params = {}) => {
+    const qs = new URLSearchParams(params).toString();
+    return request(`/teams/tasks/all${qs ? '?' + qs : ''}`);
+  },
   getTeamTasks: (teamId, params = {}) => {
     const qs = new URLSearchParams(params).toString();
     return request(`/teams/${teamId}/tasks${qs ? '?' + qs : ''}`);
