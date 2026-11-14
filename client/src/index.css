@@ -349,3 +349,41 @@
     font-size: 16px !important;
   }
 }
+
+/* Ambient Audio Visualizer Animations */
+@keyframes rainFall {
+  0% {
+    transform: translateY(-20px);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.75;
+  }
+  85% {
+    opacity: 0.75;
+  }
+  100% {
+    transform: translateY(280px);
+    opacity: 0;
+  }
+}
+
+.animate-rain-fall {
+  animation: rainFall 0.85s linear infinite;
+}
+
+@keyframes wavePulse {
+  0%, 100% {
+    transform: scaleY(0.25);
+    opacity: 0.35;
+  }
+  50% {
+    transform: scaleY(1);
+    opacity: 0.95;
+  }
+}
+
+.animate-wave-bar {
+  animation: wavePulse 0.8s ease-in-out infinite alternate;
+}
+

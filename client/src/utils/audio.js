@@ -216,20 +216,39 @@ class SoundSystem {
     const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
     const data = buffer.getChannelData(0);
 
-    if (type === 'rain' || type === 'whitenoise') {
+    if (type === 'whitenoise') {
+      // True uniform broadband white noise with smooth masking texture
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * 0.45;
+      }
+    } else if (type === 'rain') {
+      // Realistic soothing rain: deep atmospheric brown-pink wash + individual droplet impulses + natural swell
       let lastOut = 0.0;
+      let dropletDecay = 0.0;
       for (let i = 0; i < bufferSize; i++) {
         const white = Math.random() * 2 - 1;
-        // Pink/Brownian filter for gentle soothing rain sound
-        data[i] = (lastOut + 0.02 * white) / 1.02;
-        lastOut = data[i];
-        data[i] *= 3.5;
+        // Lowpass pink/brown filter for wet background wash
+        lastOut = (lastOut + 0.045 * white) / 1.045;
+        let sample = lastOut * 3.2;
+
+        // Random rain droplets (sharp tiny water impulses with decay)
+        if (Math.random() < 0.005) {
+          dropletDecay = (Math.random() * 0.7 + 0.3) * (Math.random() > 0.5 ? 1 : -1);
+        }
+        if (Math.abs(dropletDecay) > 0.001) {
+          sample += dropletDecay * 0.6;
+          dropletDecay *= 0.93;
+        }
+
+        // Natural gentle undulating swell (varying shower intensity)
+        const swell = 0.88 + 0.12 * Math.sin((i / bufferSize) * Math.PI * 6);
+        data[i] = sample * swell;
       }
     } else if (type === 'tick') {
       // Periodic clock clicks
       for (let i = 0; i < bufferSize; i++) {
-        if (i % (this.ctx.sampleRate) < 50) {
-          data[i] = (Math.random() * 2 - 1) * 0.4;
+        if (i % this.ctx.sampleRate < 45) {
+          data[i] = (Math.random() * 2 - 1) * 0.5;
         } else {
           data[i] = 0;
         }
@@ -240,10 +259,27 @@ class SoundSystem {
     noise.buffer = buffer;
     noise.loop = true;
 
-    const gainNode = this.ctx.createGain();
-    gainNode.gain.setValueAtTime(volume * 0.3, this.ctx.currentTime);
+    // Dedicated filter shaping for distinctive sonic profiles
+    let lastNode = noise;
+    if (type === 'whitenoise') {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(4500, this.ctx.currentTime);
+      noise.connect(filter);
+      lastNode = filter;
+    } else if (type === 'rain') {
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1800, this.ctx.currentTime);
+      noise.connect(filter);
+      lastNode = filter;
+    }
 
-    noise.connect(gainNode);
+    const gainNode = this.ctx.createGain();
+    const finalVol = type === 'whitenoise' ? volume * 0.22 : volume * 0.35;
+    gainNode.gain.setValueAtTime(finalVol, this.ctx.currentTime);
+
+    lastNode.connect(gainNode);
     gainNode.connect(this.ctx.destination);
 
     noise.start();

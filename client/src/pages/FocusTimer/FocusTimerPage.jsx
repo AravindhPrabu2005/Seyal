@@ -18,6 +18,7 @@ import {
   Copy,
   Check,
   Flame,
+  Hourglass,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { api } from '../../api';
@@ -29,12 +30,13 @@ export const FocusTimerPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
-  // Mode: 'pomodoro' | 'stopwatch'
+  // Mode: 'pomodoro' | 'timer' | 'stopwatch'
   const [activeTab, setActiveTab] = useState(() => {
     const params = new URLSearchParams(location.search);
-    return params.get('tab') === 'stopwatch' || params.get('mode') === 'stopwatch'
-      ? 'stopwatch'
-      : 'pomodoro';
+    const tabParam = params.get('tab') || params.get('mode');
+    if (tabParam === 'stopwatch') return 'stopwatch';
+    if (tabParam === 'timer' || tabParam === 'countdown') return 'timer';
+    return 'pomodoro';
   });
 
   // Connected Task from Kanban (Connected App Bridge)
@@ -49,6 +51,8 @@ export const FocusTimerPage = () => {
     const modeParam = params.get('tab') || params.get('mode');
     if (modeParam === 'stopwatch' && activeTab !== 'stopwatch') {
       setActiveTab('stopwatch');
+    } else if ((modeParam === 'timer' || modeParam === 'countdown') && activeTab !== 'timer') {
+      setActiveTab('timer');
     } else if (modeParam === 'pomodoro' && activeTab !== 'pomodoro') {
       setActiveTab('pomodoro');
     }
@@ -310,9 +314,184 @@ export const FocusTimerPage = () => {
     setTimeout(() => setCopiedLaps(false), 2000);
   };
 
+  // ==========================================
+  // COUNTDOWN TIMER STATE
+  // ==========================================
+  const [countdownDuration, setCountdownDuration] = useState(15 * 60); // 15 mins default
+  const [countdownRemaining, setCountdownRemaining] = useState(15 * 60);
+  const [isCountdownRunning, setIsCountdownRunning] = useState(false);
+  const [countdownAmbient, setCountdownAmbient] = useState('none');
+  const countdownIntervalRef = useRef(null);
+
+  const COUNTDOWN_PRESETS = [
+    { label: '5m', sec: 300, desc: 'Quick Power' },
+    { label: '10m', sec: 600, desc: 'Short Sprint' },
+    { label: '15m', sec: 900, desc: 'Focused Block' },
+    { label: '25m', sec: 1500, desc: 'Full Sprint' },
+    { label: '45m', sec: 2700, desc: 'Deep Work' },
+    { label: '60m', sec: 3600, desc: 'Full Hour' },
+  ];
+
+  useEffect(() => {
+    if (isCountdownRunning) {
+      countdownIntervalRef.current = setInterval(() => {
+        setCountdownRemaining((prev) => {
+          if (prev <= 1) {
+            clearInterval(countdownIntervalRef.current);
+            handleCountdownComplete();
+            return 0;
+          }
+          return prev - 1;
+        });
+      }, 1000);
+    } else {
+      clearInterval(countdownIntervalRef.current);
+    }
+    return () => clearInterval(countdownIntervalRef.current);
+  }, [isCountdownRunning]);
+
+  const handleCountdownComplete = () => {
+    setIsCountdownRunning(false);
+    sounds.stopAmbient();
+    sounds.playBell(0.85);
+    confetti({
+      particleCount: 80,
+      spread: 70,
+      origin: { y: 0.6 },
+    });
+    toast('Countdown timer complete! Time is up! ⏰🔔', 'success', 6000);
+    if (window.Notification && Notification.permission === 'granted') {
+      new Notification('Seyal Focus Timer', {
+        body: 'Your countdown timer has completed!',
+        icon: '/favicon.ico',
+      });
+    }
+  };
+
+  const toggleCountdown = () => {
+    sounds.playClick();
+    const nextState = !isCountdownRunning;
+    setIsCountdownRunning(nextState);
+
+    if (nextState && countdownAmbient !== 'none') {
+      sounds.startAmbient(countdownAmbient, 0.25);
+    } else if (!nextState) {
+      sounds.stopAmbient();
+    }
+  };
+
+  const resetCountdown = () => {
+    sounds.playClick();
+    setIsCountdownRunning(false);
+    sounds.stopAmbient();
+    setCountdownRemaining(countdownDuration);
+  };
+
+  const selectCountdownPreset = (seconds) => {
+    sounds.playClick();
+    setIsCountdownRunning(false);
+    sounds.stopAmbient();
+    setCountdownDuration(seconds);
+    setCountdownRemaining(seconds);
+  };
+
+  const adjustCountdown = (secondsDelta) => {
+    sounds.playClick();
+    if (isCountdownRunning) return;
+    const newSec = Math.max(60, Math.min(3600 * 12, countdownRemaining + secondsDelta));
+    setCountdownDuration(newSec);
+    setCountdownRemaining(newSec);
+  };
+
+  const handleCountdownAmbientChange = (type) => {
+    sounds.playClick();
+    setCountdownAmbient(type);
+    if (isCountdownRunning) {
+      if (type === 'none') {
+        sounds.stopAmbient();
+      } else {
+        sounds.startAmbient(type, 0.25);
+      }
+    }
+  };
+
+  const formatCountdownTime = (totalSec) => {
+    const hrs = Math.floor(totalSec / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    if (hrs > 0) {
+      return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+    }
+    return `${pad(mins)}:${pad(secs)}`;
+  };
+
+  const cdTotalSec = countdownDuration > 0 ? countdownDuration : 1;
+  const cdProgress = Math.max(0, Math.min(100, ((cdTotalSec - countdownRemaining) / cdTotalSec) * 100));
+  const cdRadius = 115;
+  const cdCircumference = 2 * Math.PI * cdRadius;
+  const cdDashoffset = cdCircumference - (cdProgress / 100) * cdCircumference;
+
+  // Visual ambient noise feedback renderer (distinct visuals for rain vs white noise)
+  const renderAmbientVisualizer = (activeAmbient, running) => {
+    if (!running || activeAmbient === 'none') return null;
+
+    if (activeAmbient === 'rain') {
+      return (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0">
+          <div className="absolute inset-0 bg-blue-500/5 dark:bg-blue-600/10 pointer-events-none" />
+          <div className="flex justify-between h-full px-6 overflow-hidden pointer-events-none">
+            {[...Array(22)].map((_, i) => (
+              <span
+                key={i}
+                className="w-0.5 bg-gradient-to-b from-transparent via-cyan-400 to-transparent rounded-full animate-rain-fall"
+                style={{
+                  height: `${28 + (i % 5) * 14}px`,
+                  animationDuration: `${0.65 + (i % 6) * 0.12}s`,
+                  animationDelay: `${(i * 0.14) % 1}s`,
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (activeAmbient === 'whitenoise') {
+      return (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0 flex items-center justify-center">
+          <div className="absolute inset-0 bg-indigo-500/5 dark:bg-indigo-600/10 animate-pulse pointer-events-none" />
+          <div className="flex items-center gap-1.5 h-20 opacity-30 dark:opacity-40 pointer-events-none">
+            {[...Array(18)].map((_, i) => (
+              <span
+                key={i}
+                className="w-1 bg-gradient-to-t from-indigo-500 via-purple-500 to-indigo-400 rounded-full animate-wave-bar"
+                style={{
+                  height: `${16 + Math.abs(Math.sin(i * 0.7)) * 42}px`,
+                  animationDuration: `${0.5 + (i % 5) * 0.14}s`,
+                  animationDelay: `${(i * 0.09) % 0.8}s`,
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      );
+    }
+
+    if (activeAmbient === 'tick') {
+      return (
+        <div className="absolute inset-0 pointer-events-none overflow-hidden rounded-3xl z-0 flex items-center justify-center">
+          <div className="w-64 h-64 rounded-full border border-amber-500/20 animate-ping opacity-25 pointer-events-none" />
+        </div>
+      );
+    }
+
+    return null;
+  };
+
   return (
     <div className="space-y-6 max-w-3xl mx-auto pb-12">
-      {/* Primary Tool Switcher (Pomodoro Focus vs Precision Stopwatch) */}
+      {/* Primary Tool Switcher (Pomodoro Focus vs Countdown Timer vs Precision Stopwatch) */}
       <div className="flex items-center justify-center">
         <div className="inline-flex p-1.5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
           <button
@@ -322,7 +501,7 @@ export const FocusTimerPage = () => {
               setActiveTab('pomodoro');
               navigate('/focus?tab=pomodoro', { replace: true });
             }}
-            className={`px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
               activeTab === 'pomodoro'
                 ? 'bg-indigo-600 text-white shadow-sm'
                 : 'text-slate-600 dark:text-zinc-200 hover:text-slate-900 dark:hover:text-white'
@@ -336,10 +515,30 @@ export const FocusTimerPage = () => {
             type="button"
             onClick={() => {
               sounds.playClick();
+              setActiveTab('timer');
+              navigate('/focus?tab=timer', { replace: true });
+            }}
+            className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+              activeTab === 'timer'
+                ? 'bg-blue-600 text-white shadow-sm'
+                : 'text-slate-600 dark:text-zinc-200 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Hourglass size={15} />
+            <span>Countdown Timer</span>
+            {isCountdownRunning && (
+              <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              sounds.playClick();
               setActiveTab('stopwatch');
               navigate('/focus?tab=stopwatch', { replace: true });
             }}
-            className={`px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+            className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
               activeTab === 'stopwatch'
                 ? 'bg-purple-600 text-white shadow-sm'
                 : 'text-slate-600 dark:text-zinc-200 hover:text-slate-900 dark:hover:text-white'
@@ -359,7 +558,9 @@ export const FocusTimerPage = () => {
       {/* ======================================================== */}
       {activeTab === 'pomodoro' && (
         <div className="space-y-6 animate-in fade-in duration-150">
-          <div className="rounded-3xl p-6 md:p-10 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-center shadow-sm transition-colors">
+          <div className="rounded-3xl p-6 md:p-10 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-center shadow-sm relative overflow-hidden transition-colors">
+            {/* Visual Ambient Sound Overlay */}
+            {renderAmbientVisualizer(ambientSound, isRunning)}
             {/* Connected Task Banner (Bridge between Todos and Focus) */}
             {linkedTaskTitle && (
               <div className="mb-6 p-3.5 rounded-2xl bg-gradient-to-r from-purple-500/10 via-indigo-500/10 to-transparent border border-purple-200 dark:border-purple-800/60 flex items-center justify-between gap-3 text-left animate-in fade-in">
@@ -570,7 +771,189 @@ export const FocusTimerPage = () => {
       )}
 
       {/* ======================================================== */}
-      {/* 2. PRECISION STOPWATCH VIEW (WITH LAPS & MILLISECONDS)    */}
+      {/* 2. COUNTDOWN TIMER VIEW                                 */}
+      {/* ======================================================== */}
+      {activeTab === 'timer' && (
+        <div className="space-y-6 animate-in fade-in duration-150">
+          <div className="rounded-3xl p-6 md:p-10 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-center shadow-sm relative overflow-hidden transition-colors">
+            {/* Visual Ambient Sound Overlay */}
+            {renderAmbientVisualizer(countdownAmbient, isCountdownRunning)}
+
+            {/* Header Badge */}
+            <div className="relative z-10 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-blue-50 dark:bg-blue-950/60 border border-blue-200/80 dark:border-blue-800/80 text-blue-700 dark:text-blue-300 text-xs font-bold mb-6">
+              <Hourglass size={14} className={isCountdownRunning ? 'animate-spin' : ''} />
+              <span>
+                {isCountdownRunning
+                  ? 'Countdown Running'
+                  : countdownRemaining < countdownDuration
+                  ? 'Countdown Paused'
+                  : 'Quick Countdown'}
+              </span>
+            </div>
+
+            {/* Presets Grid */}
+            <div className="relative z-10 grid grid-cols-3 sm:grid-cols-6 gap-2 mb-6">
+              {COUNTDOWN_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => selectCountdownPreset(preset.sec)}
+                  className={`py-2 px-3 rounded-2xl text-xs font-bold transition border cursor-pointer ${
+                    countdownDuration === preset.sec && !isCountdownRunning
+                      ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                      : 'bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/80 dark:hover:bg-zinc-700 border-slate-200/90 dark:border-zinc-700 text-slate-700 dark:text-zinc-200'
+                  }`}
+                >
+                  <div>{preset.label}</div>
+                  <div className="text-[10px] font-normal opacity-70 hidden sm:block">{preset.desc}</div>
+                </button>
+              ))}
+            </div>
+
+            {/* Circular Dial & Countdown Digits */}
+            <div className="relative z-10 w-72 h-72 mx-auto my-3 flex items-center justify-center">
+              <svg className="w-full h-full transform -rotate-90">
+                <circle
+                  cx="144"
+                  cy="144"
+                  r={cdRadius}
+                  stroke="currentColor"
+                  strokeWidth="9"
+                  className="text-slate-100 dark:text-zinc-800"
+                  fill="transparent"
+                />
+                <circle
+                  cx="144"
+                  cy="144"
+                  r={cdRadius}
+                  stroke="#2563eb"
+                  strokeWidth="9"
+                  strokeDasharray={cdCircumference}
+                  strokeDashoffset={cdDashoffset}
+                  strokeLinecap="round"
+                  className="transition-all duration-1000 ease-linear"
+                  fill="transparent"
+                />
+              </svg>
+
+              <div className="absolute inset-0 flex flex-col items-center justify-center">
+                <span className="font-mono text-5xl md:text-6xl font-black tracking-tighter text-slate-900 dark:text-white select-none">
+                  {formatCountdownTime(countdownRemaining)}
+                </span>
+                <span className="text-[11px] uppercase tracking-widest font-bold text-blue-600 dark:text-blue-400 mt-2">
+                  {isCountdownRunning ? 'Remaining Time' : 'Preset: ' + Math.round(countdownDuration / 60) + ' min'}
+                </span>
+              </div>
+            </div>
+
+            {/* Quick Adjust Buttons */}
+            <div className="relative z-10 flex items-center justify-center gap-2 text-xs font-semibold my-4">
+              <button
+                type="button"
+                onClick={() => adjustCountdown(-300)}
+                disabled={isCountdownRunning || countdownRemaining <= 300}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:opacity-40 transition cursor-pointer"
+                title="Subtract 5 minutes"
+              >
+                -5 min
+              </button>
+              <button
+                type="button"
+                onClick={() => adjustCountdown(-60)}
+                disabled={isCountdownRunning || countdownRemaining <= 60}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:opacity-40 transition cursor-pointer"
+                title="Subtract 1 minute"
+              >
+                -1 min
+              </button>
+              <button
+                type="button"
+                onClick={() => adjustCountdown(60)}
+                disabled={isCountdownRunning}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:opacity-40 transition cursor-pointer"
+                title="Add 1 minute"
+              >
+                +1 min
+              </button>
+              <button
+                type="button"
+                onClick={() => adjustCountdown(300)}
+                disabled={isCountdownRunning}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-200 dark:hover:bg-zinc-700 disabled:opacity-40 transition cursor-pointer"
+                title="Add 5 minutes"
+              >
+                +5 min
+              </button>
+            </div>
+
+            {/* Primary Controls */}
+            <div className="relative z-10 flex items-center justify-center gap-4 my-5">
+              <button
+                type="button"
+                onClick={resetCountdown}
+                title="Reset Countdown"
+                className="p-3.5 rounded-2xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-600 dark:text-zinc-200 transition cursor-pointer"
+              >
+                <RotateCcw size={18} />
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleCountdown}
+                className={`px-8 py-4 rounded-3xl text-white font-bold text-sm transition flex items-center gap-2.5 shadow-md active:scale-95 cursor-pointer ${
+                  isCountdownRunning
+                    ? 'bg-amber-500 hover:bg-amber-600 shadow-amber-500/20'
+                    : 'bg-blue-600 hover:bg-blue-500 shadow-blue-500/25'
+                }`}
+              >
+                {isCountdownRunning ? (
+                  <>
+                    <Pause size={20} />
+                    <span>Pause</span>
+                  </>
+                ) : (
+                  <>
+                    <Play size={20} fill="white" />
+                    <span>{countdownRemaining < countdownDuration ? 'Resume' : 'Start Timer'}</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {/* Ambient Sound Selector for Countdown */}
+            <div className="relative z-10 pt-6 border-t border-slate-100 dark:border-zinc-800 flex flex-wrap items-center justify-center gap-2">
+              <span className="text-xs text-slate-500 dark:text-zinc-300 font-semibold mr-2 flex items-center gap-1.5">
+                <Radio size={14} className="text-blue-600 dark:text-blue-400" /> Focus Audio:
+              </span>
+              {[
+                { id: 'none', label: 'Off', icon: VolumeX },
+                { id: 'rain', label: 'Rain Effect', icon: CloudRain },
+                { id: 'whitenoise', label: 'White Noise', icon: Volume2 },
+                { id: 'tick', label: 'Clock Tick', icon: Clock },
+              ].map((snd) => {
+                const Icon = snd.icon;
+                return (
+                  <button
+                    key={snd.id}
+                    onClick={() => handleCountdownAmbientChange(snd.id)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer ${
+                      countdownAmbient === snd.id
+                        ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800/40'
+                        : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Icon size={13} />
+                    <span>{snd.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* 3. PRECISION STOPWATCH VIEW (WITH LAPS & MILLISECONDS)    */}
       {/* ======================================================== */}
       {activeTab === 'stopwatch' && (
         <div className="space-y-6 animate-in fade-in duration-150">
