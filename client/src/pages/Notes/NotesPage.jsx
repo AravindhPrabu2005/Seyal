@@ -74,6 +74,7 @@ import {
   Mic,
   Volume2,
   Square,
+  Paperclip,
 } from 'lucide-react';
 import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
