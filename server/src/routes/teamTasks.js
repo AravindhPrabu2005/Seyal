@@ -28,7 +28,8 @@ router.get('/tasks/all', async (req, res) => {
 
     const tasks = await TeamTask.find(query)
       .populate('team', 'name icon')
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .lean();
 
     return res.json({ success: true, data: tasks });
   } catch (err) {
@@ -48,7 +49,7 @@ router.get('/:teamId/tasks', async (req, res) => {
     if (priority) query.priority = priority;
     if (assignee) query['assignedTo.email'] = assignee.toLowerCase();
 
-    const tasks = await TeamTask.find(query).sort({ deadline: 1, createdAt: -1 });
+    const tasks = await TeamTask.find(query).sort({ deadline: 1, createdAt: -1 }).lean();
     return res.json({ success: true, data: tasks });
   } catch (err) {
     console.error('Fetch team tasks error:', err);

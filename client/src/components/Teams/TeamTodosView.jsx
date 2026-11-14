@@ -151,8 +151,26 @@ export const TeamTodosView = () => {
   const { activeTeamId, activeTeam } = useWorkspace();
   const { toast } = useNotification();
 
-  const [tasks, setTasks] = useState([]);
-  const [loading, setLoading] = useState(true);
+  // Instant 0ms cache loading: render tasks from localStorage immediately
+  const [tasks, setTasks] = useState(() => {
+    try {
+      const tid = activeTeamId || (typeof window !== 'undefined' ? localStorage.getItem('seyal_active_team_id') : null);
+      if (tid) {
+        const cached = localStorage.getItem(`seyal_team_tasks_${tid}`);
+        if (cached) return JSON.parse(cached);
+      }
+    } catch (e) {}
+    return [];
+  });
+  const [loading, setLoading] = useState(() => {
+    try {
+      const tid = activeTeamId || (typeof window !== 'undefined' ? localStorage.getItem('seyal_active_team_id') : null);
+      if (tid && localStorage.getItem(`seyal_team_tasks_${tid}`)) {
+        return false;
+      }
+    } catch (e) {}
+    return true;
+  });
 
   // Available Team Notes for Living Spec Linking
   const [teamNotes, setTeamNotes] = useState([]);
@@ -180,6 +198,8 @@ export const TeamTodosView = () => {
   const [commentText, setCommentText] = useState('');
   const [postingComment, setPostingComment] = useState(false);
   const [mentionQuery, setMentionQuery] = useState(null);
+  const commentEditorRef = useRef(null);
+  const messagesEndRef = useRef(null);
 
   // Card-level expandable subtasks state
   const [expandedCardSubtasks, setExpandedCardSubtasks] = useState({});
@@ -241,21 +261,96 @@ export const TeamTodosView = () => {
     );
   }, [mentionQuery, activeTeam?.members]);
 
-  const handleCommentChange = (e) => {
-    const val = e.target.value;
-    setCommentText(val);
-    const atMatch = val.match(/@(\w*)$/);
-    if (atMatch) {
-      setMentionQuery(atMatch[1].toLowerCase());
-    } else {
+  // Format readable timestamp for comments
+  const formatCommentTime = (dateStr) => {
+    if (!dateStr) return '';
+    const d = new Date(dateStr);
+    const now = new Date();
+    const isToday = d.toDateString() === now.toDateString();
+    const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (isToday) return `Today at ${time}`;
+    return `${d.toLocaleDateString([], { month: 'short', day: 'numeric' })} at ${time}`;
+  };
+
+  const handleEditorInput = () => {
+    if (!commentEditorRef.current) return;
+    const text = commentEditorRef.current.innerText || commentEditorRef.current.textContent || '';
+    setCommentText(text);
+
+    // Detect if cursor is right after an '@'
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0) {
+      const range = sel.getRangeAt(0);
+      const node = range.startContainer;
+      if (node && node.nodeType === Node.TEXT_NODE) {
+        const textBefore = node.textContent.slice(0, range.startOffset);
+        const atMatch = textBefore.match(/@([a-zA-Z0-9._-]*)$/);
+        if (atMatch) {
+          setMentionQuery(atMatch[1].toLowerCase());
+          return;
+        }
+      }
+    }
+    setMentionQuery(null);
+  };
+
+  const handleEditorKeyDown = (e) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleAddComment(e);
+    } else if (e.key === 'Escape') {
       setMentionQuery(null);
     }
   };
 
   const handleSelectMention = (memberName) => {
-    const newVal = commentText.replace(/@(\w*)$/, `@${memberName} `);
-    setCommentText(newVal);
+    if (!commentEditorRef.current) return;
+    const editor = commentEditorRef.current;
+    editor.focus();
+
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0) {
+      const range = sel.getRangeAt(0);
+      const node = range.startContainer;
+      if (node && node.nodeType === Node.TEXT_NODE) {
+        const text = node.textContent;
+        const atIndex = text.lastIndexOf('@');
+        if (atIndex !== -1) {
+          range.setStart(node, atIndex);
+          range.deleteContents();
+        }
+      }
+
+      // Create violet badge element in chat itself!
+      const badge = document.createElement('span');
+      badge.className = 'inline-flex items-center px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950/90 text-purple-700 dark:text-purple-300 font-bold text-[11px] mx-0.5 select-none align-baseline shadow-2xs';
+      badge.setAttribute('contenteditable', 'false');
+      badge.setAttribute('data-mention', `@${memberName}`);
+      badge.textContent = `@${memberName}`;
+
+      const space = document.createTextNode('\u00A0');
+
+      range.insertNode(space);
+      range.insertNode(badge);
+
+      range.setStartAfter(space);
+      range.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(range);
+    } else {
+      const badge = document.createElement('span');
+      badge.className = 'inline-flex items-center px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950/90 text-purple-700 dark:text-purple-300 font-bold text-[11px] mx-0.5 select-none align-baseline shadow-2xs';
+      badge.setAttribute('contenteditable', 'false');
+      badge.setAttribute('data-mention', `@${memberName}`);
+      badge.textContent = `@${memberName}`;
+      const space = document.createTextNode('\u00A0');
+      editor.appendChild(badge);
+      editor.appendChild(space);
+    }
+
     setMentionQuery(null);
+    const text = editor.innerText || editor.textContent || '';
+    setCommentText(text.trim());
   };
 
   // Helper to parse and render @mentions in comments
@@ -267,7 +362,7 @@ export const TeamTodosView = () => {
         return (
           <span
             key={idx}
-            className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 font-bold text-[11px] mx-0.5 shadow-2xs"
+            className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-bold text-[11px] mx-0.5 shadow-2xs"
           >
             {part}
           </span>
@@ -277,13 +372,20 @@ export const TeamTodosView = () => {
     });
   };
 
-  // Fetch Team Tasks
-  const fetchTasks = async () => {
-    if (!activeTeamId) return;
+  // Fetch Team Tasks (0ms instant cache with background revalidation)
+  const fetchTasks = async (silent = false) => {
+    const tid = activeTeamId || (typeof window !== 'undefined' ? localStorage.getItem('seyal_active_team_id') : null);
+    if (!tid) return;
     try {
-      setLoading(true);
-      const res = await api.getTeamTasks(activeTeamId);
-      setTasks(res.data || []);
+      if (!silent && tasks.length === 0) {
+        setLoading(true);
+      }
+      const res = await api.getTeamTasks(tid);
+      const data = res.data || [];
+      setTasks(data);
+      try {
+        localStorage.setItem(`seyal_team_tasks_${tid}`, JSON.stringify(data));
+      } catch (e) {}
     } catch (err) {
       console.warn('Failed to fetch team tasks:', err);
     } finally {
@@ -729,20 +831,56 @@ export const TeamTodosView = () => {
 
   // Post Discussion Comment
   const handleAddComment = async (e) => {
-    e.preventDefault();
-    if (!commentText.trim() || !activeTaskId) return;
+    if (e && e.preventDefault) e.preventDefault();
+    const textToSubmit = commentEditorRef.current?.innerText?.trim() || commentText.trim();
+    if (!textToSubmit || !activeTaskId) return;
     setPostingComment(true);
     try {
-      const res = await api.addTaskComment(activeTeamId, activeTaskId, commentText.trim());
+      const res = await api.addTaskComment(activeTeamId, activeTaskId, textToSubmit);
       sounds.playSuccess();
-      setTasks((prev) => prev.map((t) => (t._id === activeTaskId ? res.data : t)));
+      setTasks((prev) => {
+        const next = prev.map((t) => (t._id === activeTaskId ? res.data : t));
+        const tid = activeTeamId || localStorage.getItem('seyal_active_team_id');
+        if (tid) {
+          try { localStorage.setItem(`seyal_team_tasks_${tid}`, JSON.stringify(next)); } catch (e) {}
+        }
+        return next;
+      });
+      if (commentEditorRef.current) {
+        commentEditorRef.current.innerHTML = '';
+      }
       setCommentText('');
+      setMentionQuery(null);
       toast('Comment posted! 💬', 'success');
       window.dispatchEvent(new CustomEvent('seyal_team_tasks_updated'));
+      setTimeout(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      }, 50);
     } catch (err) {
       toast('Failed to post comment', 'error');
     } finally {
       setPostingComment(false);
+    }
+  };
+
+  // Delete Discussion Comment
+  const handleDeleteComment = async (taskId, commentId) => {
+    if (!activeTeamId || !taskId || !commentId) return;
+    try {
+      const res = await api.deleteTaskComment(activeTeamId, taskId, commentId);
+      sounds.playClick();
+      setTasks((prev) => {
+        const next = prev.map((t) => (t._id === taskId ? res.data : t));
+        const tid = activeTeamId || localStorage.getItem('seyal_active_team_id');
+        if (tid) {
+          try { localStorage.setItem(`seyal_team_tasks_${tid}`, JSON.stringify(next)); } catch (e) {}
+        }
+        return next;
+      });
+      toast('Comment removed', 'info');
+      window.dispatchEvent(new CustomEvent('seyal_team_tasks_updated'));
+    } catch (err) {
+      toast('Failed to delete comment', 'error');
     }
   };
 
@@ -897,7 +1035,20 @@ export const TeamTodosView = () => {
 
               {/* Column Task Cards */}
               <div className="space-y-3 flex-1 overflow-y-auto">
-                {colTasks.map((task) => {
+                {loading && tasks.length === 0 ? (
+                  <div className="space-y-3 animate-pulse">
+                    <div className="h-28 bg-white/70 dark:bg-zinc-800/60 rounded-2xl border border-slate-200/60 dark:border-zinc-700/50 p-3 space-y-2">
+                      <div className="h-3 w-16 bg-slate-200 dark:bg-zinc-700 rounded" />
+                      <div className="h-4 w-3/4 bg-slate-200 dark:bg-zinc-700 rounded" />
+                      <div className="h-3 w-1/2 bg-slate-100 dark:bg-zinc-800 rounded" />
+                    </div>
+                    <div className="h-24 bg-white/50 dark:bg-zinc-800/40 rounded-2xl border border-slate-200/50 dark:border-zinc-700/40 p-3 space-y-2">
+                      <div className="h-3 w-12 bg-slate-200 dark:bg-zinc-700 rounded" />
+                      <div className="h-4 w-2/3 bg-slate-200 dark:bg-zinc-700 rounded" />
+                    </div>
+                  </div>
+                ) : (
+                  colTasks.map((task) => {
                   const subtasks = task.subtasks || [];
                   const completedSubtasks = subtasks.filter((s) => s.completed).length;
                   const totalSubtasks = subtasks.length;
@@ -1193,23 +1344,24 @@ export const TeamTodosView = () => {
                       </div>
                     </div>
                   );
-                })}
+                })
+              )}
 
-                {colTasks.length === 0 && (
-                  <div className="h-32 flex flex-col items-center justify-center border-2 border-dashed border-slate-200 dark:border-zinc-800 rounded-2xl text-center p-3">
-                    <p className="text-[11px] font-bold text-slate-400">No tasks in {col.title}</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNewStatus(col.id);
-                        setShowCreateModal(true);
-                      }}
-                      className="text-[10px] font-bold text-purple-600 dark:text-purple-400 hover:underline mt-1"
-                    >
-                      + Add task
-                    </button>
-                  </div>
-                )}
+              {!loading && colTasks.length === 0 && (
+                <div className="h-32 flex flex-col items-center justify-center border-2 border-dashed border-slate-200 dark:border-zinc-800 rounded-2xl text-center p-3">
+                  <p className="text-[11px] font-bold text-slate-400">No tasks in {col.title}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewStatus(col.id);
+                      setShowCreateModal(true);
+                    }}
+                    className="text-[10px] font-bold text-purple-600 dark:text-purple-400 hover:underline mt-1"
+                  >
+                    + Add task
+                  </button>
+                </div>
+              )}
               </div>
             </div>
           );
@@ -1768,79 +1920,152 @@ export const TeamTodosView = () => {
 
               {/* COMMENTS TAB */}
               {drawerTab === 'comments' && (
-                <div className="space-y-3">
-                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                <div className="space-y-3.5">
+                  <div className="space-y-2.5 max-h-64 sm:max-h-72 overflow-y-auto pr-1">
                     {(activeTask.comments || []).length === 0 ? (
-                      <p className="text-xs text-slate-400 italic">No comments yet. Type below (use @ to mention teammate).</p>
-                    ) : (
-                      (activeTask.comments || []).map((c, i) => (
-                        <div key={i} className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-700/60 space-y-1 text-xs">
-                          <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-bold text-slate-900 dark:text-white">
-                              {c.name}
-                            </span>
-                            <span className="text-slate-400">
-                              {new Date(c.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
-                            </span>
-                          </div>
-                          <p className="text-slate-700 dark:text-zinc-300 leading-relaxed">
-                            {renderCommentContent(c.content)}
-                          </p>
+                      <div className="py-8 px-4 flex flex-col items-center justify-center text-center space-y-2 border border-dashed border-slate-200 dark:border-zinc-800 rounded-2xl bg-slate-50/50 dark:bg-zinc-800/20">
+                        <div className="w-10 h-10 rounded-2xl bg-purple-50 dark:bg-purple-950/50 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+                          <MessageSquare size={18} />
                         </div>
-                      ))
+                        <div className="space-y-0.5">
+                          <p className="text-xs font-bold text-slate-700 dark:text-zinc-300">No discussion comments yet</p>
+                          <p className="text-[11px] text-slate-400 dark:text-zinc-500">Start the conversation below or type @ to mention a teammate.</p>
+                        </div>
+                      </div>
+                    ) : (
+                      (activeTask.comments || []).map((c, i) => {
+                        const isCurrentUser =
+                          c.user === user?._id ||
+                          c.user?.toString() === user?._id?.toString() ||
+                          c.name === user?.name;
+                        const canDelete = isCurrentUser || currentMember?.role === 'lead' || currentMember?.role === 'admin';
+
+                        return (
+                          <div
+                            key={c._id || i}
+                            className="p-3 rounded-2xl bg-white dark:bg-zinc-800/80 border border-slate-200/80 dark:border-zinc-700/70 shadow-2xs space-y-2 text-xs group transition hover:border-slate-300 dark:hover:border-zinc-600"
+                          >
+                            <div className="flex items-center justify-between text-[11px]">
+                              <div className="flex items-center gap-2">
+                                <div className="w-6 h-6 rounded-full bg-gradient-to-tr from-purple-500 to-indigo-600 text-white flex items-center justify-center font-bold text-[10px] shrink-0 shadow-2xs">
+                                  {c.avatar ? (
+                                    <img src={c.avatar} alt={c.name} className="w-full h-full rounded-full object-cover" />
+                                  ) : (
+                                    (c.name || 'U').slice(0, 1).toUpperCase()
+                                  )}
+                                </div>
+                                <span className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                                  <span>{c.name}</span>
+                                  {isCurrentUser && (
+                                    <span className="text-[9px] font-black uppercase px-1.5 py-0.2 rounded-full bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300">
+                                      You
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] text-slate-400 dark:text-zinc-500">
+                                  {formatCommentTime(c.createdAt)}
+                                </span>
+                                {canDelete && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteComment(activeTask._id, c._id)}
+                                    className="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-500 rounded-lg transition"
+                                    title="Delete comment"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <p className="text-slate-700 dark:text-zinc-200 leading-relaxed break-words whitespace-pre-wrap pl-8">
+                              {renderCommentContent(c.content)}
+                            </p>
+                          </div>
+                        );
+                      })
                     )}
+                    <div ref={messagesEndRef} />
                   </div>
 
-                  {/* Comment Input with @Mention autocomplete */}
+                  {/* Comment Input with @Mention autocomplete and in-chat violet mention styling */}
                   <div className="relative">
                     {/* Mention popup */}
                     {mentionSuggestions.length > 0 && (
-                      <div className="absolute bottom-full mb-1 left-0 w-64 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl shadow-xl p-1 z-30 space-y-0.5 animate-in fade-in duration-100">
-                        <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase">
+                      <div className="absolute bottom-full mb-1 left-0 w-64 bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-2xl shadow-xl p-1.5 z-30 space-y-1 animate-in fade-in duration-100">
+                        <div className="px-2 py-1 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
                           Mention team member
                         </div>
-                        {mentionSuggestions.map((m) => (
-                          <button
-                            key={m.email}
-                            type="button"
-                            onClick={() => handleSelectMention(m.name || m.email.split('@')[0])}
-                            className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-purple-50 dark:hover:bg-zinc-700 text-xs text-slate-800 dark:text-zinc-200 flex items-center justify-between"
-                          >
-                            <span className="font-bold">{m.name || m.email}</span>
-                            <span className="text-[10px] text-slate-400">@{m.name || m.email.split('@')[0]}</span>
-                          </button>
-                        ))}
+                        <div className="max-h-40 overflow-y-auto space-y-0.5">
+                          {mentionSuggestions.map((m) => (
+                            <button
+                              key={m.email}
+                              type="button"
+                              onClick={() => handleSelectMention(m.name || m.email.split('@')[0])}
+                              className="w-full text-left px-2.5 py-1.5 rounded-xl hover:bg-purple-50 dark:hover:bg-purple-950/50 text-xs text-slate-800 dark:text-zinc-200 flex items-center justify-between transition group/item"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <div className="w-5 h-5 rounded-full bg-purple-100 dark:bg-purple-900 text-purple-700 dark:text-purple-300 font-bold text-[9px] flex items-center justify-center shrink-0">
+                                  {(m.name || m.email).slice(0, 1).toUpperCase()}
+                                </div>
+                                <span className="font-bold truncate">{m.name || m.email}</span>
+                              </div>
+                              <span className="text-[10px] font-bold text-purple-600 dark:text-purple-400 bg-purple-100/60 dark:bg-purple-900/40 px-1.5 py-0.5 rounded-md">
+                                @{m.name || m.email.split('@')[0]}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     )}
 
-                    <form onSubmit={handleAddComment} className="flex items-center gap-2">
-                      <div className="relative flex-1">
-                        <input
-                          type="text"
-                          placeholder="Write comment... (type @ to mention a teammate)"
-                          value={commentText}
-                          onChange={handleCommentChange}
-                          className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl pl-3 pr-8 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none"
+                    <div className="bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700 focus-within:border-purple-500 focus-within:ring-2 focus-within:ring-purple-500/20 rounded-2xl p-2.5 transition space-y-2">
+                      <div className="relative">
+                        <div
+                          ref={commentEditorRef}
+                          contentEditable
+                          suppressContentEditableWarning
+                          onInput={handleEditorInput}
+                          onKeyDown={handleEditorKeyDown}
+                          data-placeholder="Write a comment... (type @ to mention a teammate)"
+                          className="w-full min-h-[38px] max-h-28 overflow-y-auto text-xs text-slate-900 dark:text-white outline-none empty:before:content-[attr(data-placeholder)] empty:before:text-slate-400 dark:empty:before:text-zinc-500 empty:before:pointer-events-none"
                         />
-                        <button
-                          type="button"
-                          onClick={() => setCommentText((prev) => prev + '@')}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-purple-600"
-                          title="Mention teammate"
-                        >
-                          <AtSign size={13} />
-                        </button>
                       </div>
 
-                      <button
-                        type="submit"
-                        disabled={!commentText.trim() || postingComment}
-                        className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white font-bold text-xs shadow-xs transition flex items-center gap-1 shrink-0"
-                      >
-                        <Send size={12} />
-                        <span>Send</span>
-                      </button>
-                    </form>
+                      <div className="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-zinc-700/60 text-[10px] text-slate-400">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (commentEditorRef.current) {
+                                commentEditorRef.current.focus();
+                                document.execCommand('insertText', false, '@');
+                                setMentionQuery('');
+                              }
+                            }}
+                            className="p-1 rounded-md hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-500 hover:text-purple-600 dark:hover:text-purple-400 transition flex items-center gap-1 font-bold text-[11px]"
+                            title="Insert @mention"
+                          >
+                            <AtSign size={13} />
+                            <span>Mention</span>
+                          </button>
+                          <span className="hidden sm:inline">Press Enter ↵ to send • Shift+Enter for new line</span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={handleAddComment}
+                          disabled={!commentText.trim() || postingComment}
+                          className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-40 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 shrink-0"
+                        >
+                          <Send size={12} />
+                          <span>{postingComment ? 'Sending...' : 'Send'}</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               )}
