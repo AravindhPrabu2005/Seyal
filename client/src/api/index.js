@@ -213,6 +213,9 @@ export const api = {
   logTeamTaskFocusTime: (teamId, taskId, minutes) => request(`/teams/${teamId}/tasks/${taskId}/log-time`, { method: 'POST', body: JSON.stringify({ minutes }) }),
   linkNoteToTeamTask: (teamId, taskId, noteId, title) => request(`/teams/${teamId}/tasks/${taskId}/link-note`, { method: 'POST', body: JSON.stringify({ noteId, title }) }),
 
+  // Unified Global Search Index (Single Roundtrip)
+  getSearchSnapshot: () => request('/search/snapshot'),
+
   // Announcements (Team & Org Broadcasts)
   getAnnouncements: (params = {}) => {
     const qs = new URLSearchParams(params).toString();

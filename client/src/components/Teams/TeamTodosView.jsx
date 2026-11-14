@@ -144,6 +144,25 @@ const getDueDateInfo = (deadline, status) => {
   }
 };
 
+// Safe helper to parse and render @mentions in comments (defined at module level so it is always accessible)
+export const renderCommentContent = (content) => {
+  if (!content || typeof content !== 'string') return typeof content === 'string' ? content : '';
+  const parts = content.split(/(@[a-zA-Z0-9._-]+)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith('@')) {
+      return (
+        <span
+          key={idx}
+          className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950/80 text-purple-700 dark:text-purple-300 font-bold text-[11px] mx-0.5 shadow-2xs select-none"
+        >
+          {part}
+        </span>
+      );
+    }
+    return part;
+  });
+};
+
 export const TeamTodosView = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -351,25 +370,6 @@ export const TeamTodosView = () => {
     setMentionQuery(null);
     const text = editor.innerText || editor.textContent || '';
     setCommentText(text.trim());
-  };
-
-  // Helper to parse and render @mentions in comments
-  const renderCommentContent = (content) => {
-    if (!content) return '';
-    const parts = content.split(/(@[a-zA-Z0-9._-]+)/g);
-    return parts.map((part, idx) => {
-      if (part.startsWith('@')) {
-        return (
-          <span
-            key={idx}
-            className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-bold text-[11px] mx-0.5 shadow-2xs"
-          >
-            {part}
-          </span>
-        );
-      }
-      return part;
-    });
   };
 
   // Fetch Team Tasks (0ms instant cache with background revalidation)

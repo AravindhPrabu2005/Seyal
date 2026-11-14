@@ -8,6 +8,7 @@ import { ErrorBoundary } from '../Common/ErrorBoundary';
 import { GlobalSearchModal } from '../Common/GlobalSearchModal';
 import { ShortcutsModal } from '../Common/ShortcutsModal';
 import { VoiceCaptureModal } from '../Common/VoiceCaptureModal';
+import { api } from '../../api';
 
 export const AppLayout = () => {
   const location = useLocation();
@@ -16,6 +17,26 @@ export const AppLayout = () => {
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [voiceCaptureOpen, setVoiceCaptureOpen] = useState(false);
+
+  // Idle pre-warming for Global Search: fetch snapshot in background so 1st Ctrl+K search is 0ms instant
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      api.getSearchSnapshot().then((res) => {
+        if (res?.data?.items) {
+          try {
+            localStorage.setItem(
+              'seyal_search_cache_v2',
+              JSON.stringify({
+                timestamp: Date.now(),
+                items: res.data.items,
+              })
+            );
+          } catch (e) {}
+        }
+      }).catch(() => {});
+    }, 400);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const handleOpen = () => setGlobalSearchOpen(true);

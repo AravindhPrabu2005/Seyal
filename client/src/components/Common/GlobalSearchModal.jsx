@@ -45,6 +45,32 @@ const TABS = [
   { id: 'actions', label: 'Actions', icon: Sparkles, color: 'text-indigo-500' },
 ];
 
+// Module-level persistent cache for 0ms instant display across modal opens
+let memorySearchCache = null;
+
+const getCachedSearchData = () => {
+  if (memorySearchCache) return memorySearchCache;
+  if (typeof window !== 'undefined') {
+    try {
+      const cached = localStorage.getItem('seyal_search_cache_v2');
+      if (cached) {
+        memorySearchCache = JSON.parse(cached);
+        return memorySearchCache;
+      }
+    } catch (e) {}
+  }
+  return null;
+};
+
+const saveCachedSearchData = (data) => {
+  memorySearchCache = data;
+  if (typeof window !== 'undefined') {
+    try {
+      localStorage.setItem('seyal_search_cache_v2', JSON.stringify(data));
+    } catch (e) {}
+  }
+};
+
 export const GlobalSearchModal = ({ isOpen, onClose }) => {
   const navigate = useNavigate();
   const { isDark, toggleTheme } = useTheme();
@@ -56,29 +82,39 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
   const [activeTab, setActiveTab] = useState('all');
   const [selectedIndex, setSelectedIndex] = useState(0);
 
-  // Cached data sets
-  const [notes, setNotes] = useState([]);
-  const [todos, setTodos] = useState([]);
-  const [teamTasks, setTeamTasks] = useState([]);
-  const [habits, setHabits] = useState([]);
-  const [events, setEvents] = useState([]);
-  const [alarms, setAlarms] = useState([]);
-  const [reminders, setReminders] = useState([]);
-  const [loading, setLoading] = useState(false);
+  // Initialize immediately from persistent cache for 0ms initial paint
+  const initialCache = getCachedSearchData();
+
+  const [notes, setNotes] = useState(() => initialCache?.notes || []);
+  const [todos, setTodos] = useState(() => initialCache?.todos || []);
+  const [teamTasks, setTeamTasks] = useState(() => initialCache?.teamTasks || []);
+  const [habits, setHabits] = useState(() => initialCache?.habits || []);
+  const [events, setEvents] = useState(() => initialCache?.events || []);
+  const [alarms, setAlarms] = useState(() => initialCache?.alarms || []);
+  const [reminders, setReminders] = useState(() => initialCache?.reminders || []);
+  const [loading, setLoading] = useState(() => !initialCache);
 
   const inputRef = useRef(null);
   const resultsContainerRef = useRef(null);
 
-  // Fetch all entity sources when modal opens
-  useEffect(() => {
-    if (!isOpen) return;
+  // Background refresh function using the high-performance unified search snapshot
+  const refreshSearchData = async (showLoadingSpinner = false) => {
+    if (showLoadingSpinner) setLoading(true);
+    try {
+      const res = await api.getSearchSnapshot();
+      const data = res.data || {};
 
-    setQuery('');
-    setActiveTab('all');
-    setSelectedIndex(0);
+      setNotes(data.notes || []);
+      setTodos(data.todos || []);
+      setTeamTasks(data.teamTasks || []);
+      setHabits(data.habits || []);
+      setEvents(data.events || []);
+      setAlarms(data.alarms || []);
+      setReminders(data.reminders || []);
 
-    const loadData = async () => {
-      setLoading(true);
+      saveCachedSearchData(data);
+    } catch (err) {
+      console.warn('Unified snapshot failed, using fallback:', err);
       try {
         const [notesRes, todosRes, teamTasksRes, habitsRes, eventsRes, alarmsRes, remRes] =
           await Promise.allSettled([
@@ -91,28 +127,61 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
             api.getReminders(),
           ]);
 
-        if (notesRes.status === 'fulfilled') setNotes(notesRes.value?.data || []);
-        if (todosRes.status === 'fulfilled') setTodos(todosRes.value?.data || []);
-        if (teamTasksRes.status === 'fulfilled') setTeamTasks(teamTasksRes.value?.data || []);
-        if (habitsRes.status === 'fulfilled') setHabits(habitsRes.value?.data || []);
-        if (eventsRes.status === 'fulfilled') setEvents(eventsRes.value?.data || []);
-        if (alarmsRes.status === 'fulfilled') setAlarms(alarmsRes.value?.data || []);
-        if (remRes.status === 'fulfilled') setReminders(remRes.value?.data || []);
-      } catch (err) {
-        console.warn('Failed to load search data:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
+        const fallback = {
+          notes: notesRes.status === 'fulfilled' ? notesRes.value?.data || [] : [],
+          todos: todosRes.status === 'fulfilled' ? todosRes.value?.data || [] : [],
+          teamTasks: teamTasksRes.status === 'fulfilled' ? teamTasksRes.value?.data || [] : [],
+          habits: habitsRes.status === 'fulfilled' ? habitsRes.value?.data || [] : [],
+          events: eventsRes.status === 'fulfilled' ? eventsRes.value?.data || [] : [],
+          alarms: alarmsRes.status === 'fulfilled' ? alarmsRes.value?.data || [] : [],
+          reminders: remRes.status === 'fulfilled' ? remRes.value?.data || [] : [],
+        };
 
-    loadData();
+        setNotes(fallback.notes);
+        setTodos(fallback.todos);
+        setTeamTasks(fallback.teamTasks);
+        setHabits(fallback.habits);
+        setEvents(fallback.events);
+        setAlarms(fallback.alarms);
+        setReminders(fallback.reminders);
 
-    // Auto-focus input
+        saveCachedSearchData(fallback);
+      } catch (fallbackErr) {}
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Revalidate on modal open without blocking the user
+  useEffect(() => {
+    if (!isOpen) return;
+
+    setQuery('');
+    setActiveTab('all');
+    setSelectedIndex(0);
+
+    // If cache already exists, revalidate silently; otherwise show loader
+    const hasExistingCache = Boolean(getCachedSearchData());
+    refreshSearchData(!hasExistingCache);
+
     const timer = setTimeout(() => {
       if (inputRef.current) inputRef.current.focus();
     }, 50);
     return () => clearTimeout(timer);
   }, [isOpen]);
+
+  // Keep search cache in sync when tasks or notes are modified elsewhere in the app
+  useEffect(() => {
+    const handleSilentSync = () => refreshSearchData(false);
+    window.addEventListener('seyal_team_tasks_updated', handleSilentSync);
+    window.addEventListener('seyal_notes_updated', handleSilentSync);
+    window.addEventListener('seyal_new_note', handleSilentSync);
+    return () => {
+      window.removeEventListener('seyal_team_tasks_updated', handleSilentSync);
+      window.removeEventListener('seyal_notes_updated', handleSilentSync);
+      window.removeEventListener('seyal_new_note', handleSilentSync);
+    };
+  }, []);
 
   // Quick Action Items
   const quickActions = useMemo(() => {
@@ -262,22 +331,30 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
     ];
   }, [isDark, soundEnabled, toggleTheme, setSoundEnabled, toast, navigate]);
 
-  // Aggregate and filter results
+  // Aggregate and filter results with relevance scoring and result capping (top 60)
   const filteredResults = useMemo(() => {
     const q = query.trim().toLowerCase();
-
     const items = [];
+
+    // Helper to compute match relevance score
+    const getMatchScore = (title, extraTokens = '') => {
+      if (!q) return 1;
+      const lowerTitle = (title || '').toLowerCase();
+      if (lowerTitle === q) return 100;
+      if (lowerTitle.startsWith(q)) return 85;
+      if (lowerTitle.includes(q)) return 60;
+      if (extraTokens && extraTokens.includes(q)) return 35;
+      return 0;
+    };
 
     // 1. NOTES
     if (activeTab === 'all' || activeTab === 'notes') {
       notes.forEach((note) => {
-        const titleMatch = (note.title || '').toLowerCase().includes(q);
-        const contentMatch = (note.content || '').toLowerCase().includes(q);
-        const folderMatch = (note.folder || '').toLowerCase().includes(q);
-        const tagsMatch = (note.tags || []).some((t) => t.toLowerCase().includes(q));
-
-        if (!q || titleMatch || contentMatch || folderMatch || tagsMatch) {
+        const extra = `${note.content || ''} ${note.folder || ''} ${(note.tags || []).join(' ')} ${note.team?.name || ''}`.toLowerCase();
+        const score = getMatchScore(note.title, extra);
+        if (score > 0) {
           items.push({
+            score,
             id: `note-${note._id}`,
             entityId: note._id,
             type: 'note',
@@ -297,48 +374,17 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
     if (activeTab === 'all' || activeTab === 'todos') {
       // 2A. Team Workspace Kanban Tasks
       teamTasks.forEach((task) => {
-        const titleMatch = (task.title || '').toLowerCase().includes(q);
-        const descMatch = (task.description || '').toLowerCase().includes(q);
-        const assigneeMatch =
-          (task.assignedTo?.name || '').toLowerCase().includes(q) ||
-          (task.assignedTo?.email || '').toLowerCase().includes(q);
-        const labelMatch = (task.labels || []).some((l) =>
-          (l.name || l || '').toLowerCase().includes(q)
-        );
-        const subtaskMatch = (task.subtasks || []).some((s) =>
-          (s.title || '').toLowerCase().includes(q)
-        );
-        const commentMatch = (task.comments || []).some((c) =>
-          (c.content || '').toLowerCase().includes(q)
-        );
-        const specMatch = (task.linkedNotes || []).some((n) =>
-          (n.title || '').toLowerCase().includes(q)
-        );
-        const teamMatch = (task.team?.name || '').toLowerCase().includes(q);
-        const statusMatch =
-          (task.status || '').toLowerCase().includes(q) ||
-          (task.status || '').toLowerCase().replace('_', ' ').includes(q);
-        const priorityMatch = (task.priority || '').toLowerCase().includes(q);
+        const extra = `${task.description || ''} ${task.assignedTo?.name || ''} ${task.assignedTo?.email || ''} ${(task.labels || []).join(' ')} ${(task.subtasks || []).map((s) => s.title).join(' ')} ${(task.comments || []).map((c) => c.content).join(' ')} ${(task.linkedNotes || []).map((n) => n.title).join(' ')} ${task.team?.name || ''} ${task.status || ''} ${task.priority || ''}`.toLowerCase();
+        const score = getMatchScore(task.title, extra);
 
-        if (
-          !q ||
-          titleMatch ||
-          descMatch ||
-          assigneeMatch ||
-          labelMatch ||
-          subtaskMatch ||
-          commentMatch ||
-          specMatch ||
-          teamMatch ||
-          statusMatch ||
-          priorityMatch
-        ) {
+        if (score > 0) {
           const teamId = task.team?._id || task.team;
           const teamName = task.team?.name || 'Team Workspace';
           const isDone = task.status === 'done';
           const readableStatus = (task.status || 'todo').replace('_', ' ').toUpperCase();
 
           items.push({
+            score,
             id: `team-task-${task._id}`,
             entityId: task._id,
             type: 'todo',
@@ -370,27 +416,12 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
 
       // 2B. Personal Tasks
       todos.forEach((todo) => {
-        const titleMatch = (todo.title || '').toLowerCase().includes(q);
-        const descMatch = (todo.description || '').toLowerCase().includes(q);
-        const catMatch = (todo.category || '').toLowerCase().includes(q);
-        const notesMatch = (todo.notes || '').toLowerCase().includes(q);
-        const tagsMatch = (todo.tags || []).some((t) => (t || '').toLowerCase().includes(q));
-        const subtasksMatch = (todo.subtasks || []).some((s) =>
-          (s.title || s.text || '').toLowerCase().includes(q)
-        );
-        const priorityMatch = (todo.priority || '').toLowerCase().includes(q);
+        const extra = `${todo.description || ''} ${todo.category || ''} ${todo.notes || ''} ${(todo.tags || []).join(' ')} ${(todo.subtasks || []).map((s) => s.text || s.title).join(' ')} ${todo.priority || ''}`.toLowerCase();
+        const score = getMatchScore(todo.title, extra);
 
-        if (
-          !q ||
-          titleMatch ||
-          descMatch ||
-          catMatch ||
-          notesMatch ||
-          tagsMatch ||
-          subtasksMatch ||
-          priorityMatch
-        ) {
+        if (score > 0) {
           items.push({
+            score,
             id: `todo-${todo._id}`,
             entityId: todo._id,
             type: 'todo',
@@ -424,11 +455,10 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
     // 3. HABITS
     if (activeTab === 'all' || activeTab === 'habits') {
       habits.forEach((habit) => {
-        const titleMatch = (habit.title || '').toLowerCase().includes(q);
-        const descMatch = (habit.description || '').toLowerCase().includes(q);
-
-        if (!q || titleMatch || descMatch) {
+        const score = getMatchScore(habit.title, (habit.description || '').toLowerCase());
+        if (score > 0) {
           items.push({
+            score,
             id: `habit-${habit._id}`,
             entityId: habit._id,
             type: 'habit',
@@ -446,11 +476,10 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
     // 4. EVENTS
     if (activeTab === 'all' || activeTab === 'events') {
       events.forEach((ev) => {
-        const titleMatch = (ev.title || '').toLowerCase().includes(q);
-        const catMatch = (ev.category || '').toLowerCase().includes(q);
-
-        if (!q || titleMatch || catMatch) {
+        const score = getMatchScore(ev.title, `${ev.category || ''} ${ev.meetingType || ''}`.toLowerCase());
+        if (score > 0) {
           items.push({
+            score,
             id: `event-${ev._id}`,
             entityId: ev._id,
             type: 'event',
@@ -468,11 +497,10 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
     // 5. ALARMS & REMINDERS
     if (activeTab === 'all' || activeTab === 'alarms') {
       alarms.forEach((alarm) => {
-        const labelMatch = (alarm.label || '').toLowerCase().includes(q);
-        const timeMatch = (alarm.time || '').toLowerCase().includes(q);
-
-        if (!q || labelMatch || timeMatch) {
+        const score = getMatchScore(alarm.label, (alarm.time || '').toLowerCase());
+        if (score > 0) {
           items.push({
+            score,
             id: `alarm-${alarm._id}`,
             entityId: alarm._id,
             type: 'alarm',
@@ -487,9 +515,10 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
       });
 
       reminders.forEach((rem) => {
-        const titleMatch = (rem.title || '').toLowerCase().includes(q);
-        if (!q || titleMatch) {
+        const score = getMatchScore(rem.title, '');
+        if (score > 0) {
           items.push({
+            score,
             id: `reminder-${rem._id}`,
             entityId: rem._id,
             type: 'reminder',
@@ -507,15 +536,16 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
     // 6. QUICK ACTIONS & NAVIGATION
     if (activeTab === 'all' || activeTab === 'actions') {
       quickActions.forEach((act) => {
-        const titleMatch = act.title.toLowerCase().includes(q);
-        const subMatch = act.subtitle.toLowerCase().includes(q);
-        if (!q || titleMatch || subMatch) {
-          items.push(act);
+        const score = getMatchScore(act.title, (act.subtitle || '').toLowerCase());
+        if (score > 0) {
+          items.push({ score: score + 5, ...act });
         }
       });
     }
 
-    return items;
+    // Sort by relevance score descending and cap to top 60 items for blazing fast rendering
+    items.sort((a, b) => b.score - a.score);
+    return items.slice(0, 60);
   }, [
     query,
     activeTab,
