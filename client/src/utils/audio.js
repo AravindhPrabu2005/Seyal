@@ -286,6 +286,26 @@ class SoundSystem {
     this.ambientSource = noise;
     this.ambientGain = gainNode;
     this.ambientType = type;
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('seyal_ambient_changed', {
+        detail: { isPlaying: true, type, volume }
+      }));
+    }
+  }
+
+  setAmbientVolume(volume) {
+    if (this.ambientGain && this.ctx) {
+      const finalVol = this.ambientType === 'whitenoise' ? volume * 0.22 : volume * 0.35;
+      this.ambientGain.gain.setValueAtTime(finalVol, this.ctx.currentTime);
+    }
+  }
+
+  getAmbientStatus() {
+    return {
+      isPlaying: Boolean(this.ambientSource),
+      type: this.ambientType,
+    };
   }
 
   stopAmbient() {
@@ -298,6 +318,11 @@ class SoundSystem {
       }
       this.ambientSource = null;
       this.ambientType = null;
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('seyal_ambient_changed', {
+          detail: { isPlaying: false, type: null }
+        }));
+      }
     }
   }
 }

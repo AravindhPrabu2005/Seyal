@@ -42,6 +42,8 @@ import {
   GitBranch,
   ShieldAlert,
   Layers,
+  AlignJustify,
+  Rows,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { api } from '../../api';
@@ -275,6 +277,35 @@ export const TeamTodosView = () => {
 
   // Jira-Inspired Agile Quick Filter (1-Click JQL Pills)
   const [quickFilter, setQuickFilter] = useState('all'); // 'all' | 'my' | 'bugs' | 'features' | 'epics' | 'blocked' | 'urgent'
+
+  // Card Density: 'comfortable' (covers & subtasks) vs 'compact' (dense 1-line rows)
+  const [cardDensity, setCardDensity] = useState(() => {
+    try {
+      return localStorage.getItem('seyal_kanban_density') || 'comfortable';
+    } catch (e) {
+      return 'comfortable';
+    }
+  });
+
+  const toggleCardDensity = () => {
+    sounds.playClick();
+    setCardDensity((prev) => {
+      const next = prev === 'comfortable' ? 'compact' : 'comfortable';
+      try {
+        localStorage.setItem('seyal_kanban_density', next);
+      } catch (e) {}
+      return next;
+    });
+  };
+
+  // Swimlanes / Group By
+  const [groupBy, setGroupBy] = useState('none'); // 'none' | 'assignee' | 'priority' | 'issueType'
+  const [collapsedSwimlanes, setCollapsedSwimlanes] = useState({});
+
+  const toggleSwimlane = (groupKey) => {
+    sounds.playClick();
+    setCollapsedSwimlanes((prev) => ({ ...prev, [groupKey]: !prev[groupKey] }));
+  };
 
   // Quick Task Creation (with Issue Type, Points, & Sprint destination)
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -666,6 +697,82 @@ export const TeamTodosView = () => {
       pointsPct,
     };
   }, [activeSprintTasks]);
+
+  // Swimlanes Grouping Definition
+  const swimlaneGroups = useMemo(() => {
+    if (groupBy === 'none') return null;
+
+    if (groupBy === 'assignee') {
+      const memberMap = {};
+      (teamMembers || []).forEach((m) => {
+        const email = m.user?.email || m.email;
+        if (email) {
+          memberMap[email] = {
+            id: email,
+            title: m.user?.name || m.name || email.split('@')[0],
+            subtitle: email,
+            avatar: (m.user?.name || m.name || email).slice(0, 1).toUpperCase(),
+          };
+        }
+      });
+      // Check tasks for assignees not yet in memberMap
+      filteredTasks.forEach((t) => {
+        if (t.assignedTo?.email && !memberMap[t.assignedTo.email]) {
+          memberMap[t.assignedTo.email] = {
+            id: t.assignedTo.email,
+            title: t.assignedTo.name || t.assignedTo.email.split('@')[0],
+            subtitle: t.assignedTo.email,
+            avatar: (t.assignedTo.name || t.assignedTo.email).slice(0, 1).toUpperCase(),
+          };
+        }
+      });
+
+      const groups = Object.values(memberMap).map((m) => ({
+        ...m,
+        tasks: filteredTasks.filter((t) => t.assignedTo?.email === m.id),
+      }));
+
+      // Unassigned
+      const unassignedTasks = filteredTasks.filter((t) => !t.assignedTo?.email);
+      groups.push({
+        id: 'unassigned',
+        title: 'Unassigned',
+        subtitle: 'No owner assigned',
+        avatar: '👤',
+        tasks: unassignedTasks,
+      });
+
+      return groups.filter((g) => g.tasks.length > 0 || g.id !== 'unassigned');
+    }
+
+    if (groupBy === 'priority') {
+      const priorityDefs = [
+        { id: 'urgent', title: 'Urgent', color: 'text-rose-600 bg-rose-50 dark:bg-rose-950/60 dark:text-rose-400' },
+        { id: 'high', title: 'High Priority', color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/60 dark:text-amber-400' },
+        { id: 'medium', title: 'Medium Priority', color: 'text-indigo-600 bg-indigo-50 dark:bg-indigo-950/60 dark:text-indigo-400' },
+        { id: 'low', title: 'Low Priority', color: 'text-slate-600 bg-slate-100 dark:bg-zinc-800 dark:text-zinc-400' },
+      ];
+      return priorityDefs.map((p) => ({
+        ...p,
+        tasks: filteredTasks.filter((t) => (t.priority || 'medium') === p.id),
+      }));
+    }
+
+    if (groupBy === 'issueType') {
+      const typeDefs = [
+        { id: 'epic', title: 'Epics', icon: '⚡' },
+        { id: 'story', title: 'Stories / Features', icon: '🟣' },
+        { id: 'task', title: 'Tasks', icon: '🔵' },
+        { id: 'bug', title: 'Bugs', icon: '🔴' },
+      ];
+      return typeDefs.map((type) => ({
+        ...type,
+        tasks: filteredTasks.filter((t) => (t.issueType || 'task') === type.id),
+      }));
+    }
+
+    return null;
+  }, [groupBy, filteredTasks, teamMembers]);
 
   const handleMoveToSprint = async (taskId, targetSprintStatus) => {
     sounds.playClick();
@@ -1200,6 +1307,388 @@ export const TeamTodosView = () => {
     }
   };
 
+  // Reusable Kanban Task Card (Supports Compact & Comfortable Density)
+  const renderTaskCard = (task, col) => {
+    const subtasks = task.subtasks || [];
+    const completedSubtasks = subtasks.filter((s) => s.completed).length;
+    const totalSubtasks = subtasks.length;
+    const subtaskProgress = totalSubtasks > 0 ? Math.round((completedSubtasks / totalSubtasks) * 100) : 0;
+    const isSubtasksExpanded = Boolean(expandedCardSubtasks[task._id]);
+    const dueDateInfo = getDueDateInfo(task.deadline, task.status);
+    const imageCover = (task.attachments || []).find(
+      (a) => a.type === 'image' || a.url?.match(/\.(jpeg|jpg|gif|png|webp)/i)
+    );
+
+    if (cardDensity === 'compact') {
+      return (
+        <div
+          key={task._id}
+          draggable={true}
+          onDragStart={(e) => handleDragStart(e, task._id)}
+          onClick={() => setActiveTaskId(task._id)}
+          className="bg-white dark:bg-zinc-800/90 border border-slate-200 dark:border-zinc-700/80 hover:border-purple-400 dark:hover:border-purple-500 rounded-xl px-2.5 py-2 shadow-2xs hover:shadow-xs transition cursor-pointer group flex items-center justify-between gap-2"
+        >
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={(e) => copyTicketKey(task, e)}
+              title="Click to copy Ticket Key"
+              className="px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-slate-100 dark:bg-zinc-700 text-slate-700 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 shrink-0 border border-slate-200 dark:border-zinc-600 cursor-pointer"
+            >
+              {task.ticketKey || 'TASK'}
+            </button>
+
+            {renderIssueTypeBadge(task.issueType)}
+
+            <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+              {task.title}
+            </span>
+
+            {(task.blockedBy || []).length > 0 && (
+              <ShieldAlert size={11} className="text-rose-500 shrink-0" title="Blocked" />
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            {task.storyPoints !== null && task.storyPoints !== undefined && (
+              <span className="text-[9px] font-extrabold px-1 rounded bg-slate-100 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300">
+                {task.storyPoints}pt
+              </span>
+            )}
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                task.priority === 'urgent'
+                  ? 'bg-rose-500'
+                  : task.priority === 'high'
+                  ? 'bg-amber-500'
+                  : task.priority === 'low'
+                  ? 'bg-slate-400'
+                  : 'bg-indigo-500'
+              }`}
+              title={`Priority: ${task.priority || 'medium'}`}
+            />
+            {task.assignedTo?.email ? (
+              <div
+                className="w-5 h-5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 flex items-center justify-center font-bold text-[9px] shrink-0"
+                title={task.assignedTo.name || task.assignedTo.email}
+              >
+                {(task.assignedTo.name || task.assignedTo.email).slice(0, 1).toUpperCase()}
+              </div>
+            ) : (
+              <div className="w-5 h-5 rounded-full bg-slate-100 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[9px] shrink-0">
+                👤
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // Comfortable Card
+    return (
+      <div
+        key={task._id}
+        draggable={true}
+        onDragStart={(e) => handleDragStart(e, task._id)}
+        onClick={() => setActiveTaskId(task._id)}
+        className="bg-white dark:bg-zinc-800/90 border border-slate-200 dark:border-zinc-700/80 hover:border-purple-400 dark:hover:border-purple-500 rounded-2xl shadow-2xs hover:shadow-md transition cursor-pointer overflow-hidden group space-y-2.5"
+      >
+        {/* Image Thumbnail Cover (if available) */}
+        {imageCover && (
+          <div className="w-full h-32 overflow-hidden bg-slate-100 dark:bg-zinc-900 border-b border-slate-100 dark:border-zinc-700/60 relative">
+            <img
+              src={imageCover.url}
+              alt={imageCover.name}
+              className="w-full h-full object-cover group-hover:scale-103 transition duration-300"
+            />
+          </div>
+        )}
+
+        <div className="p-3 space-y-2.5">
+          {/* Top row: Ticket ID, Issue Type, Priority, Story Points, & Navigation */}
+          <div className="flex items-center justify-between gap-1">
+            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+              <button
+                type="button"
+                onClick={(e) => copyTicketKey(task, e)}
+                title="Click to copy Ticket Key"
+                className="px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-slate-100 dark:bg-zinc-700/80 text-slate-700 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 shrink-0 border border-slate-200 dark:border-zinc-600 cursor-pointer"
+              >
+                {task.ticketKey || 'TASK'}
+              </button>
+
+              {renderIssueTypeBadge(task.issueType)}
+
+              <span
+                className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
+                  task.priority === 'urgent'
+                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                    : task.priority === 'high'
+                    ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
+                    : task.priority === 'low'
+                    ? 'bg-slate-100 text-slate-600 dark:bg-zinc-700 dark:text-zinc-300'
+                    : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
+                }`}
+              >
+                {task.priority || 'medium'}
+              </span>
+
+              {task.storyPoints !== null && task.storyPoints !== undefined && (
+                <span
+                  className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-700 text-slate-700 dark:text-zinc-300 border border-slate-200/80 dark:border-zinc-600"
+                  title={`Estimation: ${task.storyPoints} Story Points`}
+                >
+                  {task.storyPoints} pts
+                </span>
+              )}
+
+              {(task.blockedBy || []).length > 0 && (
+                <span
+                  className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-200 dark:border-rose-900 flex items-center gap-1"
+                  title={`Blocked by: ${(task.blockedBy || []).map((b) => b.ticketKey || b.title).join(', ')}`}
+                >
+                  <ShieldAlert size={10} className="text-rose-500" />
+                  <span>Blocked</span>
+                </span>
+              )}
+
+              {(task.labels || []).slice(0, 2).map((lbl, idx) => (
+                <span
+                  key={idx}
+                  className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border ${
+                    LABEL_COLOR_CLASSES[lbl.color] || LABEL_COLOR_CLASSES.indigo
+                  }`}
+                >
+                  #{lbl.name}
+                </span>
+              ))}
+              {(task.labels || []).length > 2 && (
+                <span className="text-[9px] font-bold text-slate-400">
+                  +{task.labels.length - 2}
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition shrink-0" onClick={(e) => e.stopPropagation()}>
+              {col.id !== 'todo' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    const prevMap = { done: 'review', review: 'in_progress', in_progress: 'todo' };
+                    handleStatusChange(task._id, prevMap[col.id], e);
+                  }}
+                  className="p-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                  title="Move back"
+                >
+                  <ArrowLeft size={12} />
+                </button>
+              )}
+              {col.id !== 'done' && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    const nextMap = { todo: 'in_progress', in_progress: 'review', review: 'done' };
+                    handleStatusChange(task._id, nextMap[col.id], e);
+                  }}
+                  className="p-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-400 hover:text-slate-700 dark:hover:text-white"
+                  title="Move forward"
+                >
+                  <ArrowRight size={12} />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div>
+            <h4 className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+              {task.title}
+            </h4>
+            {task.description && (
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-2 mt-0.5 leading-relaxed">
+                {task.description}
+              </p>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between gap-1.5 pt-0.5 flex-wrap">
+            {dueDateInfo ? (
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigate('/team/calendar');
+                }}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] border cursor-pointer hover:opacity-85 transition ${dueDateInfo.color}`}
+                title="View deadline on Team Calendar"
+              >
+                {dueDateInfo.isOverdue ? (
+                  <AlertTriangle size={11} className="shrink-0 text-rose-600 dark:text-rose-400" />
+                ) : (
+                  <CalendarIcon size={11} className="shrink-0" />
+                )}
+                <span>{dueDateInfo.text}</span>
+              </div>
+            ) : (
+              <span />
+            )}
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                sounds.playClick();
+                navigate(
+                  `/focus?taskId=${task._id}&taskTitle=${encodeURIComponent(
+                    task.title
+                  )}&teamId=${activeTeamId}`
+                );
+              }}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 transition shadow-2xs ml-auto"
+              title="Launch Focus Timer session for this task"
+            >
+              <Zap size={10} className="text-amber-500 fill-amber-500" />
+              <span>{task.timeSpentMinutes > 0 ? `${task.timeSpentMinutes}m` : 'Focus'}</span>
+            </button>
+          </div>
+
+          {totalSubtasks > 0 && (
+            <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-zinc-700/60" onClick={(e) => e.stopPropagation()}>
+              <div
+                onClick={() =>
+                  setExpandedCardSubtasks((prev) => ({
+                    ...prev,
+                    [task._id]: !prev[task._id],
+                  }))
+                }
+                className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-zinc-400 hover:text-purple-600 dark:hover:text-purple-400 cursor-pointer select-none"
+              >
+                <span className="flex items-center gap-1">
+                  <CheckSquare size={12} />
+                  <span>
+                    {completedSubtasks}/{totalSubtasks} Subtasks ({subtaskProgress}%)
+                  </span>
+                </span>
+                <ChevronDown
+                  size={12}
+                  className={`transition-transform ${isSubtasksExpanded ? 'rotate-180' : ''}`}
+                />
+              </div>
+
+              <div className="w-full bg-slate-100 dark:bg-zinc-700/80 h-1.5 rounded-full overflow-hidden">
+                <div
+                  className="h-full bg-emerald-500 transition-all duration-300 rounded-full"
+                  style={{ width: `${subtaskProgress}%` }}
+                />
+              </div>
+
+              {isSubtasksExpanded && (
+                <div className="pt-1.5 space-y-1.5">
+                  {subtasks.map((step) => (
+                    <div
+                      key={step.id}
+                      onClick={(e) => handleToggleSubtask(task._id, step.id, e)}
+                      className="flex items-center gap-2 text-xs p-1 rounded-lg hover:bg-slate-50 dark:hover:bg-zinc-700/50 cursor-pointer"
+                    >
+                      <div
+                        className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${
+                          step.completed
+                            ? 'bg-emerald-500 border-emerald-500 text-white'
+                            : 'border-slate-300 dark:border-zinc-600'
+                        }`}
+                      >
+                        {step.completed && <Check size={10} strokeWidth={3} />}
+                      </div>
+                      <span
+                        className={`text-[11px] truncate flex-1 ${
+                          step.completed
+                            ? 'line-through text-slate-400 dark:text-zinc-500'
+                            : 'text-slate-800 dark:text-zinc-200'
+                        }`}
+                      >
+                        {step.title}
+                      </span>
+                    </div>
+                  ))}
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const val = inlineCardSubtaskInputs[task._id] || '';
+                      if (val.trim()) {
+                        handleAddSubtask(task._id, val.trim());
+                        setInlineCardSubtaskInputs((prev) => ({ ...prev, [task._id]: '' }));
+                      }
+                    }}
+                    className="flex items-center gap-1 pt-0.5"
+                  >
+                    <input
+                      type="text"
+                      placeholder="+ Add step..."
+                      value={inlineCardSubtaskInputs[task._id] || ''}
+                      onChange={(e) =>
+                        setInlineCardSubtaskInputs((prev) => ({
+                          ...prev,
+                          [task._id]: e.target.value,
+                        }))
+                      }
+                      className="flex-1 bg-slate-50 dark:bg-zinc-700/60 border border-slate-200 dark:border-zinc-700 rounded-lg px-2 py-1 text-[10px] text-slate-900 dark:text-white outline-none"
+                    />
+                  </form>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-zinc-700/60 text-[11px] text-slate-400">
+            <div className="flex items-center gap-1.5 min-w-0">
+              {task.assignedTo?.email ? (
+                <div className="w-5 h-5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 flex items-center justify-center font-bold text-[9px] shrink-0">
+                  {(task.assignedTo.name || task.assignedTo.email).slice(0, 1).toUpperCase()}
+                </div>
+              ) : (
+                <div className="w-5 h-5 rounded-full bg-slate-100 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[9px] shrink-0">
+                  👤
+                </div>
+              )}
+              <span className="text-[10px] font-semibold text-slate-600 dark:text-zinc-300 truncate">
+                {task.assignedTo?.name || (task.assignedTo?.email ? task.assignedTo.email.split('@')[0] : 'Unassigned')}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              {(task.linkedNotes || []).length > 0 && (
+                <span
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate(`/notes?id=${task.linkedNotes[0].noteId}`);
+                  }}
+                  className="flex items-center gap-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                  title={`Linked Living Spec: ${task.linkedNotes[0].title}`}
+                >
+                  <FileText size={11} />
+                  <span>{task.linkedNotes.length === 1 ? 'Spec' : `${task.linkedNotes.length} specs`}</span>
+                </span>
+              )}
+
+              {(task.attachments || []).length > 0 && (
+                <span className="flex items-center gap-0.5 text-[10px] font-bold text-slate-500 dark:text-zinc-400" title={`${task.attachments.length} attachments`}>
+                  <Paperclip size={11} />
+                  <span>{task.attachments.length}</span>
+                </span>
+              )}
+
+              {(task.comments || []).length > 0 && (
+                <span className="flex items-center gap-0.5 text-[10px] font-bold text-slate-500 dark:text-zinc-400" title={`${task.comments.length} comments`}>
+                  <MessageSquare size={11} />
+                  <span>{task.comments.length}</span>
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   if (!activeTeam) {
     return (
       <div className="max-w-xl mx-auto py-20 px-4 text-center space-y-4">
@@ -1344,6 +1833,19 @@ export const TeamTodosView = () => {
             </button>
           </div>
 
+          {/* Card Density Toggle (Comfortable vs Compact) - Board view only */}
+          {viewMode === 'board' && (
+            <button
+              type="button"
+              onClick={toggleCardDensity}
+              className="h-10 px-3 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 border border-slate-200/80 dark:border-zinc-700/80 rounded-2xl text-xs font-bold text-slate-700 dark:text-zinc-200 transition flex items-center gap-1.5 shrink-0"
+              title={`Toggle Card Density: Currently ${cardDensity === 'comfortable' ? 'Comfortable' : 'Compact'}`}
+            >
+              <AlignJustify size={13} className={cardDensity === 'compact' ? 'rotate-90 text-purple-600 dark:text-purple-400' : ''} />
+              <span className="hidden sm:inline capitalize">{cardDensity}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => {
@@ -1397,463 +1899,255 @@ export const TeamTodosView = () => {
         </div>
       </div>
 
-      {/* QUICK FILTER PILLS (JQL-INSPIRED 1-CLICK BAR) */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
-        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider pl-1 mr-1 flex items-center gap-1 shrink-0">
-          <Filter size={12} />
-          <span>Quick:</span>
-        </span>
+      {/* QUICK FILTER PILLS & SWIMLANES */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-1">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 no-scrollbar text-xs flex-1">
+          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider pl-1 mr-1 flex items-center gap-1 shrink-0">
+            <Filter size={12} />
+            <span>Quick:</span>
+          </span>
 
-        {[
-          { id: 'all', label: 'All Tasks', count: quickFilterCounts.all },
-          { id: 'my', label: '👤 Only My Issues', count: quickFilterCounts.my },
-          { id: 'bugs', label: '🔴 Bugs Only', count: quickFilterCounts.bugs },
-          { id: 'features', label: '🟣 Features', count: quickFilterCounts.features },
-          { id: 'epics', label: '⚡ Epics', count: quickFilterCounts.epics },
-          { id: 'blocked', label: '⛔ Blocked', count: quickFilterCounts.blocked },
-          { id: 'urgent', label: '🔥 Urgent / High', count: quickFilterCounts.urgent },
-        ].map((f) => {
-          const isActive = quickFilter === f.id;
-          return (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => {
-                sounds.playClick();
-                setQuickFilter(f.id);
-              }}
-              className={`px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition shrink-0 cursor-pointer border ${
-                isActive
-                  ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                  : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700'
-              }`}
-            >
-              <span>{f.label}</span>
-              <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+          {[
+            { id: 'all', label: 'All Tasks', count: quickFilterCounts.all },
+            { id: 'my', label: '👤 Only My Issues', count: quickFilterCounts.my },
+            { id: 'bugs', label: '🔴 Bugs Only', count: quickFilterCounts.bugs },
+            { id: 'features', label: '🟣 Features', count: quickFilterCounts.features },
+            { id: 'epics', label: '⚡ Epics', count: quickFilterCounts.epics },
+            { id: 'blocked', label: '⛔ Blocked', count: quickFilterCounts.blocked },
+            { id: 'urgent', label: '🔥 Urgent / High', count: quickFilterCounts.urgent },
+          ].map((f) => {
+            const isActive = quickFilter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => {
+                  sounds.playClick();
+                  setQuickFilter(f.id);
+                }}
+                className={`px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition shrink-0 cursor-pointer border ${
                   isActive
-                    ? 'bg-purple-700 text-white'
-                    : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400'
+                    ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                    : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700'
                 }`}
               >
-                {f.count}
-              </span>
-            </button>
-          );
-        })}
+                <span>{f.label}</span>
+                <span
+                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                    isActive
+                      ? 'bg-purple-700 text-white'
+                      : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400'
+                  }`}
+                >
+                  {f.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Swimlanes Dropdown (Board view only) */}
+        {viewMode === 'board' && (
+          <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
+            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
+              <Rows size={12} />
+              <span>Swimlanes:</span>
+            </span>
+            <select
+              value={groupBy}
+              onChange={(e) => setGroupBy(e.target.value)}
+              className="h-8 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl px-2.5 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer hover:border-purple-300 dark:hover:border-purple-700 transition"
+            >
+              <option value="none">None</option>
+              <option value="assignee">By Assignee</option>
+              <option value="priority">By Priority</option>
+              <option value="issueType">By Issue Type</option>
+            </select>
+          </div>
+        )}
       </div>
 
-      {/* 3A. DEDICATED KANBAN BOARD (4 COLUMNS) */}
+      {/* 3A. DEDICATED KANBAN BOARD (4 COLUMNS / SWIMLANES) */}
       {viewMode === 'board' && (
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
-        {COLUMNS.map((col) => {
-          const colTasks = filteredTasks.filter((t) => t.status === col.id);
-          const colPoints = colTasks.reduce((sum, t) => sum + (Number(t.storyPoints) || 0), 0);
+        groupBy === 'none' ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
+            {COLUMNS.map((col) => {
+              const colTasks = filteredTasks.filter((t) => t.status === col.id);
+              const colPoints = colTasks.reduce((sum, t) => sum + (Number(t.storyPoints) || 0), 0);
 
-          return (
-            <div
-              key={col.id}
-              onDragOver={handleDragOver}
-              onDrop={(e) => handleDrop(e, col.id)}
-              className="bg-slate-50/80 dark:bg-zinc-900/60 border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-3.5 space-y-3 min-h-[500px] flex flex-col transition-colors"
-            >
-              {/* Column Header */}
-              <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-zinc-800 px-1">
-                <div className="flex items-center gap-2">
-                  <span className={`w-2.5 h-2.5 rounded-full ${col.dotColor}`} />
-                  <span className="font-extrabold text-xs text-slate-800 dark:text-zinc-200 uppercase tracking-wider">
-                    {col.title}
-                  </span>
-                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300">
-                    {colTasks.length}
-                  </span>
-                  {colPoints > 0 && (
-                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/40">
-                      {colPoints} pts
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setNewStatus(col.id);
-                    setShowCreateModal(true);
-                  }}
-                  className="p-1 rounded-lg text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-white dark:hover:bg-zinc-800 transition"
-                  title={`Add task to ${col.title}`}
+              return (
+                <div
+                  key={col.id}
+                  onDragOver={handleDragOver}
+                  onDrop={(e) => handleDrop(e, col.id)}
+                  className="bg-slate-50/80 dark:bg-zinc-900/60 border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-3.5 space-y-3 min-h-[500px] flex flex-col transition-colors"
                 >
-                  <Plus size={15} />
-                </button>
-              </div>
-
-              {/* Column Task Cards */}
-              <div className="space-y-3 flex-1 overflow-y-auto">
-                {loading && tasks.length === 0 ? (
-                  <div className="space-y-3 animate-pulse">
-                    <div className="h-28 bg-white/70 dark:bg-zinc-800/60 rounded-2xl border border-slate-200/60 dark:border-zinc-700/50 p-3 space-y-2">
-                      <div className="h-3 w-16 bg-slate-200 dark:bg-zinc-700 rounded" />
-                      <div className="h-4 w-3/4 bg-slate-200 dark:bg-zinc-700 rounded" />
-                      <div className="h-3 w-1/2 bg-slate-100 dark:bg-zinc-800 rounded" />
-                    </div>
-                    <div className="h-24 bg-white/50 dark:bg-zinc-800/40 rounded-2xl border border-slate-200/50 dark:border-zinc-700/40 p-3 space-y-2">
-                      <div className="h-3 w-12 bg-slate-200 dark:bg-zinc-700 rounded" />
-                      <div className="h-4 w-2/3 bg-slate-200 dark:bg-zinc-700 rounded" />
-                    </div>
-                  </div>
-                ) : (
-                  colTasks.map((task) => {
-                  const subtasks = task.subtasks || [];
-                  const completedSubtasks = subtasks.filter((s) => s.completed).length;
-                  const totalSubtasks = subtasks.length;
-                  const subtaskProgress = totalSubtasks > 0 ? Math.round((completedSubtasks / totalSubtasks) * 100) : 0;
-                  const isSubtasksExpanded = Boolean(expandedCardSubtasks[task._id]);
-                  const dueDateInfo = getDueDateInfo(task.deadline, task.status);
-
-                  // Image attachment cover
-                  const imageCover = (task.attachments || []).find((a) => a.type === 'image' || a.url?.match(/\.(jpeg|jpg|gif|png|webp)/i));
-
-                  return (
-                    <div
-                      key={task._id}
-                      draggable={true}
-                      onDragStart={(e) => handleDragStart(e, task._id)}
-                      onClick={() => setActiveTaskId(task._id)}
-                      className="bg-white dark:bg-zinc-800/90 border border-slate-200 dark:border-zinc-700/80 hover:border-purple-400 dark:hover:border-purple-500 rounded-2xl shadow-2xs hover:shadow-md transition cursor-pointer overflow-hidden group space-y-2.5"
-                    >
-                      {/* Image Thumbnail Cover (if available) */}
-                      {imageCover && (
-                        <div className="w-full h-32 overflow-hidden bg-slate-100 dark:bg-zinc-900 border-b border-slate-100 dark:border-zinc-700/60 relative">
-                          <img
-                            src={imageCover.url}
-                            alt={imageCover.name}
-                            className="w-full h-full object-cover group-hover:scale-103 transition duration-300"
-                          />
-                        </div>
+                  {/* Column Header */}
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-zinc-800 px-1">
+                    <div className="flex items-center gap-2">
+                      <span className={`w-2.5 h-2.5 rounded-full ${col.dotColor}`} />
+                      <span className="font-extrabold text-xs text-slate-800 dark:text-zinc-200 uppercase tracking-wider">
+                        {col.title}
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300">
+                        {colTasks.length}
+                      </span>
+                      {col.id === 'in_progress' && (
+                        <span
+                          className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${
+                            colTasks.length > 5
+                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 ring-1 ring-rose-400'
+                              : 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
+                          }`}
+                          title={`Work In Progress limit: ${colTasks.length}/5`}
+                        >
+                          WIP {colTasks.length}/5
+                        </span>
                       )}
+                      {colPoints > 0 && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/40">
+                          {colPoints} pts
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setNewStatus(col.id);
+                        setShowCreateModal(true);
+                      }}
+                      className="p-1 rounded-lg text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-white dark:hover:bg-zinc-800 transition"
+                      title={`Add task to ${col.title}`}
+                    >
+                      <Plus size={15} />
+                    </button>
+                  </div>
 
-                      <div className="p-3 space-y-2.5">
-                        {/* Top row: Ticket ID, Issue Type, Priority, Story Points, & Navigation */}
-                        <div className="flex items-center justify-between gap-1">
-                          <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                            {/* 1-Click Ticket Key */}
-                            <button
-                              type="button"
-                              onClick={(e) => copyTicketKey(task, e)}
-                              title="Click to copy Ticket Key"
-                              className="px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-slate-100 dark:bg-zinc-700/80 text-slate-700 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 shrink-0 border border-slate-200 dark:border-zinc-600 cursor-pointer"
-                            >
-                              {task.ticketKey || 'TASK'}
-                            </button>
-
-                            {/* Issue Type Badge */}
-                            {renderIssueTypeBadge(task.issueType)}
-
-                            <span
-                              className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
-                                task.priority === 'urgent'
-                                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
-                                  : task.priority === 'high'
-                                  ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300'
-                                  : task.priority === 'low'
-                                  ? 'bg-slate-100 text-slate-600 dark:bg-zinc-700 dark:text-zinc-300'
-                                  : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300'
-                              }`}
-                            >
-                              {task.priority || 'medium'}
-                            </span>
-
-                            {/* Story Points */}
-                            {task.storyPoints !== null && task.storyPoints !== undefined && (
-                              <span
-                                className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-700 text-slate-700 dark:text-zinc-300 border border-slate-200/80 dark:border-zinc-600"
-                                title={`Estimation: ${task.storyPoints} Story Points`}
-                              >
-                                {task.storyPoints} pts
-                              </span>
-                            )}
-
-                            {/* Blocker alert badge */}
-                            {(task.blockedBy || []).length > 0 && (
-                              <span
-                                className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-200 dark:border-rose-900 flex items-center gap-1"
-                                title={`Blocked by: ${(task.blockedBy || []).map((b) => b.ticketKey || b.title).join(', ')}`}
-                              >
-                                <ShieldAlert size={10} className="text-rose-500" />
-                                <span>Blocked</span>
-                              </span>
-                            )}
-
-                            {/* Labels / Tags on card */}
-                            {(task.labels || []).slice(0, 2).map((lbl, idx) => (
-                              <span
-                                key={idx}
-                                className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border ${
-                                  LABEL_COLOR_CLASSES[lbl.color] || LABEL_COLOR_CLASSES.indigo
-                                }`}
-                              >
-                                #{lbl.name}
-                              </span>
-                            ))}
-                            {(task.labels || []).length > 2 && (
-                              <span className="text-[9px] font-bold text-slate-400">
-                                +{task.labels.length - 2}
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Quick 1-Click Column navigation buttons */}
-                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition shrink-0" onClick={(e) => e.stopPropagation()}>
-                            {col.id !== 'todo' && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  const prevMap = { done: 'review', review: 'in_progress', in_progress: 'todo' };
-                                  handleStatusChange(task._id, prevMap[col.id], e);
-                                }}
-                                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                                title="Move back"
-                              >
-                                <ArrowLeft size={12} />
-                              </button>
-                            )}
-                            {col.id !== 'done' && (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  const nextMap = { todo: 'in_progress', in_progress: 'review', review: 'done' };
-                                  handleStatusChange(task._id, nextMap[col.id], e);
-                                }}
-                                className="p-1 rounded hover:bg-slate-100 dark:hover:bg-zinc-700 text-slate-400 hover:text-slate-700 dark:hover:text-white"
-                                title="Move forward"
-                              >
-                                <ArrowRight size={12} />
-                              </button>
-                            )}
-                          </div>
+                  {/* Column Task Cards */}
+                  <div className="space-y-3 flex-1 overflow-y-auto">
+                    {loading && tasks.length === 0 ? (
+                      <div className="space-y-3 animate-pulse">
+                        <div className="h-28 bg-white/70 dark:bg-zinc-800/60 rounded-2xl border border-slate-200/60 dark:border-zinc-700/50 p-3 space-y-2">
+                          <div className="h-3 w-16 bg-slate-200 dark:bg-zinc-700 rounded" />
+                          <div className="h-4 w-3/4 bg-slate-200 dark:bg-zinc-700 rounded" />
+                          <div className="h-3 w-1/2 bg-slate-100 dark:bg-zinc-800 rounded" />
                         </div>
-
-                        {/* Title & Description */}
-                        <div>
-                          <h4 className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
-                            {task.title}
-                          </h4>
-                          {task.description && (
-                            <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-2 mt-0.5 leading-relaxed">
-                              {task.description}
-                            </p>
-                          )}
-                        </div>
-
-                        {/* Due Date Indicator & Focus / Deep Work button */}
-                        <div className="flex items-center justify-between gap-1.5 pt-0.5 flex-wrap">
-                          {dueDateInfo ? (
-                            <div
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                navigate('/team/calendar');
-                              }}
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] border cursor-pointer hover:opacity-85 transition ${dueDateInfo.color}`}
-                              title="View deadline on Team Calendar"
-                            >
-                              {dueDateInfo.isOverdue ? (
-                                <AlertTriangle size={11} className="shrink-0 text-rose-600 dark:text-rose-400" />
-                              ) : (
-                                <CalendarIcon size={11} className="shrink-0" />
-                              )}
-                              <span>{dueDateInfo.text}</span>
-                            </div>
-                          ) : (
-                            <span />
-                          )}
-
-                          {/* 1-Click Deep Work Focus Timer Button */}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              sounds.playClick();
-                              navigate(
-                                `/focus?taskId=${task._id}&taskTitle=${encodeURIComponent(
-                                  task.title
-                                )}&teamId=${activeTeamId}`
-                              );
-                            }}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 dark:hover:bg-amber-900/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 transition shadow-2xs ml-auto"
-                            title="Launch Focus Timer session for this task"
-                          >
-                            <Zap size={10} className="text-amber-500 fill-amber-500" />
-                            <span>{task.timeSpentMinutes > 0 ? `${task.timeSpentMinutes}m` : 'Focus'}</span>
-                          </button>
-                        </div>
-
-                        {/* Subtasks Progress Meter & Inline Checklist */}
-                        {totalSubtasks > 0 && (
-                          <div className="space-y-1.5 pt-1 border-t border-slate-100 dark:border-zinc-700/60" onClick={(e) => e.stopPropagation()}>
-                            <div
-                              onClick={() =>
-                                setExpandedCardSubtasks((prev) => ({
-                                  ...prev,
-                                  [task._id]: !prev[task._id],
-                                }))
-                              }
-                              className="flex items-center justify-between text-[10px] font-bold text-slate-500 dark:text-zinc-400 hover:text-purple-600 dark:hover:text-purple-400 cursor-pointer select-none"
-                            >
-                              <span className="flex items-center gap-1">
-                                <CheckSquare size={12} />
-                                <span>
-                                  {completedSubtasks}/{totalSubtasks} Subtasks ({subtaskProgress}%)
-                                </span>
-                              </span>
-                              <ChevronDown
-                                size={12}
-                                className={`transition-transform ${isSubtasksExpanded ? 'rotate-180' : ''}`}
-                              />
-                            </div>
-
-                            <div className="w-full bg-slate-100 dark:bg-zinc-700/80 h-1.5 rounded-full overflow-hidden">
-                              <div
-                                className="h-full bg-emerald-500 transition-all duration-300 rounded-full"
-                                style={{ width: `${subtaskProgress}%` }}
-                              />
-                            </div>
-
-                            {/* Expanded Subtask Checklist */}
-                            {isSubtasksExpanded && (
-                              <div className="pt-1.5 space-y-1.5">
-                                {subtasks.map((step) => (
-                                  <div
-                                    key={step.id}
-                                    onClick={(e) => handleToggleSubtask(task._id, step.id, e)}
-                                    className="flex items-center gap-2 text-xs p-1 rounded-lg hover:bg-slate-50 dark:hover:bg-zinc-700/50 cursor-pointer"
-                                  >
-                                    <div
-                                      className={`w-3.5 h-3.5 rounded border flex items-center justify-center shrink-0 ${
-                                        step.completed
-                                          ? 'bg-emerald-500 border-emerald-500 text-white'
-                                          : 'border-slate-300 dark:border-zinc-600'
-                                      }`}
-                                    >
-                                      {step.completed && <Check size={10} strokeWidth={3} />}
-                                    </div>
-                                    <span
-                                      className={`text-[11px] truncate flex-1 ${
-                                        step.completed
-                                          ? 'line-through text-slate-400 dark:text-zinc-500'
-                                          : 'text-slate-800 dark:text-zinc-200'
-                                      }`}
-                                    >
-                                      {step.title}
-                                    </span>
-                                  </div>
-                                ))}
-
-                                {/* Quick Inline Add Subtask on Card */}
-                                <form
-                                  onSubmit={(e) => {
-                                    e.preventDefault();
-                                    const val = inlineCardSubtaskInputs[task._id] || '';
-                                    if (val.trim()) {
-                                      handleAddSubtask(task._id, val.trim());
-                                      setInlineCardSubtaskInputs((prev) => ({ ...prev, [task._id]: '' }));
-                                    }
-                                  }}
-                                  className="flex items-center gap-1 pt-0.5"
-                                >
-                                  <input
-                                    type="text"
-                                    placeholder="+ Add step..."
-                                    value={inlineCardSubtaskInputs[task._id] || ''}
-                                    onChange={(e) =>
-                                      setInlineCardSubtaskInputs((prev) => ({
-                                        ...prev,
-                                        [task._id]: e.target.value,
-                                      }))
-                                    }
-                                    className="flex-1 bg-slate-50 dark:bg-zinc-700/60 border border-slate-200 dark:border-zinc-700 rounded-lg px-2 py-1 text-[10px] text-slate-900 dark:text-white outline-none"
-                                  />
-                                </form>
-                              </div>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Metadata row: Assignee, Living Spec, Attachments, Comments */}
-                        <div className="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-zinc-700/60 text-[11px] text-slate-400">
-                          {/* Assignee Avatar */}
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            {task.assignedTo?.email ? (
-                              <div className="w-5 h-5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 flex items-center justify-center font-bold text-[9px] shrink-0">
-                                {(task.assignedTo.name || task.assignedTo.email).slice(0, 1).toUpperCase()}
-                              </div>
-                            ) : (
-                              <div className="w-5 h-5 rounded-full bg-slate-100 dark:bg-zinc-700 text-slate-400 flex items-center justify-center text-[9px] shrink-0">
-                                👤
-                              </div>
-                            )}
-                            <span className="text-[10px] font-semibold text-slate-600 dark:text-zinc-300 truncate">
-                              {task.assignedTo?.name || (task.assignedTo?.email ? task.assignedTo.email.split('@')[0] : 'Unassigned')}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            {/* Living Spec / Linked Note Badge */}
-                            {(task.linkedNotes || []).length > 0 && (
-                              <span
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  navigate(`/notes?id=${task.linkedNotes[0].noteId}`);
-                                }}
-                                className="flex items-center gap-0.5 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
-                                title={`Linked Living Spec: ${task.linkedNotes[0].title}`}
-                              >
-                                <FileText size={11} />
-                                <span>{task.linkedNotes.length === 1 ? 'Spec' : `${task.linkedNotes.length} specs`}</span>
-                              </span>
-                            )}
-
-                            {/* Attachments Badge */}
-                            {(task.attachments || []).length > 0 && (
-                              <span className="flex items-center gap-0.5 text-[10px] font-bold text-slate-500 dark:text-zinc-400" title={`${task.attachments.length} attachments`}>
-                                <Paperclip size={11} />
-                                <span>{task.attachments.length}</span>
-                              </span>
-                            )}
-
-                            {/* Discussion Comments Badge */}
-                            {(task.comments || []).length > 0 && (
-                              <span className="flex items-center gap-0.5 text-[10px] font-bold text-slate-500 dark:text-zinc-400" title={`${task.comments.length} comments`}>
-                                <MessageSquare size={11} />
-                                <span>{task.comments.length}</span>
-                              </span>
-                            )}
-                          </div>
+                        <div className="h-24 bg-white/50 dark:bg-zinc-800/40 rounded-2xl border border-slate-200/50 dark:border-zinc-700/40 p-3 space-y-2">
+                          <div className="h-3 w-12 bg-slate-200 dark:bg-zinc-700 rounded" />
+                          <div className="h-4 w-2/3 bg-slate-200 dark:bg-zinc-700 rounded" />
                         </div>
                       </div>
-                    </div>
-                  );
-                })
-              )}
+                    ) : (
+                      colTasks.map((task) => renderTaskCard(task, col))
+                    )}
 
-              {!loading && colTasks.length === 0 && (
-                <div className="h-32 flex flex-col items-center justify-center border-2 border-dashed border-slate-200 dark:border-zinc-800 rounded-2xl text-center p-3">
-                  <p className="text-[11px] font-bold text-slate-400">No tasks in {col.title}</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setNewStatus(col.id);
-                      setShowCreateModal(true);
-                    }}
-                    className="text-[10px] font-bold text-purple-600 dark:text-purple-400 hover:underline mt-1"
-                  >
-                    + Add task
-                  </button>
+                    {!loading && colTasks.length === 0 && (
+                      <div className="h-32 flex flex-col items-center justify-center border-2 border-dashed border-slate-200 dark:border-zinc-800 rounded-2xl text-center p-3">
+                        <p className="text-[11px] font-bold text-slate-400">No tasks in {col.title}</p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setNewStatus(col.id);
+                            setShowCreateModal(true);
+                          }}
+                          className="text-[10px] font-bold text-purple-600 dark:text-purple-400 hover:underline mt-1"
+                        >
+                          + Add task
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              )}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+              );
+            })}
+          </div>
+        ) : (
+          /* SWIMLANES VIEW */
+          <div className="space-y-4">
+            {(swimlaneGroups || []).map((group) => {
+              const isCollapsed = Boolean(collapsedSwimlanes[group.id]);
+              const groupTasks = group.tasks || [];
+              const groupPoints = groupTasks.reduce((sum, t) => sum + (Number(t.storyPoints) || 0), 0);
+
+              return (
+                <div
+                  key={group.id}
+                  className="bg-slate-50/60 dark:bg-zinc-900/50 border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-3.5 space-y-3 shadow-2xs"
+                >
+                  {/* Swimlane Header */}
+                  <div
+                    onClick={() => toggleSwimlane(group.id)}
+                    className="flex items-center justify-between p-2 rounded-2xl hover:bg-slate-100 dark:hover:bg-zinc-800/80 cursor-pointer transition select-none"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <ChevronDown
+                        size={14}
+                        className={`text-slate-400 transition-transform ${isCollapsed ? '-rotate-90' : ''}`}
+                      />
+                      {group.avatar && (
+                        <div className="w-6 h-6 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 text-xs font-bold flex items-center justify-center">
+                          {group.avatar}
+                        </div>
+                      )}
+                      {group.icon && <span className="text-sm">{group.icon}</span>}
+                      <span className="font-extrabold text-xs text-slate-900 dark:text-white">
+                        {group.title}
+                      </span>
+                      {group.subtitle && (
+                        <span className="text-[10px] text-slate-400 hidden sm:inline">
+                          ({group.subtitle})
+                        </span>
+                      )}
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400">
+                        {groupTasks.length} {groupTasks.length === 1 ? 'task' : 'tasks'}
+                      </span>
+                      {groupPoints > 0 && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-950/70 text-purple-700 dark:text-purple-300">
+                          {groupPoints} pts
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 4 Columns within Swimlane */}
+                  {!isCollapsed && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
+                      {COLUMNS.map((col) => {
+                        const colTasks = groupTasks.filter((t) => t.status === col.id);
+                        return (
+                          <div
+                            key={col.id}
+                            onDragOver={handleDragOver}
+                            onDrop={(e) => handleDrop(e, col.id)}
+                            className="bg-white/80 dark:bg-zinc-900/80 border border-slate-200/70 dark:border-zinc-800 rounded-2xl p-2.5 space-y-2.5 min-h-[120px] flex flex-col"
+                          >
+                            <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-zinc-400 pb-1 border-b border-slate-100 dark:border-zinc-800">
+                              <span className="flex items-center gap-1.5">
+                                <span className={`w-2.5 h-2.5 rounded-full ${col.dotColor}`} />
+                                <span>{col.title}</span>
+                              </span>
+                              <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-zinc-800">
+                                {colTasks.length}
+                              </span>
+                            </div>
+                            <div className="space-y-2 flex-1">
+                              {colTasks.map((task) => renderTaskCard(task, col))}
+                              {colTasks.length === 0 && (
+                                <div className="h-14 flex items-center justify-center text-[10px] font-semibold text-slate-300 dark:text-zinc-600 border border-dashed border-slate-200 dark:border-zinc-800 rounded-xl">
+                                  Empty
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )
       )}
 
       {/* 3B. DEDICATED TIMELINE / GANTT VIEW */}

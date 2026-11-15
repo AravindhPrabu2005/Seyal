@@ -387,3 +387,20 @@
   animation: wavePulse 0.8s ease-in-out infinite alternate;
 }
 
+
+
+/* Zen Mode Utilities & Transitions */
+.zen-active {
+  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Linear-style subtle card elevation and active rings */
+.card-elevation-subtle {
+  box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.04), 0 1px 2px -1px rgba(0, 0, 0, 0.04);
+}
+.card-elevation-subtle:hover {
+  box-shadow: 0 4px 12px 0 rgba(0, 0, 0, 0.06), 0 2px 4px -2px rgba(0, 0, 0, 0.04);
+}
+.dark .card-elevation-subtle:hover {
+  box-shadow: 0 4px 16px 0 rgba(0, 0, 0, 0.35);
+}

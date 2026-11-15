@@ -16,7 +16,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAuth } from '../../context/AuthContext';
 import { sounds } from '../../utils/audio';
 
-export const WorkspaceSwitcher = ({ className = '' }) => {
+export const WorkspaceSwitcher = ({ className = '', collapsed = false }) => {
   const {
     workspaceType,
     teams,
@@ -102,34 +102,42 @@ export const WorkspaceSwitcher = ({ className = '' }) => {
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center justify-between gap-2 p-2 rounded-xl bg-slate-50 dark:bg-zinc-900/90 border border-slate-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-zinc-700 transition group select-none shadow-2xs"
-        title="Switch between Personal, Team, and Enterprise workspaces"
+        className={`flex items-center p-2 rounded-xl bg-slate-50 dark:bg-zinc-900/90 border border-slate-200 dark:border-zinc-800 hover:border-indigo-400 dark:hover:border-zinc-700 transition group select-none shadow-2xs ${
+          collapsed ? 'w-10 h-10 mx-auto justify-center' : 'w-full justify-between gap-2'
+        }`}
+        title={`Current Workspace: ${activeLabel} (${activePill})`}
       >
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-6 h-6 rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0">
             <ActiveIconComp size={13} />
           </div>
-          <div className="min-w-0 text-left">
-            <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-              {activeLabel}
-            </p>
-          </div>
+          {!collapsed && (
+            <div className="min-w-0 text-left">
+              <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                {activeLabel}
+              </p>
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase ${activePillColor}`}>
-            {activePill}
-          </span>
-          <ChevronDown
-            size={13}
-            className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-indigo-600' : ''}`}
-          />
-        </div>
+        {!collapsed && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className={`text-[9px] font-extrabold px-1.5 py-0.5 rounded uppercase ${activePillColor}`}>
+              {activePill}
+            </span>
+            <ChevronDown
+              size={13}
+              className={`text-slate-400 transition-transform ${isOpen ? 'rotate-180 text-indigo-600' : ''}`}
+            />
+          </div>
+        )}
       </button>
 
       {/* Popover Dropdown Menu */}
       {isOpen && (
-        <div className="absolute top-full left-0 right-0 mt-2 z-50 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-2 shadow-2xl animate-fadeIn space-y-1.5 min-w-[240px]">
+        <div className={`absolute top-full mt-2 z-50 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-2 shadow-2xl animate-fadeIn space-y-1.5 min-w-[240px] ${
+          collapsed ? 'left-0' : 'left-0 right-0'
+        }`}>
           {/* Section 1: Private Personal Workspace */}
           <div>
             <span className="text-[10px] font-extrabold text-slate-400 dark:text-zinc-500 uppercase tracking-wider px-2">

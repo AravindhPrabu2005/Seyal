@@ -75,6 +75,9 @@ import {
   Volume2,
   Square,
   Paperclip,
+  ListTree,
+  Expand,
+  Shrink,
 } from 'lucide-react';
 import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
@@ -311,6 +314,65 @@ export const NotesPage = () => {
     selectedIndex: 0,
   });
   const [showExportMenu, setShowExportMenu] = useState(false);
+
+  // Zen / Distraction-Free Mode & Floating Table of Contents (ToC)
+  const [zenMode, setZenMode] = useState(false);
+  const [showToC, setShowToC] = useState(false);
+
+  const toggleZenMode = useCallback(() => {
+    sounds.playClick();
+    setZenMode((prev) => {
+      const next = !prev;
+      window.dispatchEvent(new CustomEvent('seyal_zen_mode_changed', { detail: { active: next } }));
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const handleZen = (e) => {
+      setZenMode(Boolean(e.detail?.active));
+    };
+    window.addEventListener('seyal_zen_mode_changed', handleZen);
+    return () => window.removeEventListener('seyal_zen_mode_changed', handleZen);
+  }, []);
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'Z' || e.key === 'z')) {
+        e.preventDefault();
+        toggleZenMode();
+      } else if (e.key === 'Escape' && zenMode) {
+        e.preventDefault();
+        toggleZenMode();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [zenMode, toggleZenMode]);
+
+  // Extract headings (h1, h2, h3) from the live editor DOM
+  const tocHeadings = useMemo(() => {
+    if (!editorRef.current) return [];
+    const elements = Array.from(editorRef.current.querySelectorAll('h1, h2, h3'));
+    return elements
+      .map((el) => {
+        const tag = el.tagName.toLowerCase();
+        const level = tag === 'h1' ? 1 : tag === 'h2' ? 2 : 3;
+        const text = el.innerText?.trim() || '';
+        return { element: el, level, text };
+      })
+      .filter((h) => h.text.length > 0);
+  }, [activeNote?._id, activeNote?.content, showToC]);
+
+  const scrollToHeading = (element) => {
+    if (!element) return;
+    sounds.playClick();
+    element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    element.classList.add('ring-2', 'ring-purple-500', 'rounded-lg', 'transition-all', 'duration-500');
+    setTimeout(() => {
+      element.classList.remove('ring-2', 'ring-purple-500', 'rounded-lg');
+    }, 1500);
+  };
 
   // Media Inputs & Inline Voice Note Recording
   const noteAudioInputRef = useRef(null);
@@ -4339,7 +4401,21 @@ export const NotesPage = () => {
         /* ============================================== */
         /* FULL DEDICATED NOTE EDITOR CANVAS              */
         /* ============================================== */
-        <div className="flex-1 flex flex-col min-w-0 bg-white dark:bg-zinc-950 h-full overflow-hidden relative">
+        <div className={`flex-1 flex flex-col min-w-0 bg-white dark:bg-zinc-950 h-full overflow-hidden relative ${zenMode ? 'fixed inset-0 z-50 p-0' : ''}`}>
+          {/* Zen Mode Floating Exit Pill */}
+          {zenMode && (
+            <button
+              type="button"
+              onClick={toggleZenMode}
+              className="fixed top-4 right-6 z-50 px-3.5 py-1.5 rounded-full bg-zinc-900/90 hover:bg-zinc-900 text-white border border-zinc-700/80 backdrop-blur-md shadow-2xl text-xs font-bold flex items-center gap-1.5 transition active:scale-95 cursor-pointer animate-in fade-in"
+              title="Exit Zen Mode (Esc or Ctrl+Shift+Z)"
+            >
+              <Shrink size={13} />
+              <span>Exit Zen</span>
+              <span className="text-[10px] opacity-60 ml-0.5">Esc</span>
+            </button>
+          )}
+
           {/* Document Header & Action Bar */}
           <div className="h-14 border-b border-slate-200/80 dark:border-zinc-800/80 px-2 sm:px-4 md:px-8 flex items-center justify-between gap-1.5 sm:gap-2 shrink-0 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md relative z-30">
             {/* Left: Back + Sidebar Toggle + Title Breadcrumbs */}
@@ -4437,6 +4513,39 @@ export const NotesPage = () => {
                 title={isComfortableWidth ? 'Full-Bleed Width' : 'Focused Centered Width'}
               >
                 {isComfortableWidth ? <Maximize2 size={15} /> : <Minimize2 size={15} />}
+              </button>
+
+              {/* Table of Contents Drawer Toggle */}
+              <button
+                type="button"
+                onClick={() => setShowToC((prev) => !prev)}
+                className={`hidden sm:flex p-1.5 rounded-xl transition relative ${
+                  showToC
+                    ? 'bg-purple-50 text-purple-600 dark:bg-purple-950/60 dark:text-purple-400 border border-purple-200 dark:border-purple-800/60 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                }`}
+                title="Table of Contents (Headings Outline)"
+              >
+                <ListTree size={15} />
+                {tocHeadings.length > 0 && (
+                  <span className="absolute -top-1 -right-1 w-3.5 h-3.5 rounded-full bg-purple-600 text-white text-[8px] font-bold flex items-center justify-center">
+                    {tocHeadings.length}
+                  </span>
+                )}
+              </button>
+
+              {/* Zen / Distraction-Free Mode Toggle */}
+              <button
+                type="button"
+                onClick={toggleZenMode}
+                className={`hidden sm:flex p-1.5 rounded-xl transition ${
+                  zenMode
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'text-slate-500 hover:text-slate-800 dark:text-zinc-400 dark:hover:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                }`}
+                title="Zen Mode / Distraction-Free Canvas (Ctrl+Shift+Z)"
+              >
+                {zenMode ? <Shrink size={15} /> : <Expand size={15} />}
               </button>
 
               {/* Quick Pin (Both Mobile & Desktop) */}
@@ -4711,6 +4820,57 @@ export const NotesPage = () => {
               </div>
             </div>
           </div>
+
+          {/* Floating Table of Contents Popover */}
+          {showToC && (
+            <div
+              className="absolute top-16 right-4 sm:right-8 w-72 max-h-[70vh] bg-white/95 dark:bg-zinc-900/95 backdrop-blur-md border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-2xl p-3 z-40 flex flex-col space-y-2 animate-in fade-in zoom-in-95 duration-100"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-zinc-800">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800 dark:text-zinc-200">
+                  <ListTree size={14} className="text-purple-600 dark:text-purple-400" />
+                  <span>Document Outline</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowToC(false)}
+                  className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition cursor-pointer"
+                  title="Close outline"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+
+              <div className="overflow-y-auto space-y-1 py-1 max-h-[55vh] no-scrollbar">
+                {tocHeadings.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-slate-400 dark:text-zinc-500">
+                    <p className="font-semibold">No headings found</p>
+                    <p className="text-[11px] mt-0.5 opacity-80">Use # H1, ## H2, or ### H3 in your note</p>
+                  </div>
+                ) : (
+                  tocHeadings.map((h, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => scrollToHeading(h.element)}
+                      className={`w-full text-left text-xs font-medium py-1.5 px-2 rounded-xl hover:bg-purple-50 dark:hover:bg-purple-950/40 hover:text-purple-700 dark:hover:text-purple-300 transition truncate flex items-center gap-2 cursor-pointer ${
+                        h.level === 1
+                          ? 'font-bold text-slate-900 dark:text-zinc-100'
+                          : h.level === 2
+                          ? 'pl-4 text-slate-700 dark:text-zinc-300'
+                          : 'pl-6 text-slate-500 dark:text-zinc-400 text-[11px]'
+                      }`}
+                      title={h.text}
+                    >
+                      <span className="text-[9px] font-mono opacity-50 shrink-0">H{h.level}</span>
+                      <span className="truncate">{h.text}</span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
 
             {/* Read-Only Notice Bar with Notion-Style Duplicate Action */}
             {!canEditNote && (

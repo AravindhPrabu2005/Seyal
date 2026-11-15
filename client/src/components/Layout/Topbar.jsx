@@ -10,30 +10,35 @@ import {
   HelpCircle,
   Mic,
   Menu,
+  ChevronRight,
+  PanelLeft,
+  Lock,
+  Users,
+  Building2,
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
 
-const TITLES = {
-  '/dashboard': 'Dashboard Overview',
-  '/calendar': 'Calendar & Events',
-  '/notes': 'Notes & Documents',
-  '/reminders': 'Reminders',
-  '/alarms': 'Alarms & Chimes',
-  '/todos': 'To-Do',
-  '/habits': 'Habit Tracker',
-  '/focus': 'Focus Timer',
-  '/analytics': 'Productivity Analytics',
-  '/profile': 'Profile & Settings',
-  '/team/dashboard': 'Team Dashboard',
-  '/team/tasks': 'Project Kanban',
-  '/team/members': 'Team Members & Roles',
-  '/team/calendar': 'Shared Team Calendar',
-  '/team/analytics': 'Team Productivity Analytics',
-  '/team/create': 'Create Team Workspace',
-  '/enterprise/dashboard': 'Organization Hub',
+const PATH_SECTIONS = {
+  '/dashboard': { label: 'Dashboard', path: '/dashboard' },
+  '/calendar': { label: 'Calendar', path: '/calendar' },
+  '/notes': { label: 'Notes', path: '/notes' },
+  '/reminders': { label: 'Reminders', path: '/reminders' },
+  '/alarms': { label: 'Alarms', path: '/alarms' },
+  '/todos': { label: 'To-Do', path: '/todos' },
+  '/habits': { label: 'Habit Tracker', path: '/habits' },
+  '/focus': { label: 'Focus Timer', path: '/focus' },
+  '/analytics': { label: 'Analytics', path: '/analytics' },
+  '/profile': { label: 'Profile', path: '/profile' },
+  '/pricing': { label: 'Plans & Pricing', path: '/pricing' },
+  '/team/dashboard': { label: 'Team Dashboard', path: '/team/dashboard' },
+  '/team/members': { label: 'Members', path: '/team/members' },
+  '/team/calendar': { label: 'Team Calendar', path: '/team/calendar' },
+  '/team/analytics': { label: 'Team Analytics', path: '/team/analytics' },
+  '/team/create': { label: 'Create Team', path: '/team/create' },
+  '/enterprise/dashboard': { label: 'Organization Hub', path: '/enterprise/dashboard' },
 };
 
 export const Topbar = () => {
@@ -45,24 +50,48 @@ export const Topbar = () => {
   const { workspaceType, activeTeam, activeOrg } = useWorkspace();
 
   const [currentTime, setCurrentTime] = useState(new Date());
+  const [isZenMode, setIsZenMode] = useState(false);
 
-  // Clock in title
+  // Clock in subtitle
   useEffect(() => {
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
 
-  let pageTitle = TITLES[location.pathname] || 'Seyal';
-  if (location.pathname === '/todos') {
-    pageTitle = workspaceType === 'team' || workspaceType === 'enterprise'
-      ? `${activeTeam?.name || 'Team'} To-Do`
-      : 'Personal To-Do';
-  }
+  useEffect(() => {
+    const handleZenChange = (e) => {
+      setIsZenMode(e.detail?.active ?? false);
+    };
+    window.addEventListener('seyal_zen_mode_changed', handleZenChange);
+    return () => window.removeEventListener('seyal_zen_mode_changed', handleZenChange);
+  }, []);
+
+  if (isZenMode) return null;
+
+  // Determine Interactive Breadcrumb Trail
+  const currentSection = PATH_SECTIONS[location.pathname] || {
+    label: location.pathname.replace('/', '').replace(/-/g, ' ').toUpperCase() || 'Workspace',
+    path: location.pathname,
+  };
+
+  const workspaceLabel =
+    workspaceType === 'enterprise'
+      ? activeOrg?.name || 'Organization'
+      : workspaceType === 'team'
+      ? activeTeam?.name || 'Team Workspace'
+      : 'Personal Space';
+
+  const WorkspaceIcon =
+    workspaceType === 'enterprise'
+      ? Building2
+      : workspaceType === 'team'
+      ? Users
+      : Lock;
 
   return (
     <header className="h-14 sm:h-16 px-3 sm:px-6 md:px-8 border-b border-slate-200 dark:border-zinc-800 bg-white/80 dark:bg-zinc-950/80 backdrop-blur-md flex items-center justify-between sticky top-0 z-20 transition-colors">
-      {/* Title & Mobile Hamburger Toggle */}
-      <div className="flex items-center gap-2 sm:gap-3 min-w-0 pr-1">
+      {/* Interactive Breadcrumb Path & Sidebar Toggles */}
+      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 pr-1">
         {/* Mobile Hamburger Drawer Trigger */}
         <button
           type="button"
@@ -70,38 +99,43 @@ export const Topbar = () => {
           className="md:hidden p-1.5 -ml-1 rounded-xl text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 transition shrink-0"
           title="Open Navigation Menu"
         >
-          <Menu size={20} />
+          <Menu size={18} />
         </button>
 
-        <div className="min-w-0">
-          <h1 className="text-sm sm:text-base md:text-lg font-bold text-slate-900 dark:text-white tracking-tight flex items-center gap-1.5 sm:gap-2 truncate">
-            <span className="truncate max-w-[120px] sm:max-w-[200px] md:max-w-none">{pageTitle}</span>
-            {workspaceType === 'enterprise' ? (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 shrink-0">
-                🏢 {activeOrg?.name || 'Org'}
-              </span>
-            ) : workspaceType === 'team' ? (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 shrink-0">
-                👥 {activeTeam?.name || 'Team'}
-              </span>
-            ) : null}
-          </h1>
-          <p className="hidden md:block text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
-            {currentTime.toLocaleDateString('en-US', {
-              weekday: 'short',
-              month: 'short',
-              day: 'numeric',
-            })}{' '}
-            •{' '}
-            <span className="font-mono text-slate-700 dark:text-zinc-300 font-semibold">
-              {currentTime.toLocaleTimeString('en-US', {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-              })}
-            </span>
-          </p>
-        </div>
+        {/* Desktop Sidebar Toggle Icon */}
+        <button
+          type="button"
+          onClick={() => window.dispatchEvent(new CustomEvent('seyal_toggle_sidebar_collapse'))}
+          className="hidden md:flex p-1.5 rounded-lg text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition shrink-0 cursor-pointer"
+          title="Toggle Sidebar (Ctrl + B)"
+        >
+          <PanelLeft size={16} />
+        </button>
+
+        {/* Breadcrumb Path */}
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 min-w-0 text-xs sm:text-sm">
+          {/* Workspace Root Node */}
+          <button
+            type="button"
+            onClick={() => {
+              if (workspaceType === 'enterprise') navigate('/enterprise/dashboard');
+              else if (workspaceType === 'team') navigate('/team/dashboard');
+              else navigate('/dashboard');
+            }}
+            className="flex items-center gap-1.5 font-bold text-slate-500 hover:text-slate-900 dark:text-zinc-400 dark:hover:text-white transition px-1.5 py-0.5 rounded-md hover:bg-slate-100 dark:hover:bg-zinc-800 truncate cursor-pointer max-w-[110px] sm:max-w-[160px]"
+            title={`Workspace: ${workspaceLabel}`}
+          >
+            <WorkspaceIcon size={12} className="text-purple-600 dark:text-purple-400 shrink-0" />
+            <span className="truncate">{workspaceLabel}</span>
+          </button>
+
+          <ChevronRight size={12} className="text-slate-300 dark:text-zinc-700 shrink-0" />
+
+          {/* Active Section Node */}
+          <span className="font-extrabold text-slate-900 dark:text-white truncate px-1.5 py-0.5 rounded-md bg-slate-100/70 dark:bg-zinc-800/60 border border-slate-200/60 dark:border-zinc-700/60 text-xs sm:text-sm">
+            {currentSection.label}
+          </span>
+        </nav>
       </div>
 
       {/* Prominent Global Workspace Search Bar */}
@@ -159,7 +193,7 @@ export const Topbar = () => {
           <Mic size={15} className="group-hover:scale-110 transition text-rose-500" />
         </button>
 
-        {/* Sound toggle (Hidden on small mobile screens to keep Topbar uncluttered) */}
+        {/* Sound toggle */}
         <button
           onClick={() => setSoundEnabled(!soundEnabled)}
           title={soundEnabled ? 'Mute Audio Chimes' : 'Enable Audio Chimes'}
@@ -182,7 +216,7 @@ export const Topbar = () => {
           <HelpCircle size={15} />
         </button>
 
-        {/* Push Notification permission (Tablet & Desktop) */}
+        {/* Push Notification permission */}
         <button
           onClick={requestBrowserPermission}
           title="Enable Notifications"

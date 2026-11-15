@@ -3,6 +3,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 import { MobileNav } from './MobileNav';
+import { BottomStatusDock } from './BottomStatusDock';
 import { PWAInstallPrompt } from './PWAInstallPrompt';
 import { ErrorBoundary } from '../Common/ErrorBoundary';
 import { GlobalSearchModal } from '../Common/GlobalSearchModal';
@@ -143,6 +144,7 @@ export const AppLayout = () => {
             <Outlet />
           </ErrorBoundary>
         </main>
+        <BottomStatusDock />
         <MobileNav />
       </div>
     </div>
