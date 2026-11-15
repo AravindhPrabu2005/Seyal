@@ -144,6 +144,56 @@ const teamTaskSchema = new mongoose.Schema(
       trim: true,
       maxlength: 200,
     },
+    ticketKey: {
+      type: String,
+      default: '',
+      index: true,
+    },
+    ticketNumber: {
+      type: Number,
+      default: 0,
+    },
+    issueType: {
+      type: String,
+      enum: ['task', 'feature', 'bug', 'epic'],
+      default: 'task',
+      index: true,
+    },
+    storyPoints: {
+      type: Number,
+      default: null,
+    },
+    sprintStatus: {
+      type: String,
+      enum: ['active', 'backlog', 'completed'],
+      default: 'active',
+      index: true,
+    },
+    sprintName: {
+      type: String,
+      default: 'Sprint 1',
+    },
+    epicTitle: {
+      type: String,
+      default: '',
+      maxlength: 100,
+    },
+    blockedBy: [
+      {
+        taskId: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: 'TeamTask',
+        },
+        ticketKey: {
+          type: String,
+          default: '',
+        },
+        title: {
+          type: String,
+          default: '',
+        },
+      },
+    ],
     description: {
       type: String,
       default: '',

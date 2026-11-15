@@ -38,6 +38,10 @@ import {
   List as ListIcon,
   CalendarRange,
   ChevronLeft,
+  Copy,
+  GitBranch,
+  ShieldAlert,
+  Layers,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { api } from '../../api';
@@ -46,6 +50,40 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { sounds } from '../../utils/audio';
 import { localDb } from '../../utils/localDb';
+
+// Jira-Inspired First-Class Issue Types (Simple, Visual, & Uncluttered)
+export const ISSUE_TYPES = [
+  {
+    id: 'task',
+    label: 'Task',
+    icon: CheckSquare,
+    badgeColor: 'bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 border-sky-200 dark:border-sky-800',
+    iconColor: 'text-sky-600 dark:text-sky-400',
+  },
+  {
+    id: 'feature',
+    label: 'Feature',
+    icon: Sparkles,
+    badgeColor: 'bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300 border-purple-200 dark:border-purple-800',
+    iconColor: 'text-purple-600 dark:text-purple-400',
+  },
+  {
+    id: 'bug',
+    label: 'Bug',
+    icon: AlertCircle,
+    badgeColor: 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border-rose-200 dark:border-rose-800',
+    iconColor: 'text-rose-600 dark:text-rose-400',
+  },
+  {
+    id: 'epic',
+    label: 'Epic',
+    icon: Zap,
+    badgeColor: 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border-amber-200 dark:border-amber-800',
+    iconColor: 'text-amber-600 dark:text-amber-400',
+  },
+];
+
+export const STORY_POINTS_PRESETS = [1, 2, 3, 5, 8, 13];
 
 const COLUMNS = [
   {
@@ -235,16 +273,62 @@ export const TeamTodosView = () => {
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [labelFilter, setLabelFilter] = useState('all');
 
-  // Quick Task Creation
+  // Jira-Inspired Agile Quick Filter (1-Click JQL Pills)
+  const [quickFilter, setQuickFilter] = useState('all'); // 'all' | 'my' | 'bugs' | 'features' | 'epics' | 'blocked' | 'urgent'
+
+  // Quick Task Creation (with Issue Type, Points, & Sprint destination)
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newAssigneeEmail, setNewAssigneeEmail] = useState('');
   const [newPriority, setNewPriority] = useState('medium');
+  const [newIssueType, setNewIssueType] = useState('task');
+  const [newStoryPoints, setNewStoryPoints] = useState('');
+  const [newSprintStatus, setNewSprintStatus] = useState('active');
+  const [newEpicTitle, setNewEpicTitle] = useState('');
   const [newDeadline, setNewDeadline] = useState('');
   const [newDesc, setNewDesc] = useState('');
   const [newStatus, setNewStatus] = useState('todo');
   const [newLabels, setNewLabels] = useState([]);
   const [creating, setCreating] = useState(false);
+
+  // Copy Ticket ID (e.g. UID-12) to clipboard
+  const copyTicketKey = (task, e) => {
+    if (e) e.stopPropagation();
+    sounds.playClick();
+    const key = task.ticketKey || 'TASK';
+    navigator.clipboard.writeText(key);
+    toast(`Copied ${key} to clipboard! 📋`, 'success');
+  };
+
+  // 1-Click Copy Git Branch Command (e.g. git checkout -b feature/uid-12-task-title)
+  const copyGitBranch = (task, e) => {
+    if (e) e.stopPropagation();
+    sounds.playClick();
+    const key = (task.ticketKey || 'task').toLowerCase();
+    const slug = (task.title || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .slice(0, 30)
+      .replace(/^-|-$/g, '');
+    const branchCmd = `git checkout -b feature/${key}-${slug}`;
+    navigator.clipboard.writeText(branchCmd);
+    toast(`Copied branch: ${branchCmd} 🌿`, 'success');
+  };
+
+  // Helper to render issue type badge
+  const renderIssueTypeBadge = (type) => {
+    const it = ISSUE_TYPES.find((t) => t.id === type) || ISSUE_TYPES[0];
+    const Icon = it.icon;
+    return (
+      <span
+        className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold flex items-center gap-1 border shrink-0 ${it.badgeColor}`}
+        title={`Issue Type: ${it.label}`}
+      >
+        <Icon size={10} className={it.iconColor} />
+        <span>{it.label}</span>
+      </span>
+    );
+  };
 
   // Sliding Task Details & Discussion Drawer
   const [activeTaskId, setActiveTaskId] = useState(null);
@@ -461,6 +545,7 @@ export const TeamTodosView = () => {
       // 1. Search Query
       if (search.trim()) {
         const q = search.trim().toLowerCase();
+        const matchTicketKey = (task.ticketKey || '').toLowerCase().includes(q);
         const matchTitle = (task.title || '').toLowerCase().includes(q);
         const matchDesc = (task.description || '').toLowerCase().includes(q);
         const matchAssignee = (
@@ -478,6 +563,7 @@ export const TeamTodosView = () => {
           (l.name || '').toLowerCase().includes(q)
         );
         if (
+          !matchTicketKey &&
           !matchTitle &&
           !matchDesc &&
           !matchAssignee &&
@@ -487,6 +573,21 @@ export const TeamTodosView = () => {
         ) {
           return false;
         }
+      }
+
+      // Quick Filter (Jira JQL Inspired 1-Click Pills)
+      if (quickFilter === 'my') {
+        if (task.assignedTo?.email?.toLowerCase() !== user?.email?.toLowerCase()) return false;
+      } else if (quickFilter === 'bugs') {
+        if (task.issueType !== 'bug') return false;
+      } else if (quickFilter === 'features') {
+        if (task.issueType !== 'feature') return false;
+      } else if (quickFilter === 'epics') {
+        if (task.issueType !== 'epic') return false;
+      } else if (quickFilter === 'blocked') {
+        if (!task.blockedBy || task.blockedBy.length === 0) return false;
+      } else if (quickFilter === 'urgent') {
+        if (task.priority !== 'urgent' && task.priority !== 'high') return false;
       }
 
       // 2. Member Filter
@@ -513,9 +614,77 @@ export const TeamTodosView = () => {
         if (!hasLabel) return false;
       }
 
+      // 5. Backlog isolation: in board, timeline, and list view, exclude backlog tasks unless viewing backlog
+      if (viewMode !== 'backlog' && task.sprintStatus === 'backlog') {
+        return false;
+      }
+
       return true;
     });
-  }, [tasks, search, selectedMemberFilter, priorityFilter, labelFilter, user]);
+  }, [tasks, search, quickFilter, selectedMemberFilter, priorityFilter, labelFilter, viewMode, user]);
+
+  // Agile Metrics & Counts for Quick Filter Bar & Sprint Summary
+  const quickFilterCounts = useMemo(() => {
+    const userEmail = user?.email?.toLowerCase();
+    return {
+      all: tasks.filter((t) => t.sprintStatus !== 'backlog').length,
+      my: tasks.filter((t) => t.sprintStatus !== 'backlog' && t.assignedTo?.email?.toLowerCase() === userEmail).length,
+      bugs: tasks.filter((t) => t.sprintStatus !== 'backlog' && t.issueType === 'bug').length,
+      features: tasks.filter((t) => t.sprintStatus !== 'backlog' && t.issueType === 'feature').length,
+      epics: tasks.filter((t) => t.sprintStatus !== 'backlog' && t.issueType === 'epic').length,
+      blocked: tasks.filter((t) => t.sprintStatus !== 'backlog' && (t.blockedBy || []).length > 0).length,
+      urgent: tasks.filter((t) => t.sprintStatus !== 'backlog' && (t.priority === 'urgent' || t.priority === 'high')).length,
+    };
+  }, [tasks, user]);
+
+  const activeSprintTasks = useMemo(() => {
+    return tasks.filter((t) => t.sprintStatus !== 'backlog');
+  }, [tasks]);
+
+  const backlogTasks = useMemo(() => {
+    return tasks.filter((t) => t.sprintStatus === 'backlog');
+  }, [tasks]);
+
+  const sprintMetrics = useMemo(() => {
+    const totalPoints = activeSprintTasks.reduce((acc, t) => acc + (Number(t.storyPoints) || 0), 0);
+    const completedPoints = activeSprintTasks
+      .filter((t) => t.status === 'done')
+      .reduce((acc, t) => acc + (Number(t.storyPoints) || 0), 0);
+    const completedCount = activeSprintTasks.filter((t) => t.status === 'done').length;
+    const progressPct = activeSprintTasks.length > 0
+      ? Math.round((completedCount / activeSprintTasks.length) * 100)
+      : 0;
+    const pointsPct = totalPoints > 0
+      ? Math.round((completedPoints / totalPoints) * 100)
+      : 0;
+    return {
+      totalTasks: activeSprintTasks.length,
+      completedCount,
+      progressPct,
+      totalPoints,
+      completedPoints,
+      pointsPct,
+    };
+  }, [activeSprintTasks]);
+
+  const handleMoveToSprint = async (taskId, targetSprintStatus) => {
+    sounds.playClick();
+    setTasks((prev) =>
+      prev.map((t) => (t._id === taskId ? { ...t, sprintStatus: targetSprintStatus } : t))
+    );
+    try {
+      await api.updateTeamTask(activeTeamId, taskId, { sprintStatus: targetSprintStatus });
+      toast(
+        targetSprintStatus === 'active'
+          ? 'Moved task into Active Sprint 🚀'
+          : 'Moved task to Product Backlog 📦',
+        'success'
+      );
+      window.dispatchEvent(new CustomEvent('seyal_team_tasks_updated'));
+    } catch (e) {
+      toast('Failed to move task', 'error');
+    }
+  };
 
   // 14-day rolling timeline sprint window
   const TIMELINE_DAYS_COUNT = 14;
@@ -602,6 +771,10 @@ export const TeamTodosView = () => {
         description: newDesc.trim(),
         priority: newPriority,
         status: newStatus,
+        issueType: newIssueType || 'task',
+        storyPoints: newStoryPoints === '' ? null : Number(newStoryPoints),
+        sprintStatus: newSprintStatus || 'active',
+        epicTitle: newEpicTitle.trim(),
         deadline: newDeadline || null,
         labels: newLabels,
         subtasks: [],
@@ -620,6 +793,10 @@ export const TeamTodosView = () => {
       setNewTitle('');
       setNewDesc('');
       setNewDeadline('');
+      setNewIssueType('task');
+      setNewStoryPoints('');
+      setNewSprintStatus('active');
+      setNewEpicTitle('');
       setNewLabels([]);
       setShowCreateModal(false);
       setTasks((prev) => [res.data, ...prev]);
@@ -937,6 +1114,21 @@ export const TeamTodosView = () => {
     }
   };
 
+  // Jira-Inspired Agile Attributes Updater (Issue Type, Story Points, Sprint Scope, Blockers)
+  const handleUpdateAgileField = async (taskId, patch) => {
+    sounds.playClick();
+    setTasks((prev) =>
+      prev.map((t) => (t._id === taskId ? { ...t, ...patch } : t))
+    );
+    try {
+      await api.updateTeamTask(activeTeamId, taskId, patch);
+      toast('Agile details updated', 'success');
+      window.dispatchEvent(new CustomEvent('seyal_team_tasks_updated'));
+    } catch (err) {
+      toast('Failed to update task', 'error');
+    }
+  };
+
   // Post Discussion Comment
   const handleAddComment = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
@@ -1091,7 +1283,7 @@ export const TeamTodosView = () => {
             ))}
           </select>
 
-          {/* View Switcher: Board | Timeline | List */}
+          {/* View Switcher: Board | Timeline | List | Backlog */}
           <div className="flex items-center p-1 bg-slate-100 dark:bg-zinc-800 rounded-2xl border border-slate-200/80 dark:border-zinc-700/80">
             <button
               type="button"
@@ -1132,6 +1324,24 @@ export const TeamTodosView = () => {
               <ListIcon size={13} />
               <span className="hidden md:inline">List</span>
             </button>
+            <button
+              type="button"
+              onClick={() => handleSetViewMode('backlog')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+                viewMode === 'backlog'
+                  ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
+                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Agile Product Backlog & Sprints"
+            >
+              <Layers size={13} />
+              <span className="hidden md:inline">Backlog</span>
+              {backlogTasks.length > 0 && (
+                <span className="w-4 h-4 rounded-full bg-purple-600 text-white text-[9px] flex items-center justify-center font-bold">
+                  {backlogTasks.length}
+                </span>
+              )}
+            </button>
           </div>
 
           <button
@@ -1148,11 +1358,97 @@ export const TeamTodosView = () => {
         </div>
       </div>
 
+      {/* SPRINT SUMMARY & PROGRESS BAR */}
+      <div className="bg-gradient-to-r from-purple-900/10 via-indigo-900/10 to-transparent dark:from-purple-950/40 dark:via-zinc-900 dark:to-zinc-900 border border-purple-200/80 dark:border-purple-900/50 rounded-3xl p-4 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-purple-600 text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0">
+            <Zap size={18} />
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Sprint 1 (Active)
+              </h3>
+              <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                In Progress
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
+              {sprintMetrics.completedCount} of {sprintMetrics.totalTasks} tasks completed ({sprintMetrics.progressPct}%)
+              {sprintMetrics.totalPoints > 0 && ` • ${sprintMetrics.completedPoints}/${sprintMetrics.totalPoints} story points burned`}
+            </p>
+          </div>
+        </div>
+
+        {/* Progress & Quick Stats */}
+        <div className="w-full md:w-72 space-y-1.5">
+          <div className="flex items-center justify-between text-xs font-bold">
+            <span className="text-slate-600 dark:text-zinc-400">Velocity Progress</span>
+            <span className="text-purple-600 dark:text-purple-400 font-extrabold">
+              {sprintMetrics.progressPct}%
+            </span>
+          </div>
+          <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-purple-600 to-indigo-600 rounded-full transition-all duration-500"
+              style={{ width: `${sprintMetrics.progressPct}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* QUICK FILTER PILLS (JQL-INSPIRED 1-CLICK BAR) */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar text-xs">
+        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider pl-1 mr-1 flex items-center gap-1 shrink-0">
+          <Filter size={12} />
+          <span>Quick:</span>
+        </span>
+
+        {[
+          { id: 'all', label: 'All Tasks', count: quickFilterCounts.all },
+          { id: 'my', label: '👤 Only My Issues', count: quickFilterCounts.my },
+          { id: 'bugs', label: '🔴 Bugs Only', count: quickFilterCounts.bugs },
+          { id: 'features', label: '🟣 Features', count: quickFilterCounts.features },
+          { id: 'epics', label: '⚡ Epics', count: quickFilterCounts.epics },
+          { id: 'blocked', label: '⛔ Blocked', count: quickFilterCounts.blocked },
+          { id: 'urgent', label: '🔥 Urgent / High', count: quickFilterCounts.urgent },
+        ].map((f) => {
+          const isActive = quickFilter === f.id;
+          return (
+            <button
+              key={f.id}
+              type="button"
+              onClick={() => {
+                sounds.playClick();
+                setQuickFilter(f.id);
+              }}
+              className={`px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition shrink-0 cursor-pointer border ${
+                isActive
+                  ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                  : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700'
+              }`}
+            >
+              <span>{f.label}</span>
+              <span
+                className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                  isActive
+                    ? 'bg-purple-700 text-white'
+                    : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400'
+                }`}
+              >
+                {f.count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* 3A. DEDICATED KANBAN BOARD (4 COLUMNS) */}
       {viewMode === 'board' && (
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
         {COLUMNS.map((col) => {
           const colTasks = filteredTasks.filter((t) => t.status === col.id);
+          const colPoints = colTasks.reduce((sum, t) => sum + (Number(t.storyPoints) || 0), 0);
 
           return (
             <div
@@ -1171,6 +1467,11 @@ export const TeamTodosView = () => {
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300">
                     {colTasks.length}
                   </span>
+                  {colPoints > 0 && (
+                    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/40">
+                      {colPoints} pts
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"
@@ -1231,9 +1532,22 @@ export const TeamTodosView = () => {
                       )}
 
                       <div className="p-3 space-y-2.5">
-                        {/* Top row: Priority, Labels & Column navigation */}
+                        {/* Top row: Ticket ID, Issue Type, Priority, Story Points, & Navigation */}
                         <div className="flex items-center justify-between gap-1">
                           <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                            {/* 1-Click Ticket Key */}
+                            <button
+                              type="button"
+                              onClick={(e) => copyTicketKey(task, e)}
+                              title="Click to copy Ticket Key"
+                              className="px-1.5 py-0.5 rounded font-mono font-bold text-[9px] bg-slate-100 dark:bg-zinc-700/80 text-slate-700 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 shrink-0 border border-slate-200 dark:border-zinc-600 cursor-pointer"
+                            >
+                              {task.ticketKey || 'TASK'}
+                            </button>
+
+                            {/* Issue Type Badge */}
+                            {renderIssueTypeBadge(task.issueType)}
+
                             <span
                               className={`text-[9px] font-black uppercase px-2 py-0.5 rounded ${
                                 task.priority === 'urgent'
@@ -1247,6 +1561,27 @@ export const TeamTodosView = () => {
                             >
                               {task.priority || 'medium'}
                             </span>
+
+                            {/* Story Points */}
+                            {task.storyPoints !== null && task.storyPoints !== undefined && (
+                              <span
+                                className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-700 text-slate-700 dark:text-zinc-300 border border-slate-200/80 dark:border-zinc-600"
+                                title={`Estimation: ${task.storyPoints} Story Points`}
+                              >
+                                {task.storyPoints} pts
+                              </span>
+                            )}
+
+                            {/* Blocker alert badge */}
+                            {(task.blockedBy || []).length > 0 && (
+                              <span
+                                className="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-200 dark:border-rose-900 flex items-center gap-1"
+                                title={`Blocked by: ${(task.blockedBy || []).map((b) => b.ticketKey || b.title).join(', ')}`}
+                              >
+                                <ShieldAlert size={10} className="text-rose-500" />
+                                <span>Blocked</span>
+                              </span>
+                            )}
 
                             {/* Labels / Tags on card */}
                             {(task.labels || []).slice(0, 2).map((lbl, idx) => (
@@ -1653,11 +1988,21 @@ export const TeamTodosView = () => {
                         {/* Left Info Column */}
                         <div
                           onClick={() => setActiveTaskId(task._id)}
-                          className="w-72 shrink-0 px-3 py-1 flex items-center justify-between gap-2 cursor-pointer border-r border-slate-100 dark:border-zinc-800/80"
+                          className="w-80 shrink-0 px-3 py-1 flex items-center justify-between gap-2 cursor-pointer border-r border-slate-100 dark:border-zinc-800/80"
                         >
-                          <div className="flex items-center gap-2 min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            {/* Ticket Key */}
+                            <button
+                              type="button"
+                              onClick={(e) => copyTicketKey(task, e)}
+                              title="Copy Ticket ID"
+                              className="px-1 py-0.2 rounded font-mono font-bold text-[9px] bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 shrink-0 border border-slate-200 dark:border-zinc-700 cursor-pointer"
+                            >
+                              {task.ticketKey || 'TASK'}
+                            </button>
+                            {renderIssueTypeBadge(task.issueType)}
                             <span
-                              className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                              className={`w-2 h-2 rounded-full shrink-0 ${
                                 task.status === 'done'
                                   ? 'bg-emerald-500'
                                   : task.status === 'in_progress'
@@ -1679,6 +2024,11 @@ export const TeamTodosView = () => {
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
+                            {task.storyPoints !== null && task.storyPoints !== undefined && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400">
+                                {task.storyPoints}p
+                              </span>
+                            )}
                             {task.assignedTo?.email && (
                               <div
                                 className="w-5 h-5 rounded-full bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 flex items-center justify-center font-bold text-[9px]"
@@ -1792,7 +2142,7 @@ export const TeamTodosView = () => {
                   onClick={() => setActiveTaskId(task._id)}
                   className="px-4 py-3 flex items-center justify-between hover:bg-slate-50/80 dark:hover:bg-zinc-800/50 transition cursor-pointer group"
                 >
-                  <div className="flex items-center gap-4 flex-1 min-w-0 pr-4">
+                  <div className="flex items-center gap-3 flex-1 min-w-0 pr-4">
                     {/* Status Badge */}
                     <span
                       className={`w-28 shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-bold ${
@@ -1818,6 +2168,26 @@ export const TeamTodosView = () => {
                       />
                       <span>{(task.status || 'todo').replace('_', ' ').toUpperCase()}</span>
                     </span>
+
+                    {/* Ticket ID */}
+                    <button
+                      type="button"
+                      onClick={(e) => copyTicketKey(task, e)}
+                      title="Copy Ticket ID"
+                      className="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 shrink-0 border border-slate-200 dark:border-zinc-700 cursor-pointer"
+                    >
+                      {task.ticketKey || 'TASK'}
+                    </button>
+
+                    {/* Issue Type */}
+                    {renderIssueTypeBadge(task.issueType)}
+
+                    {/* Story Points */}
+                    {task.storyPoints !== null && task.storyPoints !== undefined && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 shrink-0 border border-slate-200/80 dark:border-zinc-700">
+                        {task.storyPoints}p
+                      </span>
+                    )}
 
                     {/* Title & Tags */}
                     <div className="min-w-0 flex-1">
@@ -1899,6 +2269,204 @@ export const TeamTodosView = () => {
         </div>
       )}
 
+      {/* 3D. AGILE PRODUCT BACKLOG & SPRINT SCOPE VIEW */}
+      {viewMode === 'backlog' && (
+        <div className="space-y-6 animate-in fade-in duration-150">
+          {/* Active Sprint Section */}
+          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 shadow-sm space-y-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold text-xs shadow-2xs">
+                  <Zap size={15} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                    <span>Active Sprint</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold">
+                      {activeSprintTasks.length} tasks • {activeSprintTasks.reduce((s, t) => s + (Number(t.storyPoints) || 0), 0)} pts
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Committed tasks currently in active development.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setNewStatus('todo');
+                  setNewSprintStatus('active');
+                  setShowCreateModal(true);
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus size={13} />
+                <span>Add to Sprint</span>
+              </button>
+            </div>
+
+            {activeSprintTasks.length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-400 dark:text-zinc-500 border border-dashed border-slate-200 dark:border-zinc-800 rounded-2xl">
+                No tasks in current sprint. Move items from the backlog below or click "Add to Sprint".
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-zinc-800/80 border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden">
+                {activeSprintTasks.map((task) => (
+                  <div
+                    key={task._id}
+                    onClick={() => setActiveTaskId(task._id)}
+                    className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition cursor-pointer"
+                  >
+                    {/* Left: Ticket ID, Issue Type, Title */}
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={(e) => copyTicketKey(task, e)}
+                        title="Copy Ticket ID"
+                        className="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 shrink-0 border border-slate-200 dark:border-zinc-700 cursor-pointer"
+                      >
+                        {task.ticketKey || 'TASK'}
+                      </button>
+                      {renderIssueTypeBadge(task.issueType)}
+                      <span className="text-xs font-bold truncate text-slate-900 dark:text-white">
+                        {task.title}
+                      </span>
+                      {task.priority && (
+                        <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded shrink-0 ${
+                          task.priority === 'urgent' ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' :
+                          task.priority === 'high' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' :
+                          'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300'
+                        }`}>
+                          {task.priority}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Right: Points & Move to Backlog */}
+                    <div className="flex items-center gap-3 shrink-0">
+                      {task.storyPoints !== null && task.storyPoints !== undefined && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700">
+                          {task.storyPoints} pts
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleMoveToSprint(task._id, 'backlog');
+                        }}
+                        className="px-2.5 py-1 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 font-bold text-xs transition border border-slate-200 dark:border-zinc-700 cursor-pointer"
+                        title="Send back to Product Backlog"
+                      >
+                        To Backlog
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Product Backlog Section */}
+          <div className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-5 shadow-sm space-y-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 flex items-center justify-center font-bold text-xs">
+                  <Layers size={15} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                    <span>Product Backlog</span>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 font-bold">
+                      {backlogTasks.length} tasks • {backlogTasks.reduce((s, t) => s + (Number(t.storyPoints) || 0), 0)} pts
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Unscheduled work items and future product ideas.
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setNewStatus('todo');
+                  setNewSprintStatus('backlog');
+                  setShowCreateModal(true);
+                }}
+                className="px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer border border-slate-200 dark:border-zinc-700"
+              >
+                <Plus size={13} />
+                <span>Add to Backlog</span>
+              </button>
+            </div>
+
+            {backlogTasks.length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-400 dark:text-zinc-500 border border-dashed border-slate-200 dark:border-zinc-800 rounded-2xl">
+                Backlog is empty. All tasks are currently in the active sprint!
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-zinc-800/80 border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden">
+                {backlogTasks.map((task) => (
+                  <div
+                    key={task._id}
+                    onClick={() => setActiveTaskId(task._id)}
+                    className="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-zinc-800/50 transition cursor-pointer"
+                  >
+                    {/* Left */}
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <button
+                        type="button"
+                        onClick={(e) => copyTicketKey(task, e)}
+                        title="Copy Ticket ID"
+                        className="px-1.5 py-0.5 rounded font-mono font-bold text-[10px] bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 shrink-0 border border-slate-200 dark:border-zinc-700"
+                      >
+                        {task.ticketKey || 'TASK'}
+                      </button>
+                      {renderIssueTypeBadge(task.issueType)}
+                      <span className="text-xs font-bold truncate text-slate-900 dark:text-white">
+                        {task.title}
+                      </span>
+                      {task.priority && (
+                        <span className={`text-[9px] font-black uppercase px-2 py-0.5 rounded shrink-0 ${
+                          task.priority === 'urgent' ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' :
+                          task.priority === 'high' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' :
+                          'bg-slate-100 text-slate-600 dark:bg-zinc-800 dark:text-zinc-300'
+                        }`}>
+                          {task.priority}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Right: Points & Move to Sprint */}
+                    <div className="flex items-center gap-3 shrink-0">
+                      {task.storyPoints !== null && task.storyPoints !== undefined && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700">
+                          {task.storyPoints} pts
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleMoveToSprint(task._id, 'active');
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                        title="Move to Active Sprint"
+                      >
+                        <span>Move to Sprint</span>
+                        <ArrowRight size={13} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 4. CENTER TASK DETAILS & DISCUSSION MODAL */}
       {activeTask && (
         <div
@@ -1912,6 +2480,28 @@ export const TeamTodosView = () => {
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
               <div className="flex items-center gap-2 flex-wrap">
+                {/* 1-Click Ticket Key Copy */}
+                <button
+                  type="button"
+                  onClick={(e) => copyTicketKey(activeTask, e)}
+                  title="Click to copy Ticket Key"
+                  className="px-2 py-0.5 rounded-md font-mono font-extrabold text-[10px] bg-purple-50 hover:bg-purple-100 dark:bg-purple-950/60 dark:hover:bg-purple-900/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 transition cursor-pointer flex items-center gap-1"
+                >
+                  <Copy size={10} />
+                  <span>{activeTask.ticketKey || 'TASK'}</span>
+                </button>
+
+                {/* 1-Click Copy Git Branch Command */}
+                <button
+                  type="button"
+                  onClick={(e) => copyGitBranch(activeTask, e)}
+                  title="Copy Git checkout branch command"
+                  className="px-2 py-0.5 rounded-md font-mono font-bold text-[10px] bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 transition cursor-pointer flex items-center gap-1"
+                >
+                  <GitBranch size={10} />
+                  <span>git branch</span>
+                </button>
+
                 <span
                   className={`text-[9px] font-black uppercase px-2.5 py-0.5 rounded-full tracking-wider ${
                     activeTask.status === 'done'
@@ -2050,6 +2640,93 @@ export const TeamTodosView = () => {
                   }}
                   className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 font-semibold text-slate-800 dark:text-zinc-200 outline-none"
                 />
+              </div>
+            </div>
+
+            {/* Jira-Inspired Agile Attributes: Issue Type, Story Points, Sprint Scope, Blocked By */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40 text-xs">
+              {/* Issue Type */}
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase block mb-1">
+                  Issue Type
+                </label>
+                <select
+                  value={activeTask.issueType || 'task'}
+                  onChange={(e) => handleUpdateAgileField(activeTask._id, { issueType: e.target.value })}
+                  className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 font-bold text-slate-800 dark:text-zinc-200 outline-none capitalize"
+                >
+                  {ISSUE_TYPES.map((it) => (
+                    <option key={it.id} value={it.id}>
+                      {it.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Story Points */}
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase block mb-1">
+                  Story Points
+                </label>
+                <select
+                  value={activeTask.storyPoints ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value === '' ? null : Number(e.target.value);
+                    handleUpdateAgileField(activeTask._id, { storyPoints: val });
+                  }}
+                  className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 font-bold text-slate-800 dark:text-zinc-200 outline-none"
+                >
+                  <option value="">None (0 pts)</option>
+                  {STORY_POINTS_PRESETS.map((pts) => (
+                    <option key={pts} value={pts}>
+                      {pts} {pts === 1 ? 'pt' : 'pts'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Sprint Destination */}
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase block mb-1">
+                  Sprint Scope
+                </label>
+                <select
+                  value={activeTask.sprintStatus || 'active'}
+                  onChange={(e) => handleUpdateAgileField(activeTask._id, { sprintStatus: e.target.value })}
+                  className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 font-bold text-slate-800 dark:text-zinc-200 outline-none"
+                >
+                  <option value="active">Active Sprint</option>
+                  <option value="backlog">Product Backlog</option>
+                  <option value="completed">Completed</option>
+                </select>
+              </div>
+
+              {/* Dependency / Blocked By */}
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase block mb-1">
+                  Blocked By
+                </label>
+                <select
+                  value={activeTask.blockedBy?.[0]?.taskId || ''}
+                  onChange={(e) => {
+                    const selectedId = e.target.value;
+                    const blockerTask = tasks.find((t) => t._id === selectedId);
+                    const blockedBy = blockerTask
+                      ? [{ taskId: blockerTask._id, ticketKey: blockerTask.ticketKey, title: blockerTask.title }]
+                      : [];
+                    handleUpdateAgileField(activeTask._id, { blockedBy });
+                  }}
+                  className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 font-semibold text-slate-800 dark:text-zinc-200 outline-none"
+                >
+                  <option value="">None (Clear)</option>
+                  {tasks
+                    .filter((t) => t._id !== activeTask._id)
+                    .map((t) => (
+                      <option key={t._id} value={t._id}>
+                        {t.ticketKey || 'TASK'}: {t.title.slice(0, 22)}
+                      </option>
+                    ))}
+                </select>
               </div>
             </div>
 
@@ -2713,6 +3390,71 @@ export const TeamTodosView = () => {
                       </button>
                     );
                   })}
+                </div>
+              </div>
+
+              {/* Jira-Inspired Agile Fields: Issue Type & Story Points & Sprint Scope */}
+              <div className="space-y-3 p-3.5 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40">
+                {/* Issue Type Selector Pills */}
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1.5">
+                    Issue Type
+                  </label>
+                  <div className="grid grid-cols-4 gap-2">
+                    {ISSUE_TYPES.map((it) => {
+                      const Icon = it.icon;
+                      const isSelected = newIssueType === it.id;
+                      return (
+                        <button
+                          key={it.id}
+                          type="button"
+                          onClick={() => setNewIssueType(it.id)}
+                          className={`p-2 rounded-xl text-xs font-bold flex flex-col items-center gap-1 border transition cursor-pointer ${
+                            isSelected
+                              ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                              : 'bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-purple-400'
+                          }`}
+                        >
+                          <Icon size={14} className={isSelected ? 'text-white' : it.iconColor} />
+                          <span>{it.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1">
+                      Story Points
+                    </label>
+                    <select
+                      value={newStoryPoints}
+                      onChange={(e) => setNewStoryPoints(e.target.value)}
+                      className="w-full bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white outline-none"
+                    >
+                      <option value="">No Estimate (0 pts)</option>
+                      {STORY_POINTS_PRESETS.map((pts) => (
+                        <option key={pts} value={pts}>
+                          {pts} {pts === 1 ? 'Point' : 'Points'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1">
+                      Destination
+                    </label>
+                    <select
+                      value={newSprintStatus}
+                      onChange={(e) => setNewSprintStatus(e.target.value)}
+                      className="w-full bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white outline-none"
+                    >
+                      <option value="active">Active Sprint</option>
+                      <option value="backlog">Product Backlog</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 

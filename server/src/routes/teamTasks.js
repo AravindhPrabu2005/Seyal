@@ -7,6 +7,19 @@ import { logActivity } from './teams.js';
 const router = express.Router();
 router.use(requireAuth);
 
+// Safe helper to generate a human-readable, clean project prefix (e.g., 'UI design' -> 'UID')
+export const generateTeamPrefix = (teamName) => {
+  if (!teamName || typeof teamName !== 'string') return 'TSK';
+  const words = teamName.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    const letters = (words[0][0] + words[1][0] + (words[2] ? words[2][0] : '')).toUpperCase();
+    const clean = letters.replace(/[^A-Z0-9]/g, '');
+    return clean.length >= 2 ? clean : 'TSK';
+  }
+  const clean = teamName.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+  return clean.slice(0, 3) || 'TSK';
+};
+
 // @route   GET /api/teams/tasks/all
 // @desc    Get all team tasks across workspaces user belongs to (for Global Search & multi-workspace views)
 router.get('/tasks/all', async (req, res) => {
@@ -31,7 +44,20 @@ router.get('/tasks/all', async (req, res) => {
       .sort({ createdAt: -1 })
       .lean();
 
-    return res.json({ success: true, data: tasks });
+    const formatted = tasks.map((task, idx) => {
+      const prefix = generateTeamPrefix(task.team?.name);
+      return {
+        ...task,
+        ticketKey: task.ticketKey || `${prefix}-${task.ticketNumber || idx + 1}`,
+        issueType: task.issueType || 'task',
+        sprintStatus: task.sprintStatus || 'active',
+        sprintName: task.sprintName || 'Sprint 1',
+        storyPoints: task.storyPoints !== undefined ? task.storyPoints : null,
+        blockedBy: task.blockedBy || [],
+      };
+    });
+
+    return res.json({ success: true, data: formatted });
   } catch (err) {
     console.error('Fetch all team tasks error:', err);
     return res.status(500).json({ success: false, message: 'Failed to fetch team tasks.' });
@@ -42,15 +68,30 @@ router.get('/tasks/all', async (req, res) => {
 // @desc    Get all tasks for a specific team workspace
 router.get('/:teamId/tasks', async (req, res) => {
   try {
-    const { status, priority, assignee } = req.query;
+    const { status, priority, assignee, sprintStatus, issueType } = req.query;
     const query = { team: req.params.teamId };
 
     if (status) query.status = status;
     if (priority) query.priority = priority;
+    if (sprintStatus) query.sprintStatus = sprintStatus;
+    if (issueType) query.issueType = issueType;
     if (assignee) query['assignedTo.email'] = assignee.toLowerCase();
 
-    const tasks = await TeamTask.find(query).sort({ deadline: 1, createdAt: -1 }).lean();
-    return res.json({ success: true, data: tasks });
+    const team = await Team.findById(req.params.teamId).select('name');
+    const prefix = generateTeamPrefix(team?.name);
+
+    const tasks = await TeamTask.find(query).sort({ deadline: 1, createdAt: 1 }).lean();
+    const formatted = tasks.map((task, idx) => ({
+      ...task,
+      ticketKey: task.ticketKey || `${prefix}-${task.ticketNumber || idx + 1}`,
+      issueType: task.issueType || 'task',
+      sprintStatus: task.sprintStatus || 'active',
+      sprintName: task.sprintName || 'Sprint 1',
+      storyPoints: task.storyPoints !== undefined ? task.storyPoints : null,
+      blockedBy: task.blockedBy || [],
+    }));
+
+    return res.json({ success: true, data: formatted });
   } catch (err) {
     console.error('Fetch team tasks error:', err);
     return res.status(500).json({ success: false, message: 'Failed to fetch team tasks.' });
@@ -61,7 +102,25 @@ router.get('/:teamId/tasks', async (req, res) => {
 // @desc    Create and assign task to team member
 router.post('/:teamId/tasks', async (req, res) => {
   try {
-    const { title, description, status, priority, deadline, dueDate, assignedTo, attachments, subtasks, labels, linkedNotes } = req.body;
+    const {
+      title,
+      description,
+      status,
+      priority,
+      deadline,
+      dueDate,
+      assignedTo,
+      attachments,
+      subtasks,
+      labels,
+      linkedNotes,
+      issueType,
+      storyPoints,
+      sprintStatus,
+      sprintName,
+      epicTitle,
+      blockedBy,
+    } = req.body;
     if (!title || !title.trim()) {
       return res.status(400).json({ success: false, message: 'Task title is required.' });
     }
@@ -88,11 +147,25 @@ router.post('/:teamId/tasks', async (req, res) => {
 
     const targetDeadline = deadline || dueDate;
 
+    // Auto-generate project ticket key (e.g., UID-14)
+    const prefix = generateTeamPrefix(team.name);
+    const totalCount = await TeamTask.countDocuments({ team: team._id });
+    const ticketNumber = totalCount + 1;
+    const ticketKey = `${prefix}-${ticketNumber}`;
+
     const newTask = await TeamTask.create({
       team: team._id,
       organization: team.organization || null,
       title: title.trim(),
       description: description?.trim() || '',
+      ticketKey,
+      ticketNumber,
+      issueType: ['task', 'feature', 'bug', 'epic'].includes(issueType) ? issueType : 'task',
+      storyPoints: storyPoints !== undefined && storyPoints !== null && storyPoints !== '' ? Number(storyPoints) : null,
+      sprintStatus: ['active', 'backlog', 'completed'].includes(sprintStatus) ? sprintStatus : 'active',
+      sprintName: sprintName?.trim() || 'Sprint 1',
+      epicTitle: epicTitle?.trim() || '',
+      blockedBy: blockedBy || [],
       status: ['todo', 'in_progress', 'review', 'done'].includes(status) ? status : 'todo',
       priority: ['low', 'medium', 'high', 'urgent'].includes(priority) ? priority : 'medium',
       deadline: targetDeadline ? new Date(targetDeadline) : null,
@@ -106,7 +179,7 @@ router.post('/:teamId/tasks', async (req, res) => {
         {
           action: 'created',
           user: req.user.name,
-          details: `Created task "${title.trim()}"`,
+          details: `Created ${issueType || 'task'} [${ticketKey}] "${title.trim()}"`,
           timestamp: new Date(),
         },
       ],
@@ -116,7 +189,7 @@ router.post('/:teamId/tasks', async (req, res) => {
       teamId: team._id,
       actor: req.user,
       action: 'created_task',
-      details: `Created task "${newTask.title}"${assigneeData.email ? ` and assigned to ${assigneeData.name}` : ''}.`,
+      details: `Created [${ticketKey}] "${newTask.title}"${assigneeData.email ? ` and assigned to ${assigneeData.name}` : ''}.`,
       targetTitle: newTask.title,
     });
 
@@ -128,10 +201,29 @@ router.post('/:teamId/tasks', async (req, res) => {
 });
 
 // @route   PUT /api/teams/:teamId/tasks/:taskId
-// @desc    Update task details (status, assignee, priority, deadline, attachments, subtasks, labels, linkedNotes)
+// @desc    Update task details (status, assignee, priority, deadline, attachments, subtasks, labels, linkedNotes, issueType, storyPoints, sprintStatus, blockedBy)
 router.put('/:teamId/tasks/:taskId', async (req, res) => {
   try {
-    const { title, description, status, priority, deadline, dueDate, assignedTo, attachments, subtasks, labels, linkedNotes, timeSpentMinutes } = req.body;
+    const {
+      title,
+      description,
+      status,
+      priority,
+      deadline,
+      dueDate,
+      assignedTo,
+      attachments,
+      subtasks,
+      labels,
+      linkedNotes,
+      timeSpentMinutes,
+      issueType,
+      storyPoints,
+      sprintStatus,
+      sprintName,
+      epicTitle,
+      blockedBy,
+    } = req.body;
     const task = await TeamTask.findOne({ _id: req.params.taskId, team: req.params.teamId });
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
 
@@ -140,6 +232,19 @@ router.put('/:teamId/tasks/:taskId', async (req, res) => {
 
     if (title) task.title = title.trim();
     if (description !== undefined) task.description = description.trim();
+    if (issueType && ['task', 'feature', 'bug', 'epic'].includes(issueType)) {
+      task.issueType = issueType;
+    }
+    if (storyPoints !== undefined) {
+      task.storyPoints = storyPoints === '' || storyPoints === null ? null : Number(storyPoints);
+    }
+    if (sprintStatus && ['active', 'backlog', 'completed'].includes(sprintStatus)) {
+      task.sprintStatus = sprintStatus;
+    }
+    if (sprintName !== undefined) task.sprintName = sprintName.trim();
+    if (epicTitle !== undefined) task.epicTitle = epicTitle.trim();
+    if (blockedBy !== undefined) task.blockedBy = blockedBy;
+
     if (status && status !== task.status) {
       task.status = status;
       task.activityLog.push({
