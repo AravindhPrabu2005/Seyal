@@ -704,7 +704,8 @@ export const TeamTodosView = () => {
 
     if (groupBy === 'assignee') {
       const memberMap = {};
-      (teamMembers || []).forEach((m) => {
+      const members = activeTeam?.members || [];
+      members.forEach((m) => {
         const email = m.user?.email || m.email;
         if (email) {
           memberMap[email] = {
@@ -772,7 +773,7 @@ export const TeamTodosView = () => {
     }
 
     return null;
-  }, [groupBy, filteredTasks, teamMembers]);
+  }, [groupBy, filteredTasks, activeTeam?.members]);
 
   const handleMoveToSprint = async (taskId, targetSprintStatus) => {
     sounds.playClick();

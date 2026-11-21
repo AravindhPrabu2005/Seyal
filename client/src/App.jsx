@@ -74,11 +74,34 @@ const PublicRoute = ({ children }) => {
   return children;
 };
 
+// Root Route: If logged in, redirect to /dashboard (or /sales); otherwise display LandingPage
+const RootRoute = () => {
+  const { isAuthenticated, loading, user } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-zinc-950 flex items-center justify-center">
+        <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (isAuthenticated) {
+    const isSalesOnly = user?.role === 'sales' || user?.email === 'sales@email.com';
+    return <Navigate to={isSalesOnly ? '/sales' : '/dashboard'} replace />;
+  }
+
+  return <LandingPage />;
+};
+
 export function App() {
   return (
     <Routes>
-      {/* Public Notion-style Landing Page */}
-      <Route path="/" element={<LandingPage />} />
+      {/* Root Route: Dynamic Auth Check */}
+      <Route path="/" element={<RootRoute />} />
+
+      {/* Explicit Landing Page: Always accessible */}
+      <Route path="/landing" element={<LandingPage />} />
 
       {/* Public ChatGPT-style Pricing & Plan Choosing Page */}
       <Route path="/pricing" element={<PricingPage />} />
