@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Sun,
@@ -67,6 +67,30 @@ export const Topbar = () => {
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [notifFilter, setNotifFilter] = useState('all'); // 'all' | 'unread'
+  const notifRef = useRef(null);
+
+  // Close notifications modal on click outside or Escape key
+  useEffect(() => {
+    if (!notifOpen) return;
+    const handleClickOutside = (e) => {
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setNotifOpen(false);
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [notifOpen]);
 
   const fetchNotifications = async () => {
     try {
@@ -279,7 +303,7 @@ export const Topbar = () => {
         </button>
 
         {/* In-App Notification Center Dropdown */}
-        <div className="relative">
+        <div className="relative" ref={notifRef}>
           <button
             type="button"
             onClick={() => {
@@ -303,12 +327,7 @@ export const Topbar = () => {
 
           {/* Dropdown Panel */}
           {notifOpen && (
-            <>
-              <div
-                className="fixed inset-0 z-40"
-                onClick={() => setNotifOpen(false)}
-              />
-              <div className="absolute right-0 mt-2 z-50 w-80 sm:w-96 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-2xl p-4 space-y-3 animate-in fade-in duration-150">
+            <div className="absolute right-0 mt-2 z-50 w-[calc(100vw-2rem)] max-w-sm sm:w-96 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-2xl p-4 space-y-3 animate-in fade-in duration-150">
                 {/* Header */}
                 <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-zinc-800">
                   <div className="flex items-center gap-2">
@@ -432,7 +451,6 @@ export const Topbar = () => {
                   )}
                 </div>
               </div>
-            </>
           )}
         </div>
 

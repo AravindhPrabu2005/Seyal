@@ -1933,25 +1933,25 @@ export const TeamTodosView = () => {
       {/* 1. COMPACT UNIFIED COMMAND & NAVIGATION BAR */}
       <div className="bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-2.5 sm:p-3 shadow-2xs space-y-2.5 w-full">
         {/* ROW 1: Sprint Pulse + View Switcher + Search + Primary Actions */}
-        <div className="flex items-center justify-between gap-3 w-full flex-wrap lg:flex-nowrap">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 w-full">
           {/* Left: Sprint Pill & View Modes */}
-          <div className="flex items-center gap-2.5 shrink-0">
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 shrink-0">
             {/* Active Sprint Badge */}
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200/80 dark:border-purple-900/60 text-xs shrink-0">
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200/80 dark:border-purple-900/60 text-xs shrink-0 font-bold">
               <Zap size={14} className="text-purple-600 fill-purple-600" />
               <span className="font-extrabold text-slate-900 dark:text-white">Sprint 1</span>
               <span className="px-2 py-0.5 rounded-full font-extrabold text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                 {sprintMetrics.progressPct}%
               </span>
               {sprintMetrics.totalPoints > 0 && (
-                <span className="text-xs font-mono font-bold text-purple-600 dark:text-purple-400 hidden md:inline">
+                <span className="text-xs font-mono font-bold text-purple-600 dark:text-purple-400 hidden sm:inline">
                   {sprintMetrics.completedPoints}/{sprintMetrics.totalPoints} pts
                 </span>
               )}
             </div>
 
             {/* View Switcher: Board | Timeline | List | Backlog | Milestones */}
-            <div className="flex items-center p-1 bg-slate-100 dark:bg-zinc-800 rounded-xl border border-slate-200/70 dark:border-zinc-700/60 overflow-x-auto no-scrollbar">
+            <div className="flex items-center p-1 bg-slate-100 dark:bg-zinc-800/90 rounded-xl border border-slate-200/70 dark:border-zinc-700/60 shrink-0">
               <button
                 type="button"
                 onClick={() => handleSetViewMode('board')}
@@ -2031,16 +2031,16 @@ export const TeamTodosView = () => {
           </div>
 
           {/* Right: Search & Action Controls */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 justify-between sm:justify-end flex-wrap sm:flex-nowrap">
             {/* Search */}
-            <div className="relative group">
+            <div className="relative group flex-1 sm:flex-initial">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-purple-600" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter tasks..."
-                className="w-32 sm:w-40 md:w-48 h-9 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl pl-9 pr-7 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500 transition-all"
+                className="w-full sm:w-36 md:w-44 xl:w-48 h-9 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl pl-9 pr-7 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500 transition-all font-medium"
               />
               {search && (
                 <button
@@ -2082,7 +2082,7 @@ export const TeamTodosView = () => {
                 setNewStatus('todo');
                 setShowCreateModal(true);
               }}
-              className="h-9 px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+              className="h-9 px-4 rounded-xl bg-purple-600 hover:bg-purple-500 active:bg-purple-700 text-white font-bold text-xs shadow-xs hover:shadow-purple-500/20 transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
             >
               <Plus size={15} />
               <span>New Task</span>
@@ -2091,9 +2091,9 @@ export const TeamTodosView = () => {
         </div>
 
         {/* ROW 2: Quick Filter Pills + Filter Dropdowns + Density & Swimlanes */}
-        <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-slate-100 dark:border-zinc-800/60 w-full flex-wrap lg:flex-nowrap">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-2.5 border-t border-slate-100 dark:border-zinc-800/60 w-full">
           {/* Quick Filters */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs shrink-0">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs min-w-0">
             {[
               { id: 'all', label: 'All', count: quickFilterCounts.all },
               { id: 'my', label: 'My Issues', count: quickFilterCounts.my },
@@ -2228,16 +2228,16 @@ export const TeamTodosView = () => {
       {viewMode === 'board' && (
         groupBy === 'none' ? (
           <div
-            className={`grid gap-4 xl:gap-5 items-start ${
+            className={`gap-4 xl:gap-5 items-start ${
               boardColumns.length === 1
-                ? 'grid-cols-1 max-w-xl mx-auto'
+                ? 'grid grid-cols-1 max-w-xl mx-auto'
                 : boardColumns.length === 2
-                ? 'grid-cols-1 md:grid-cols-2'
+                ? 'grid grid-cols-1 md:grid-cols-2'
                 : boardColumns.length === 3
-                ? 'grid-cols-1 md:grid-cols-3'
+                ? 'grid grid-cols-1 md:grid-cols-3'
                 : boardColumns.length === 4
-                ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
-                : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+                ? 'flex overflow-x-auto xl:grid xl:grid-cols-4 pb-4'
+                : 'flex overflow-x-auto 2xl:grid 2xl:grid-cols-5 pb-4'
             }`}
           >
             {boardColumns.map((col) => {
@@ -2249,21 +2249,21 @@ export const TeamTodosView = () => {
                   key={col.id}
                   onDragOver={handleDragOver}
                   onDrop={(e) => handleDrop(e, col.id)}
-                  className="bg-slate-100/70 dark:bg-zinc-900/50 border border-slate-200/80 dark:border-zinc-800/80 rounded-2xl p-3 sm:p-3.5 space-y-3 min-h-[calc(100vh-210px)] flex flex-col transition-colors shadow-2xs hover:border-slate-300 dark:hover:border-zinc-700/80"
+                  className="min-w-[270px] sm:min-w-[290px] xl:min-w-0 flex-1 bg-slate-100/70 dark:bg-zinc-900/50 border border-slate-200/80 dark:border-zinc-800/80 rounded-2xl p-3 sm:p-3.5 space-y-3 min-h-[calc(100vh-210px)] flex flex-col transition-colors shadow-2xs hover:border-slate-300 dark:hover:border-zinc-700/80"
                 >
                   {/* Column Header */}
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-zinc-800 px-1">
-                    <div className="flex items-center gap-2">
-                      <span className={`w-2.5 h-2.5 rounded-full ${col.dotColor}`} />
-                      <span className="font-extrabold text-xs text-slate-800 dark:text-zinc-200 uppercase tracking-wider">
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-zinc-800 px-1 gap-1.5">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                      <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${col.dotColor}`} />
+                      <span className="font-extrabold text-xs text-slate-800 dark:text-zinc-200 uppercase tracking-wider whitespace-nowrap">
                         {col.title}
                       </span>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 shrink-0">
                         {colTasks.length}
                       </span>
                       {col.id === 'in_progress' && (
                         <span
-                          className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-md ${
+                          className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-md whitespace-nowrap shrink-0 ${
                             colTasks.length > 5
                               ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 ring-1 ring-rose-400'
                               : 'bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300'
@@ -2274,7 +2274,7 @@ export const TeamTodosView = () => {
                         </span>
                       )}
                       {colPoints > 0 && (
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/40">
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200/60 dark:border-purple-800/40 whitespace-nowrap shrink-0">
                           {colPoints} pts
                         </span>
                       )}
@@ -2285,7 +2285,7 @@ export const TeamTodosView = () => {
                         setNewStatus(col.id);
                         setShowCreateModal(true);
                       }}
-                      className="p-1 rounded-lg text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-white dark:hover:bg-zinc-800 transition"
+                      className="p-1 rounded-lg text-slate-400 hover:text-purple-600 dark:hover:text-purple-400 hover:bg-white dark:hover:bg-zinc-800 transition shrink-0"
                       title={`Add task to ${col.title}`}
                     >
                       <Plus size={15} />
@@ -2382,16 +2382,16 @@ export const TeamTodosView = () => {
                   {/* Columns within Swimlane */}
                   {!isCollapsed && (
                     <div
-                      className={`grid gap-3 items-start ${
+                      className={`gap-3 items-start ${
                         boardColumns.length === 1
-                          ? 'grid-cols-1'
+                          ? 'grid grid-cols-1'
                           : boardColumns.length === 2
-                          ? 'grid-cols-1 md:grid-cols-2'
+                          ? 'grid grid-cols-1 md:grid-cols-2'
                           : boardColumns.length === 3
-                          ? 'grid-cols-1 md:grid-cols-3'
+                          ? 'grid grid-cols-1 md:grid-cols-3'
                           : boardColumns.length === 4
-                          ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
-                          : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+                          ? 'flex overflow-x-auto xl:grid xl:grid-cols-4 pb-2'
+                          : 'flex overflow-x-auto 2xl:grid 2xl:grid-cols-5 pb-2'
                       }`}
                     >
                       {boardColumns.map((col) => {
@@ -2401,7 +2401,7 @@ export const TeamTodosView = () => {
                             key={col.id}
                             onDragOver={handleDragOver}
                             onDrop={(e) => handleDrop(e, col.id)}
-                            className="bg-white/80 dark:bg-zinc-900/80 border border-slate-200/70 dark:border-zinc-800 rounded-2xl p-2.5 space-y-2.5 min-h-[120px] flex flex-col"
+                            className="min-w-[260px] sm:min-w-[280px] xl:min-w-0 flex-1 bg-white/80 dark:bg-zinc-900/80 border border-slate-200/70 dark:border-zinc-800 rounded-2xl p-2.5 space-y-2.5 min-h-[120px] flex flex-col"
                           >
                             <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-zinc-400 pb-1 border-b border-slate-100 dark:border-zinc-800">
                               <span className="flex items-center gap-1.5">

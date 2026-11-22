@@ -492,8 +492,8 @@ export const FocusTimerPage = () => {
   return (
     <div className="space-y-6 max-w-3xl mx-auto pb-12">
       {/* Primary Tool Switcher (Pomodoro Focus vs Countdown Timer vs Precision Stopwatch) */}
-      <div className="flex items-center justify-center">
-        <div className="inline-flex p-1.5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
+      <div className="flex items-center justify-center max-w-full overflow-x-auto no-scrollbar px-1">
+        <div className="inline-flex p-1.5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -501,7 +501,7 @@ export const FocusTimerPage = () => {
               setActiveTab('pomodoro');
               navigate('/focus?tab=pomodoro', { replace: true });
             }}
-            className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+            className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer shrink-0 ${
               activeTab === 'pomodoro'
                 ? 'bg-indigo-600 text-white shadow-sm'
                 : 'text-slate-600 dark:text-zinc-200 hover:text-slate-900 dark:hover:text-white'
@@ -518,7 +518,7 @@ export const FocusTimerPage = () => {
               setActiveTab('timer');
               navigate('/focus?tab=timer', { replace: true });
             }}
-            className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+            className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer shrink-0 ${
               activeTab === 'timer'
                 ? 'bg-blue-600 text-white shadow-sm'
                 : 'text-slate-600 dark:text-zinc-200 hover:text-slate-900 dark:hover:text-white'
@@ -538,7 +538,7 @@ export const FocusTimerPage = () => {
               setActiveTab('stopwatch');
               navigate('/focus?tab=stopwatch', { replace: true });
             }}
-            className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
+            className={`px-4 sm:px-5 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer shrink-0 ${
               activeTab === 'stopwatch'
                 ? 'bg-purple-600 text-white shadow-sm'
                 : 'text-slate-600 dark:text-zinc-200 hover:text-slate-900 dark:hover:text-white'

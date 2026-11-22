@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -22,6 +22,23 @@ export const BottomStatusDock = () => {
   const [ambientVolume, setAmbientVolume] = useState(0.25);
   const [showVolumePopup, setShowVolumePopup] = useState(false);
   const [isZenMode, setIsZenMode] = useState(false);
+  const volumePopupRef = useRef(null);
+
+  // Close volume popup on outside click
+  useEffect(() => {
+    if (!showVolumePopup) return;
+    const handleClickOutside = (e) => {
+      if (volumePopupRef.current && !volumePopupRef.current.contains(e.target)) {
+        setShowVolumePopup(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
+  }, [showVolumePopup]);
 
   useEffect(() => {
     const handleAmbientChange = (e) => {
@@ -127,7 +144,7 @@ export const BottomStatusDock = () => {
 
         {/* Floating Volume & Sound Picker Popover */}
         {showVolumePopup && ambientStatus.isPlaying && (
-          <div className="absolute bottom-8 left-1/2 -translate-x-1/2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-3 shadow-xl space-y-2 w-56 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
+          <div ref={volumePopupRef} className="absolute bottom-8 left-1/2 -translate-x-1/2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl p-3 shadow-xl space-y-2 w-56 z-50 animate-in fade-in slide-in-from-bottom-2 duration-150">
             <div className="flex items-center justify-between text-xs font-bold text-slate-800 dark:text-zinc-200">
               <span>Ambient Sound</span>
               <span className="text-[10px] text-purple-600 font-mono">
