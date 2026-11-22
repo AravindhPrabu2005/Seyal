@@ -283,23 +283,27 @@ export const Topbar = () => {
         <button
           onClick={() => setSoundEnabled(!soundEnabled)}
           title={soundEnabled ? 'Mute Audio Chimes' : 'Enable Audio Chimes'}
-          className={`hidden sm:flex p-2 rounded-xl border transition cursor-pointer ${
+          className={`hidden sm:flex p-2 rounded-xl border transition cursor-pointer group ${
             soundEnabled
-              ? 'bg-slate-100 dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 text-indigo-600 dark:text-indigo-400'
+              ? 'bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800/80 border-slate-200 dark:border-zinc-800 text-sky-500 dark:text-sky-400'
               : 'bg-transparent border-transparent text-slate-400 dark:text-zinc-600'
           }`}
         >
-          {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+          {soundEnabled ? (
+            <Volume2 size={15} className="group-hover:scale-110 transition text-sky-500 dark:text-sky-400" />
+          ) : (
+            <VolumeX size={15} className="group-hover:scale-110 transition" />
+          )}
         </button>
 
         {/* Keyboard Shortcuts Trigger (Desktop only) */}
         <button
           type="button"
           onClick={() => window.dispatchEvent(new CustomEvent('seyal_open_shortcuts'))}
-          title="Keyboard Shortcuts (?)"
-          className="hidden md:flex p-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800/80 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
+          title="Keyboard Shortcuts & Help (?)"
+          className="hidden md:flex p-2 rounded-xl bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800/80 border border-slate-200 dark:border-zinc-800 text-emerald-500 dark:text-emerald-400 hover:text-emerald-600 dark:hover:text-emerald-300 transition cursor-pointer group"
         >
-          <HelpCircle size={15} />
+          <HelpCircle size={15} className="group-hover:scale-110 transition text-emerald-500 dark:text-emerald-400" />
         </button>
 
         {/* In-App Notification Center Dropdown */}
@@ -311,13 +315,13 @@ export const Topbar = () => {
               if (!notifOpen) fetchNotifications();
             }}
             title="Notifications Inbox"
-            className={`relative p-2 rounded-xl border transition cursor-pointer ${
+            className={`relative p-2 rounded-xl border transition cursor-pointer group ${
               notifOpen
                 ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-600 dark:text-indigo-400'
-                : 'bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800/80 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400'
+                : 'bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800/80 border-slate-200 dark:border-zinc-800 text-purple-500 dark:text-purple-400'
             }`}
           >
-            <Bell size={15} />
+            <Bell size={15} className="group-hover:scale-110 transition text-purple-500 dark:text-purple-400" />
             {unreadCount > 0 && (
               <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white font-mono text-[10px] font-black flex items-center justify-center shadow-xs animate-pulse">
                 {unreadCount > 9 ? '9+' : unreadCount}
