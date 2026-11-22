@@ -11,6 +11,7 @@ import {
 import Note from '../models/Note.js';
 import Team from '../models/Team.js';
 import TeamTask from '../models/TeamTask.js';
+import Milestone from '../models/Milestone.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -45,8 +46,8 @@ router.get('/snapshot', async (req, res) => {
     const userTeams = teamsRes.status === 'fulfilled' ? teamsRes.value || [] : [];
     const teamIds = userTeams.map((t) => t._id);
 
-    // 2. Concurrently fetch team tasks and notes with lightweight projection
-    const [teamTasksRes, notesRes] = await Promise.allSettled([
+    // 2. Concurrently fetch team tasks, notes, and milestones with lightweight projection
+    const [teamTasksRes, notesRes, milestonesRes] = await Promise.allSettled([
       teamIds.length > 0
         ? TeamTask.find({ team: { $in: teamIds } })
             .select(
@@ -76,6 +77,14 @@ router.get('/snapshot', async (req, res) => {
             .sort({ updatedAt: -1 })
             .lean()
         : noteStore.find({ userId }),
+
+      teamIds.length > 0
+        ? Milestone.find({ team: { $in: teamIds } })
+            .select('_id title description status targetDate color team')
+            .populate('team', 'name icon')
+            .sort({ targetDate: 1 })
+            .lean()
+        : Promise.resolve([]),
     ]);
 
     // Trim note content to avoid transmitting massive markdown payloads
@@ -128,6 +137,7 @@ router.get('/snapshot', async (req, res) => {
     const events = eventsRes.status === 'fulfilled' ? eventsRes.value || [] : [];
     const alarms = alarmsRes.status === 'fulfilled' ? alarmsRes.value || [] : [];
     const reminders = remindersRes.status === 'fulfilled' ? remindersRes.value || [] : [];
+    const rawMilestones = milestonesRes.status === 'fulfilled' ? milestonesRes.value || [] : [];
 
     return res.json({
       success: true,
@@ -136,12 +146,23 @@ router.get('/snapshot', async (req, res) => {
         notes: optimizedNotes,
         todos: optimizedTodos,
         teamTasks: optimizedTeamTasks,
+        milestones: rawMilestones.map((m) => ({
+          _id: m._id,
+          title: m.title,
+          description: m.description ? m.description.slice(0, 150) : '',
+          status: m.status || 'in_progress',
+          targetDate: m.targetDate,
+          color: m.color || '#6366f1',
+          team: m.team,
+        })),
         habits: habits.map((h) => ({
           _id: h._id,
-          title: h.title,
+          name: h.name,
+          title: h.name || h.title || 'Habit',
           description: h.description ? h.description.slice(0, 150) : '',
           streak: h.streak || 0,
           frequency: h.frequency || 'daily',
+          completedDates: h.completedDates || [],
         })),
         events: events.map((e) => ({
           _id: e._id,

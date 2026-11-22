@@ -18,15 +18,16 @@ router.get('/', async (req, res) => {
 // POST /api/focus - log a completed session
 router.post('/', async (req, res) => {
   try {
-    const { type, durationMinutes, tag, notes, taskId, taskTitle } = req.body;
-    if (!durationMinutes) {
+    const { type, tag, notes, taskId, taskTitle } = req.body;
+    const duration = req.body.durationMinutes || req.body.duration;
+    if (!duration) {
       return res.status(400).json({ success: false, message: 'Duration in minutes is required' });
     }
 
     const session = await focusStore.create({
       userId: req.userId,
       type: type || 'work',
-      durationMinutes: Number(durationMinutes),
+      durationMinutes: Number(duration),
       completed: true,
       tag: tag || 'General',
       notes: notes || '',

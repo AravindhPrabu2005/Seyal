@@ -5,7 +5,7 @@ import TeamTask from '../models/TeamTask.js';
 import ActivityLog from '../models/ActivityLog.js';
 import Organization from '../models/Organization.js';
 import Announcement from '../models/Announcement.js';
-import { noteStore } from '../services/storeService.js';
+import { noteStore, milestoneStore, notificationStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
 import { cacheRoute, invalidateTeamCache, invalidateUserCache } from '../services/cacheService.js';
 import milestonesRouter from './milestones.js';
@@ -430,7 +430,7 @@ router.get('/:teamId/activities', async (req, res) => {
 // @desc    Customize workflow columns / statuses for this team board
 router.put('/:teamId/statuses', async (req, res) => {
   try {
-    const { statuses } = req.body;
+    const statuses = req.body.statuses || req.body.customStatuses;
     if (!Array.isArray(statuses) || statuses.length === 0) {
       return res.status(400).json({ success: false, message: 'Statuses must be a non-empty array.' });
     }
@@ -551,6 +551,7 @@ router.post('/:teamId/apply-template', async (req, res) => {
 
     return res.status(201).json({
       success: true,
+      createdCount: createdTasks.length,
       data: createdTasks,
       message: `Created ${createdTasks.length} tasks from ${selectedTemplate.name}!`,
     });
@@ -576,6 +577,8 @@ router.delete('/:teamId', async (req, res) => {
       ActivityLog.deleteMany({ team: team._id }),
       Announcement.deleteMany({ team: team._id }),
       noteStore.deleteMany({ team: team._id }),
+      milestoneStore.deleteMany({ team: team._id }),
+      notificationStore.deleteMany({ team: team._id }),
       Organization.updateMany({ teams: team._id }, { $pull: { teams: team._id } }),
     ]);
 

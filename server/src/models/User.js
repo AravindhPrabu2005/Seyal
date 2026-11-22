@@ -70,7 +70,7 @@ const userSchema = new mongoose.Schema(
     preferences: {
       theme: {
         type: String,
-        enum: ['dark', 'light', 'cyber', 'emerald'],
+        enum: ['dark', 'light', 'cyber', 'emerald', 'system'],
         default: 'dark',
       },
       soundEnabled: {

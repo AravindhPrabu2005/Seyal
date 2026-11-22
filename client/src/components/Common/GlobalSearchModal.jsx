@@ -42,6 +42,7 @@ import {
   User,
   AlertCircle,
   Hash,
+  Target,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { api } from '../../api';
@@ -195,6 +196,7 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
   const [notes, setNotes] = useState(() => initialCache?.notes || []);
   const [todos, setTodos] = useState(() => initialCache?.todos || []);
   const [teamTasks, setTeamTasks] = useState(() => initialCache?.teamTasks || []);
+  const [milestones, setMilestones] = useState(() => initialCache?.milestones || []);
   const [habits, setHabits] = useState(() => initialCache?.habits || []);
   const [events, setEvents] = useState(() => initialCache?.events || []);
   const [alarms, setAlarms] = useState(() => initialCache?.alarms || []);
@@ -212,6 +214,7 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
         setNotes(cached.notes || []);
         setTodos(cached.todos || []);
         setTeamTasks(cached.teamTasks || []);
+        setMilestones(cached.milestones || []);
         setHabits(cached.habits || []);
         setEvents(cached.events || []);
         setAlarms(cached.alarms || []);
@@ -277,6 +280,7 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
       setNotes(data.notes || []);
       setTodos(data.todos || []);
       setTeamTasks(data.teamTasks || []);
+      setMilestones(data.milestones || []);
       setHabits(data.habits || []);
       setEvents(data.events || []);
       setAlarms(data.alarms || []);
@@ -667,6 +671,33 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
           });
         }
       });
+
+      // 3C. Team Milestones & Releases
+      milestones.forEach((m) => {
+        const score = getMatchScore(m.title, (m.description || '').toLowerCase());
+        if (score > 0) {
+          const teamId = m.team?._id || m.team;
+          const teamName = m.team?.name || 'Team Workspace';
+          const readableStatus = (m.status || 'in_progress').replace('_', ' ').toUpperCase();
+          items.push({
+            score: score + 5,
+            id: `milestone-${m._id}`,
+            entityId: m._id,
+            type: 'milestone',
+            title: m.title,
+            subtitle: m.description ? m.description.slice(0, 95) : `${teamName} • Project Milestone • ${readableStatus}`,
+            icon: Target,
+            badge: `${teamName} • ${readableStatus}`,
+            badgeColor: 'bg-purple-100 text-purple-800 dark:bg-purple-950/80 dark:text-purple-300 border-purple-200 dark:border-purple-800',
+            date: m.targetDate ? new Date(m.targetDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : null,
+            data: m,
+            run: () => {
+              if (teamId) switchWorkspace('team', teamId);
+              navigate(`/todos?view=milestones`);
+            },
+          });
+        }
+      });
     }
 
     // 3. TODOS & TEAM TASKS
@@ -754,20 +785,48 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
           });
         }
       });
+
+      // 3C. Team Milestones & Releases
+      milestones.forEach((m) => {
+        const score = getMatchScore(m.title, (m.description || '').toLowerCase());
+        if (score > 0) {
+          const teamId = m.team?._id || m.team;
+          const teamName = m.team?.name || 'Team Workspace';
+          const readableStatus = (m.status || 'in_progress').replace('_', ' ').toUpperCase();
+          items.push({
+            score: score + 5,
+            id: `milestone-${m._id}`,
+            entityId: m._id,
+            type: 'milestone',
+            title: m.title,
+            subtitle: m.description ? m.description.slice(0, 95) : `${teamName} • Project Milestone • ${readableStatus}`,
+            icon: Target,
+            badge: `${teamName} • ${readableStatus}`,
+            badgeColor: 'bg-purple-100 text-purple-800 dark:bg-purple-950/80 dark:text-purple-300 border-purple-200 dark:border-purple-800',
+            date: m.targetDate ? new Date(m.targetDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : null,
+            data: m,
+            run: () => {
+              if (teamId) switchWorkspace('team', teamId);
+              navigate(`/todos?view=milestones`);
+            },
+          });
+        }
+      });
     }
 
     // 4. HABITS
     if (activeTab === 'all' || activeTab === 'habits') {
       if (!filters.isDone && filters.priority === null && !filters.assignedToMe) {
         habits.forEach((habit) => {
-          const score = getMatchScore(habit.title, (habit.description || '').toLowerCase());
+          const habitTitle = habit.name || habit.title || 'Habit';
+          const score = getMatchScore(habitTitle, (habit.description || '').toLowerCase());
           if (score > 0) {
             items.push({
               score,
               id: `habit-${habit._id}`,
               entityId: habit._id,
               type: 'habit',
-              title: habit.title,
+              title: habitTitle,
               subtitle: habit.description || `${habit.streak || 0} day streak • ${habit.frequency || 'daily'}`,
               icon: Flame,
               badge: `${habit.streak || 0}d Streak`,

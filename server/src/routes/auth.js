@@ -1,7 +1,7 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { userStore, todoStore, habitStore, noteStore, reminderStore, alarmStore, eventStore, focusStore, deletionFeedbackStore } from '../services/storeService.js';
+import { userStore, todoStore, habitStore, noteStore, reminderStore, alarmStore, eventStore, focusStore, deletionFeedbackStore, notificationStore, milestoneStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
 import { cacheRoute, invalidateUserCache, invalidateTeamCache } from '../services/cacheService.js';
 import Team from '../models/Team.js';
@@ -21,24 +21,15 @@ const generateToken = (id) => {
 export const clearUserData = async (userId) => {
   try {
     const idStr = userId.toString();
-    const [allTodos, allHabits, allNotes, allReminders, allAlarms, allEvents, allFocus] = await Promise.all([
-      todoStore.find({ userId: idStr }),
-      habitStore.find({ userId: idStr }),
-      noteStore.find({ userId: idStr }),
-      reminderStore.find({ userId: idStr }),
-      alarmStore.find({ userId: idStr }),
-      eventStore.find({ userId: idStr }),
-      focusStore.find({ userId: idStr }),
-    ]);
-
     await Promise.all([
-      ...allTodos.map((t) => todoStore.findByIdAndDelete(t._id)),
-      ...allHabits.map((h) => habitStore.findByIdAndDelete(h._id)),
-      ...allNotes.map((n) => noteStore.findByIdAndDelete(n._id)),
-      ...allReminders.map((r) => reminderStore.findByIdAndDelete(r._id)),
-      ...allAlarms.map((a) => alarmStore.findByIdAndDelete(a._id)),
-      ...allEvents.map((e) => eventStore.findByIdAndDelete(e._id)),
-      ...allFocus.map((f) => focusStore.findByIdAndDelete(f._id)),
+      todoStore.deleteMany({ userId: idStr }),
+      habitStore.deleteMany({ userId: idStr }),
+      noteStore.deleteMany({ userId: idStr }),
+      reminderStore.deleteMany({ userId: idStr }),
+      alarmStore.deleteMany({ userId: idStr }),
+      eventStore.deleteMany({ userId: idStr }),
+      focusStore.deleteMany({ userId: idStr }),
+      notificationStore.deleteMany({ recipient: idStr }),
     ]);
   } catch (err) {
     console.error('Error clearing user data:', err.message);
@@ -210,6 +201,41 @@ router.post('/login', async (req, res) => {
       success: false,
       message: 'Server error during login.',
     });
+  }
+});
+
+// @route   POST /api/auth/demo
+// @desc    Instant Demo Login (for frictionless evaluation & testing)
+router.post('/demo', async (req, res) => {
+  try {
+    const demoEmail = 'demo@seyal.app';
+    let user = await userStore.findOne({ email: demoEmail });
+    if (!user) {
+      const salt = await bcrypt.genSalt(10);
+      const hashedPassword = await bcrypt.hash('DemoPassword123!', salt);
+      user = await userStore.create({
+        name: 'Demo Explorer',
+        email: demoEmail,
+        password: hashedPassword,
+        plan: 'team',
+        role: 'user',
+        preferences: { theme: 'dark', notificationsEnabled: true },
+      });
+    }
+
+    const token = generateToken(user._id || user.id);
+    const userJson = { ...(user.toObject ? user.toObject() : user) };
+    delete userJson.password;
+
+    return res.json({
+      success: true,
+      token,
+      user: userJson,
+      message: 'Demo login successful! Welcome to Seyal.',
+    });
+  } catch (err) {
+    console.error('Demo login error:', err);
+    return res.status(500).json({ success: false, message: 'Demo login failed: ' + err.message });
   }
 });
 
@@ -483,6 +509,7 @@ router.delete('/account', requireAuth, async (req, res) => {
       eventStore.deleteMany({ userId: idStr }),
       focusStore.deleteMany({ userId: idStr }),
       noteStore.deleteMany({ userId: idStr }),
+      notificationStore.deleteMany({ recipient: idStr }),
     ]);
 
     // 4. Cascade wipe or leave teams
@@ -493,6 +520,8 @@ router.delete('/account', requireAuth, async (req, res) => {
           await Announcement.deleteMany({ team: t._id });
           await ActivityLog.deleteMany({ team: t._id });
           await noteStore.deleteMany({ team: t._id });
+          await milestoneStore.deleteMany({ team: t._id });
+          await notificationStore.deleteMany({ team: t._id });
           await Organization.updateMany({ teams: t._id }, { $pull: { teams: t._id } }).catch(() => {});
           await Team.findByIdAndDelete(t._id);
           await invalidateTeamCache(t._id);
