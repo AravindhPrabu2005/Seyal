@@ -308,6 +308,21 @@ export const api = {
   deleteTaskComment: (teamId, taskId, commentId) => request(`/teams/${teamId}/tasks/${taskId}/comments/${commentId}`, { method: 'DELETE' }),
   logTeamTaskFocusTime: (teamId, taskId, minutes) => request(`/teams/${teamId}/tasks/${taskId}/log-time`, { method: 'POST', body: JSON.stringify({ minutes }) }),
   linkNoteToTeamTask: (teamId, taskId, noteId, title) => request(`/teams/${teamId}/tasks/${taskId}/link-note`, { method: 'POST', body: JSON.stringify({ noteId, title }) }),
+  updateTeamStatuses: (teamId, statuses) => request(`/teams/${teamId}/statuses`, { method: 'PUT', body: JSON.stringify({ statuses }) }),
+  applyTeamTemplate: (teamId, templateId) => request(`/teams/${teamId}/apply-template`, { method: 'POST', body: JSON.stringify({ templateId }) }),
+
+  // Milestones & Roadmaps
+  getMilestones: (teamId) => request(`/teams/${teamId}/milestones`),
+  createMilestone: (teamId, body) => request(`/teams/${teamId}/milestones`, { method: 'POST', body: JSON.stringify(body) }),
+  updateMilestone: (teamId, id, body) => request(`/teams/${teamId}/milestones/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteMilestone: (teamId, id) => request(`/teams/${teamId}/milestones/${id}`, { method: 'DELETE' }),
+
+  // In-App Notification Center
+  getNotifications: () => request('/notifications'),
+  markNotificationAsRead: (id) => request(`/notifications/${id}/read`, { method: 'PUT' }),
+  markAllNotificationsAsRead: () => request('/notifications/read-all', { method: 'PUT' }),
+  deleteNotification: (id) => request(`/notifications/${id}`, { method: 'DELETE' }),
+  clearAllNotifications: () => request('/notifications/clear-all', { method: 'DELETE' }),
 
   // Unified Global Search Index (Single Roundtrip)
   getSearchSnapshot: () => request('/search/snapshot'),

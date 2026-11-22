@@ -15,11 +15,21 @@ import {
   Lock,
   Users,
   Building2,
+  CheckCheck,
+  Trash2,
+  ExternalLink,
+  MessageSquare,
+  CheckSquare,
+  Rocket,
+  Megaphone,
+  Target,
+  X,
 } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { api } from '../../api';
 
 const PATH_SECTIONS = {
   '/dashboard': { label: 'Dashboard', path: '/dashboard' },
@@ -51,6 +61,58 @@ export const Topbar = () => {
 
   const [currentTime, setCurrentTime] = useState(new Date());
   const [isZenMode, setIsZenMode] = useState(false);
+
+  // In-App Notification Center State
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifFilter, setNotifFilter] = useState('all'); // 'all' | 'unread'
+
+  const fetchNotifications = async () => {
+    try {
+      const res = await api.getNotifications();
+      if (res && res.success) {
+        setNotifications(res.data || []);
+        setUnreadCount(res.unreadCount || 0);
+      }
+    } catch (e) {}
+  };
+
+  useEffect(() => {
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 25000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const handleMarkAsRead = async (id, link) => {
+    try {
+      await api.markNotificationAsRead(id);
+      setNotifications((prev) =>
+        prev.map((n) => (n._id === id ? { ...n, read: true } : n))
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+      if (link) {
+        setNotifOpen(false);
+        navigate(link);
+      }
+    } catch (e) {}
+  };
+
+  const handleMarkAllRead = async () => {
+    try {
+      await api.markAllNotificationsAsRead();
+      setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      setUnreadCount(0);
+    } catch (e) {}
+  };
+
+  const handleClearAllNotifs = async () => {
+    try {
+      await api.clearAllNotifications();
+      setNotifications([]);
+      setUnreadCount(0);
+    } catch (e) {}
+  };
 
   // Clock in subtitle
   useEffect(() => {
@@ -216,14 +278,163 @@ export const Topbar = () => {
           <HelpCircle size={15} />
         </button>
 
-        {/* Push Notification permission */}
-        <button
-          onClick={requestBrowserPermission}
-          title="Enable Notifications"
-          className="hidden md:flex p-2 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition cursor-pointer"
-        >
-          <Bell size={15} />
-        </button>
+        {/* In-App Notification Center Dropdown */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => {
+              setNotifOpen((prev) => !prev);
+              if (!notifOpen) fetchNotifications();
+            }}
+            title="Notifications Inbox"
+            className={`relative p-2 rounded-xl border transition cursor-pointer ${
+              notifOpen
+                ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-300 dark:border-indigo-700 text-indigo-600 dark:text-indigo-400'
+                : 'bg-slate-100 hover:bg-slate-200/80 dark:bg-zinc-900 dark:hover:bg-zinc-800/80 border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400'
+            }`}
+          >
+            <Bell size={15} />
+            {unreadCount > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white font-mono text-[10px] font-black flex items-center justify-center shadow-xs animate-pulse">
+                {unreadCount > 9 ? '9+' : unreadCount}
+              </span>
+            )}
+          </button>
+
+          {/* Dropdown Panel */}
+          {notifOpen && (
+            <>
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setNotifOpen(false)}
+              />
+              <div className="absolute right-0 mt-2 z-50 w-80 sm:w-96 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-2xl p-4 space-y-3 animate-in fade-in duration-150">
+                {/* Header */}
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-zinc-800">
+                  <div className="flex items-center gap-2">
+                    <h4 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                      Notifications Inbox
+                    </h4>
+                    {unreadCount > 0 && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/50">
+                        {unreadCount} unread
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1">
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleMarkAllRead}
+                        title="Mark all as read"
+                        className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-500 hover:text-indigo-600 dark:text-zinc-400 transition text-[11px] font-semibold flex items-center gap-1"
+                      >
+                        <CheckCheck size={13} />
+                        <span className="hidden sm:inline">Mark read</span>
+                      </button>
+                    )}
+                    {notifications.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearAllNotifs}
+                        title="Clear all notifications"
+                        className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 text-slate-400 hover:text-rose-600 transition"
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Filter Pills */}
+                <div className="flex items-center gap-1 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setNotifFilter('all')}
+                    className={`px-2.5 py-1 rounded-lg transition ${
+                      notifFilter === 'all'
+                        ? 'bg-slate-900 dark:bg-white text-white dark:text-zinc-900'
+                        : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    All ({notifications.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setNotifFilter('unread')}
+                    className={`px-2.5 py-1 rounded-lg transition ${
+                      notifFilter === 'unread'
+                        ? 'bg-slate-900 dark:bg-white text-white dark:text-zinc-900'
+                        : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400'
+                    }`}
+                  >
+                    Unread ({unreadCount})
+                  </button>
+                </div>
+
+                {/* Notifications List */}
+                <div className="max-h-[360px] overflow-y-auto space-y-2 pr-1">
+                  {notifications
+                    .filter((n) => (notifFilter === 'unread' ? !n.read : true))
+                    .length === 0 ? (
+                    <div className="py-8 text-center space-y-1">
+                      <p className="text-2xl">🎉</p>
+                      <p className="text-xs font-bold text-slate-700 dark:text-zinc-300">
+                        All caught up!
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        No {notifFilter === 'unread' ? 'unread' : 'new'} notifications
+                      </p>
+                    </div>
+                  ) : (
+                    notifications
+                      .filter((n) => (notifFilter === 'unread' ? !n.read : true))
+                      .map((item) => (
+                        <div
+                          key={item._id}
+                          onClick={() => handleMarkAsRead(item._id, item.link)}
+                          className={`p-3 rounded-2xl border transition cursor-pointer flex items-start gap-2.5 ${
+                            !item.read
+                              ? 'bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-900/40'
+                              : 'bg-slate-50/70 dark:bg-zinc-800/40 border-slate-100 dark:border-zinc-800 hover:bg-slate-100 dark:hover:bg-zinc-800/70'
+                          }`}
+                        >
+                          <div className="w-8 h-8 rounded-xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shrink-0 font-bold text-xs shadow-2xs mt-0.5">
+                            {item.type === 'task_assigned' && <CheckSquare size={14} />}
+                            {item.type === 'task_comment' && <MessageSquare size={14} />}
+                            {item.type === 'task_unblocked' && <Rocket size={14} />}
+                            {item.type === 'announcement' && <Megaphone size={14} />}
+                            {item.type === 'milestone_completed' && <Target size={14} />}
+                            {(!item.type || item.type === 'system') && <Bell size={14} />}
+                          </div>
+
+                          <div className="min-w-0 flex-1 space-y-0.5">
+                            <div className="flex items-center justify-between gap-1">
+                              <h5 className="font-bold text-xs text-slate-900 dark:text-white truncate">
+                                {item.title}
+                              </h5>
+                              {!item.read && (
+                                <span className="w-2 h-2 rounded-full bg-indigo-600 shrink-0" />
+                              )}
+                            </div>
+                            <p className="text-[11px] text-slate-600 dark:text-zinc-400 line-clamp-2 leading-relaxed">
+                              {item.message}
+                            </p>
+                            <span className="text-[10px] text-slate-400 block pt-0.5 font-medium">
+                              {new Date(item.createdAt).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </div>
+                        </div>
+                      ))
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
 
         {/* Profile Avatar */}
         <div

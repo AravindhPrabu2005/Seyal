@@ -29,6 +29,8 @@ let memoryData = {
   focusSessions: [],
   coupons: [],
   deletionFeedbacks: [],
+  notifications: [],
+  milestones: [],
 };
 
 // Load saved data if file exists

@@ -44,6 +44,12 @@ import {
   Layers,
   AlignJustify,
   Rows,
+  Target,
+  Download,
+  Printer,
+  Repeat,
+  FileSpreadsheet,
+  Flag,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { api } from '../../api';
@@ -381,6 +387,53 @@ export const TeamTodosView = () => {
   const [linkUrl, setLinkUrl] = useState('');
   const fileInputRef = useRef(null);
 
+  // Project Milestones & Roadmaps State
+  const [milestones, setMilestones] = useState([]);
+  const [expandedMilestones, setExpandedMilestones] = useState({});
+  const [showCreateMilestoneModal, setShowCreateMilestoneModal] = useState(false);
+  const [newMilestoneData, setNewMilestoneData] = useState({
+    title: '',
+    description: '',
+    targetDate: '',
+    status: 'in_progress',
+    color: '#6366f1',
+  });
+
+  // Project Templates Modal State
+  const [showTemplatesModal, setShowTemplatesModal] = useState(false);
+  const [applyingTemplate, setApplyingTemplate] = useState(false);
+
+  // Reports & Export Modal State
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [exportTab, setExportTab] = useState('retro'); // 'retro' | 'timesheet' | 'backlog'
+
+  // Custom Board Columns State
+  const [showAddColumnModal, setShowAddColumnModal] = useState(false);
+  const [newColumnData, setNewColumnData] = useState({
+    title: '',
+    color: 'border-cyan-400/80',
+    dotColor: 'bg-cyan-500',
+  });
+
+  // Dynamic Custom Board Columns
+  const boardColumns = useMemo(() => {
+    if (
+      activeTeam?.settings?.customStatuses &&
+      Array.isArray(activeTeam.settings.customStatuses) &&
+      activeTeam.settings.customStatuses.length > 0
+    ) {
+      return activeTeam.settings.customStatuses.map((c) => ({
+        id: c.id,
+        title: c.title || c.label || c.id,
+        color: c.color || 'border-slate-300 dark:border-zinc-700',
+        headerBg: c.headerBg || 'bg-slate-100 dark:bg-zinc-800 text-slate-800 dark:text-zinc-200',
+        dotColor: c.dotColor || 'bg-indigo-500',
+        isCompleted: c.isCompleted || c.id === 'done',
+      }));
+    }
+    return COLUMNS;
+  }, [activeTeam?.settings?.customStatuses]);
+
   // Auto-open task if URL has ?id= or ?taskId=
   useEffect(() => {
     const params = new URLSearchParams(location.search);
@@ -544,9 +597,178 @@ export const TeamTodosView = () => {
     }
   };
 
+  const fetchMilestones = async () => {
+    const tid = activeTeamId || (typeof window !== 'undefined' ? localStorage.getItem('seyal_active_team_id') : null);
+    if (!tid) return;
+    try {
+      const res = await api.getMilestones(tid);
+      if (res && res.success) {
+        setMilestones(res.data || []);
+      }
+    } catch (e) {
+      console.warn('Failed to fetch milestones:', e);
+    }
+  };
+
   useEffect(() => {
     fetchTasks();
+    fetchMilestones();
   }, [activeTeamId]);
+
+  // Milestone Actions
+  const handleCreateMilestone = async (e) => {
+    e?.preventDefault?.();
+    if (!newMilestoneData.title.trim() || !newMilestoneData.targetDate) {
+      toast('Milestone title and target date are required', 'error');
+      return;
+    }
+    try {
+      await api.createMilestone(activeTeamId, newMilestoneData);
+      sounds.playSuccess();
+      toast(`Milestone "${newMilestoneData.title}" created! 🎯`, 'success');
+      setNewMilestoneData({
+        title: '',
+        description: '',
+        targetDate: '',
+        status: 'in_progress',
+        color: '#6366f1',
+      });
+      setShowCreateMilestoneModal(false);
+      fetchMilestones();
+    } catch (err) {
+      toast(err.message || 'Failed to create milestone', 'error');
+    }
+  };
+
+  const handleDeleteMilestone = async (milestoneId) => {
+    if (!window.confirm('Delete this milestone? Linked tasks will remain intact.')) return;
+    try {
+      await api.deleteMilestone(activeTeamId, milestoneId);
+      toast('Milestone removed', 'info');
+      fetchMilestones();
+    } catch (err) {
+      toast(err.message || 'Failed to delete milestone', 'error');
+    }
+  };
+
+  const handleUpdateMilestoneStatus = async (milestoneId, status) => {
+    try {
+      await api.updateMilestone(activeTeamId, milestoneId, { status });
+      if (status === 'completed') {
+        sounds.playSuccess();
+        confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
+        toast('Milestone completed! 🎉', 'success');
+      } else {
+        toast('Milestone status updated', 'success');
+      }
+      fetchMilestones();
+    } catch (err) {
+      toast(err.message || 'Failed to update milestone status', 'error');
+    }
+  };
+
+  // Apply Template Action
+  const handleApplyTemplate = async (templateId) => {
+    setApplyingTemplate(true);
+    try {
+      const res = await api.applyTeamTemplate(activeTeamId, templateId);
+      sounds.playSuccess();
+      toast(res.message || 'Template tasks applied! 🚀', 'success');
+      setShowTemplatesModal(false);
+      fetchTasks();
+    } catch (err) {
+      toast(err.message || 'Failed to apply template', 'error');
+    } finally {
+      setApplyingTemplate(false);
+    }
+  };
+
+  // Add Custom Board Column
+  const handleAddCustomColumn = async (e) => {
+    e?.preventDefault?.();
+    if (!newColumnData.title.trim()) return;
+    const colId = newColumnData.title.trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
+    const exists = boardColumns.some((c) => c.id === colId);
+    if (exists) {
+      toast('A column with this status ID already exists', 'error');
+      return;
+    }
+
+    const newCol = {
+      id: colId,
+      title: newColumnData.title.trim(),
+      color: newColumnData.color || 'border-cyan-400/80',
+      headerBg: 'bg-cyan-50 dark:bg-cyan-950/40 text-cyan-800 dark:text-cyan-200',
+      dotColor: newColumnData.dotColor || 'bg-cyan-500',
+      isCompleted: false,
+    };
+
+    const updatedStatuses = [...boardColumns, newCol];
+    try {
+      await api.updateTeamStatuses(activeTeamId, updatedStatuses);
+      sounds.playSuccess();
+      toast(`Added workflow stage "${newCol.title}" to board!`, 'success');
+      setShowAddColumnModal(false);
+      setNewColumnData({ title: '', color: 'border-cyan-400/80', dotColor: 'bg-cyan-500' });
+      if (activeTeam?.settings) {
+        activeTeam.settings.customStatuses = updatedStatuses;
+      }
+    } catch (err) {
+      toast(err.message || 'Failed to add column', 'error');
+    }
+  };
+
+  // Export Timesheet CSV
+  const handleExportTimesheetCSV = () => {
+    const headers = ['Ticket Key', 'Task Title', 'Status', 'Priority', 'Assignee Name', 'Assignee Email', 'Minutes Spent', 'Hours Spent', 'Deadline'];
+    const rows = tasks.map((t) => [
+      `"${t.ticketKey || ''}"`,
+      `"${(t.title || '').replace(/"/g, '""')}"`,
+      `"${t.status || 'todo'}"`,
+      `"${t.priority || 'medium'}"`,
+      `"${t.assignedTo?.name || 'Unassigned'}"`,
+      `"${t.assignedTo?.email || ''}"`,
+      t.timeSpentMinutes || 0,
+      ((t.timeSpentMinutes || 0) / 60).toFixed(1),
+      `"${t.deadline ? new Date(t.deadline).toLocaleDateString() : 'None'}"`,
+    ]);
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `seyal-timesheet-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast('Timesheet CSV downloaded! 📊', 'success');
+  };
+
+  // Export Backlog CSV
+  const handleExportBacklogCSV = () => {
+    const headers = ['Ticket Key', 'Title', 'Issue Type', 'Status', 'Sprint', 'Priority', 'Story Points', 'Milestone', 'Assignee', 'Subtasks Complete', 'Total Subtasks'];
+    const rows = tasks.map((t) => [
+      `"${t.ticketKey || ''}"`,
+      `"${(t.title || '').replace(/"/g, '""')}"`,
+      `"${t.issueType || 'task'}"`,
+      `"${t.status || 'todo'}"`,
+      `"${t.sprintName || 'Sprint 1'}"`,
+      `"${t.priority || 'medium'}"`,
+      t.storyPoints !== null && t.storyPoints !== undefined ? t.storyPoints : '',
+      `"${t.milestoneTitle || ''}"`,
+      `"${t.assignedTo?.name || 'Unassigned'}"`,
+      (t.subtasks || []).filter((s) => s.completed).length,
+      (t.subtasks || []).length,
+    ]);
+    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement('a');
+    link.setAttribute('href', encodedUri);
+    link.setAttribute('download', `seyal-backlog-${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    toast('Project Backlog CSV downloaded! 🚀', 'success');
+  };
 
   useEffect(() => {
     const handleUpdate = () => fetchTasks();
@@ -1832,7 +2054,47 @@ export const TeamTodosView = () => {
                 </span>
               )}
             </button>
+            <button
+              type="button"
+              onClick={() => handleSetViewMode('milestones')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
+                viewMode === 'milestones'
+                  ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
+                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+              title="Project Milestones & Release Roadmaps"
+            >
+              <Target size={13} />
+              <span className="hidden md:inline">Milestones</span>
+              {milestones.length > 0 && (
+                <span className="w-4 h-4 rounded-full bg-indigo-600 text-white text-[9px] flex items-center justify-center font-bold">
+                  {milestones.length}
+                </span>
+              )}
+            </button>
           </div>
+
+          {/* Templates Trigger */}
+          <button
+            type="button"
+            onClick={() => setShowTemplatesModal(true)}
+            className="h-10 px-3 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 border border-slate-200/80 dark:border-zinc-700/80 rounded-2xl text-xs font-bold text-slate-700 dark:text-zinc-200 transition flex items-center gap-1.5 shrink-0 cursor-pointer"
+            title="Use Pre-built Project & Task Templates"
+          >
+            <Sparkles size={13} className="text-amber-500" />
+            <span className="hidden sm:inline">Templates</span>
+          </button>
+
+          {/* Export & Reports Trigger */}
+          <button
+            type="button"
+            onClick={() => setShowExportModal(true)}
+            className="h-10 px-3 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 border border-slate-200/80 dark:border-zinc-700/80 rounded-2xl text-xs font-bold text-slate-700 dark:text-zinc-200 transition flex items-center gap-1.5 shrink-0 cursor-pointer"
+            title="Export Sprint Retrospective & Timesheets"
+          >
+            <Download size={13} className="text-indigo-500" />
+            <span className="hidden sm:inline">Reports & Export</span>
+          </button>
 
           {/* Card Density Toggle (Comfortable vs Compact) - Board view only */}
           {viewMode === 'board' && (
@@ -1968,11 +2230,11 @@ export const TeamTodosView = () => {
         )}
       </div>
 
-      {/* 3A. DEDICATED KANBAN BOARD (4 COLUMNS / SWIMLANES) */}
+      {/* 3A. DEDICATED KANBAN BOARD (COLUMNS / SWIMLANES) */}
       {viewMode === 'board' && (
         groupBy === 'none' ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 items-start">
-            {COLUMNS.map((col) => {
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4 items-start">
+            {boardColumns.map((col) => {
               const colTasks = filteredTasks.filter((t) => t.status === col.id);
               const colPoints = colTasks.reduce((sum, t) => sum + (Number(t.storyPoints) || 0), 0);
 
@@ -2061,6 +2323,24 @@ export const TeamTodosView = () => {
                 </div>
               );
             })}
+
+            {/* Add Custom Workflow Column Button (Team Leads / Admins) */}
+            <div className="bg-slate-50/50 dark:bg-zinc-900/30 border border-dashed border-slate-300 dark:border-zinc-800 rounded-3xl p-4 flex flex-col items-center justify-center min-h-[220px] text-center space-y-2 hover:border-purple-400 dark:hover:border-purple-600 transition">
+              <div className="w-10 h-10 rounded-2xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 flex items-center justify-center text-slate-500 shadow-2xs">
+                <Plus size={18} />
+              </div>
+              <div>
+                <p className="font-bold text-xs text-slate-700 dark:text-zinc-300">Custom Stage</p>
+                <p className="text-[10px] text-slate-400 max-w-[160px]">Add QA, Staging, Blocked, or custom workflow columns</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAddColumnModal(true)}
+                className="px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-xs font-bold transition cursor-pointer"
+              >
+                + Add Stage
+              </button>
+            </div>
           </div>
         ) : (
           /* SWIMLANES VIEW */
@@ -2110,10 +2390,10 @@ export const TeamTodosView = () => {
                     </div>
                   </div>
 
-                  {/* 4 Columns within Swimlane */}
+                  {/* Columns within Swimlane */}
                   {!isCollapsed && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 items-start">
-                      {COLUMNS.map((col) => {
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3 items-start">
+                      {boardColumns.map((col) => {
                         const colTasks = groupTasks.filter((t) => t.status === col.id);
                         return (
                           <div
@@ -2762,6 +3042,254 @@ export const TeamTodosView = () => {
         </div>
       )}
 
+      {/* 3E. PROJECT MILESTONES & ROADMAP VIEW */}
+      {viewMode === 'milestones' && (
+        <div className="space-y-6 animate-fadeIn pb-12">
+          {/* Milestone Header Banner */}
+          <div className="p-6 rounded-3xl bg-gradient-to-br from-indigo-500/10 via-purple-500/5 to-transparent border border-indigo-500/20 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <div className="p-2 rounded-xl bg-purple-600 text-white shadow-md shadow-purple-500/20">
+                  <Target size={20} />
+                </div>
+                <h2 className="text-xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+                  Project Milestones &amp; Releases
+                </h2>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
+                Track deliverables, story point burn-down, release deadlines, and team velocity across delivery phases.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCreateMilestoneModal(true)}
+              className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition flex items-center gap-2 shadow-md shadow-purple-500/20 cursor-pointer shrink-0 self-start md:self-auto"
+            >
+              <Plus size={15} />
+              <span>New Milestone</span>
+            </button>
+          </div>
+
+          {/* Quick Metrics Bar */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-xs">
+              <span className="text-[10px] font-bold uppercase text-slate-400 block mb-1">Total Milestones</span>
+              <span className="text-2xl font-black text-slate-900 dark:text-white">{milestones.length}</span>
+            </div>
+            <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-xs">
+              <span className="text-[10px] font-bold uppercase text-indigo-500 block mb-1">In Progress</span>
+              <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
+                {milestones.filter((m) => m.status === 'in_progress').length}
+              </span>
+            </div>
+            <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-xs">
+              <span className="text-[10px] font-bold uppercase text-amber-500 block mb-1">At Risk / Delayed</span>
+              <span className="text-2xl font-black text-amber-600 dark:text-amber-400">
+                {milestones.filter((m) => m.status === 'at_risk' || m.status === 'delayed').length}
+              </span>
+            </div>
+            <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-xs">
+              <span className="text-[10px] font-bold uppercase text-emerald-500 block mb-1">Completed</span>
+              <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                {milestones.filter((m) => m.status === 'completed').length}
+              </span>
+            </div>
+          </div>
+
+          {/* Milestones Grid or Empty State */}
+          {milestones.length === 0 ? (
+            <div className="text-center py-16 px-4 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl space-y-3">
+              <div className="w-14 h-14 rounded-2xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 mx-auto flex items-center justify-center">
+                <Target size={28} />
+              </div>
+              <h3 className="text-base font-bold text-slate-800 dark:text-zinc-200">No project milestones yet</h3>
+              <p className="text-xs text-slate-500 dark:text-zinc-400 max-w-md mx-auto">
+                Group tasks into high-level milestones (e.g. &quot;v1.0 Beta&quot;, &quot;Mobile App MVP&quot;, &quot;Q1 Launch&quot;) to visualize delivery timelines and progress.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowCreateMilestoneModal(true)}
+                className="mt-2 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+              >
+                <Plus size={14} />
+                <span>Create Your First Milestone</span>
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {milestones.map((m) => {
+                const targetDateObj = m.targetDate ? new Date(m.targetDate) : null;
+                const now = new Date();
+                const isOverdue = targetDateObj && targetDateObj < now && m.status !== 'completed';
+                const daysLeft = targetDateObj
+                  ? Math.ceil((targetDateObj.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))
+                  : null;
+
+                const linkedTasks = tasks.filter((t) => t.milestone === m._id || t.milestoneTitle === m.title);
+                const isExpanded = !!expandedMilestones[m._id];
+
+                return (
+                  <div
+                    key={m._id}
+                    className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 hover:border-purple-300 dark:hover:border-purple-700 transition shadow-sm space-y-4"
+                    style={{ borderTopWidth: '4px', borderTopColor: m.color || '#6366f1' }}
+                  >
+                    {/* Header */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="text-base font-bold text-slate-900 dark:text-white">
+                            {m.title}
+                          </h4>
+                          <select
+                            value={m.status || 'in_progress'}
+                            onChange={(e) => handleUpdateMilestoneStatus(m._id, e.target.value)}
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded-full border cursor-pointer outline-none ${
+                              m.status === 'completed'
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
+                                : m.status === 'at_risk'
+                                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800'
+                                : m.status === 'delayed'
+                                ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border-rose-200 dark:border-rose-800'
+                                : 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800'
+                            }`}
+                          >
+                            <option value="planning">Planning</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="at_risk">At Risk</option>
+                            <option value="delayed">Delayed</option>
+                            <option value="completed">Completed</option>
+                          </select>
+                        </div>
+                        {m.description && (
+                          <p className="text-xs text-slate-500 dark:text-zinc-400 line-clamp-2">
+                            {m.description}
+                          </p>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteMilestone(m._id)}
+                        className="text-slate-400 hover:text-rose-500 transition p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
+                        title="Delete Milestone"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+
+                    {/* Target Date & Timeline Info */}
+                    <div className="flex items-center justify-between text-xs text-slate-500 dark:text-zinc-400 pt-1 border-t border-slate-100 dark:border-zinc-800/60">
+                      <div className="flex items-center gap-1.5 font-medium">
+                        <CalendarIcon size={13} className="text-purple-600 dark:text-purple-400" />
+                        <span>
+                          Target: {targetDateObj ? targetDateObj.toLocaleDateString() : 'No date'}
+                        </span>
+                      </div>
+                      <div>
+                        {m.status === 'completed' ? (
+                          <span className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1">
+                            <CheckCircle2 size={13} /> Completed
+                          </span>
+                        ) : isOverdue ? (
+                          <span className="text-rose-600 dark:text-rose-400 font-bold">
+                            Overdue ({Math.abs(daysLeft)}d ago)
+                          </span>
+                        ) : daysLeft !== null ? (
+                          <span className="text-indigo-600 dark:text-indigo-400 font-bold">
+                            {daysLeft === 0 ? 'Due Today' : `${daysLeft} days left`}
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    {/* Progress Bar & Stats */}
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-bold text-slate-700 dark:text-zinc-300">
+                          {m.completedTasks ?? linkedTasks.filter((t) => t.status === 'done').length} / {m.totalTasks ?? linkedTasks.length} Tasks
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-500 dark:text-zinc-400 text-[11px]">
+                            {m.completedPoints ?? linkedTasks.filter((t) => t.status === 'done').reduce((acc, t) => acc + (t.storyPoints || 0), 0)} / {m.totalPoints ?? linkedTasks.reduce((acc, t) => acc + (t.storyPoints || 0), 0)} pts
+                          </span>
+                          <span className="font-extrabold text-purple-600 dark:text-purple-400">
+                            {m.progressPct ?? (linkedTasks.length > 0 ? Math.round((linkedTasks.filter((t) => t.status === 'done').length / linkedTasks.length) * 100) : 0)}%
+                          </span>
+                        </div>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-slate-100 dark:bg-zinc-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-500"
+                          style={{
+                            width: `${m.progressPct ?? (linkedTasks.length > 0 ? Math.round((linkedTasks.filter((t) => t.status === 'done').length / linkedTasks.length) * 100) : 0)}%`,
+                            backgroundColor: m.color || '#6366f1',
+                          }}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Linked Tasks Accordion */}
+                    <div className="pt-2 border-t border-slate-100 dark:border-zinc-800">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedMilestones((prev) => ({ ...prev, [m._id]: !prev[m._id] }))
+                        }
+                        className="w-full flex items-center justify-between text-xs font-bold text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white transition py-1 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-1.5">
+                          <ListIcon size={13} />
+                          <span>Linked Issues ({linkedTasks.length})</span>
+                        </span>
+                        {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                      </button>
+
+                      {isExpanded && (
+                        <div className="mt-2 space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                          {linkedTasks.length === 0 ? (
+                            <p className="text-[11px] text-slate-400 py-2 text-center">
+                              No tasks assigned to this milestone yet. Tag tasks in the card drawer.
+                            </p>
+                          ) : (
+                            linkedTasks.map((task) => (
+                              <div
+                                key={task._id}
+                                onClick={() => setActiveTaskId(task._id)}
+                                className="p-2 rounded-xl bg-slate-50 dark:bg-zinc-800/60 hover:bg-slate-100 dark:hover:bg-zinc-800 transition flex items-center justify-between gap-2 text-xs cursor-pointer border border-slate-100 dark:border-zinc-800"
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span className="font-mono text-[10px] font-bold text-purple-600 dark:text-purple-400">
+                                    {task.ticketKey || 'TASK'}
+                                  </span>
+                                  <span className={`truncate font-medium ${task.status === 'done' ? 'line-through text-slate-400' : 'text-slate-800 dark:text-zinc-200'}`}>
+                                    {task.title}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {task.storyPoints && (
+                                    <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300">
+                                      {task.storyPoints}pt
+                                    </span>
+                                  )}
+                                  <span className="capitalize text-[10px] font-bold text-slate-500">
+                                    {task.status.replace('_', ' ')}
+                                  </span>
+                                </div>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* 4. CENTER TASK DETAILS & DISCUSSION MODAL */}
       {activeTask && (
         <div
@@ -2938,8 +3466,8 @@ export const TeamTodosView = () => {
               </div>
             </div>
 
-            {/* Jira-Inspired Agile Attributes: Issue Type, Story Points, Sprint Scope, Blocked By */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40 text-xs">
+            {/* Jira-Inspired Agile Attributes: Issue Type, Story Points, Sprint Scope, Blocked By, Milestone, Recurring */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 p-3.5 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40 text-xs">
               {/* Issue Type */}
               <div>
                 <label className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase block mb-1">
@@ -3021,6 +3549,63 @@ export const TeamTodosView = () => {
                         {t.ticketKey || 'TASK'}: {t.title.slice(0, 22)}
                       </option>
                     ))}
+                </select>
+              </div>
+
+              {/* Milestone */}
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase block mb-1 flex items-center gap-1">
+                  <Target size={11} className="text-purple-600 dark:text-purple-400" />
+                  <span>Milestone</span>
+                </label>
+                <select
+                  value={activeTask.milestone || ''}
+                  onChange={(e) => {
+                    const mId = e.target.value;
+                    const mObj = milestones.find((m) => m._id === mId);
+                    handleUpdateAgileField(activeTask._id, {
+                      milestone: mId || null,
+                      milestoneTitle: mObj ? mObj.title : '',
+                    });
+                  }}
+                  className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 font-bold text-slate-800 dark:text-zinc-200 outline-none"
+                >
+                  <option value="">None (No Milestone)</option>
+                  {milestones.map((m) => (
+                    <option key={m._id} value={m._id}>
+                      {m.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Recurring Schedule */}
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 dark:text-zinc-400 uppercase block mb-1 flex items-center gap-1">
+                  <Repeat size={11} className="text-purple-600 dark:text-purple-400" />
+                  <span>Repeat</span>
+                </label>
+                <select
+                  value={activeTask.recurring?.isRecurring ? (activeTask.recurring?.frequency || 'weekly') : 'none'}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === 'none') {
+                      handleUpdateAgileField(activeTask._id, {
+                        recurring: { isRecurring: false, frequency: 'weekly' },
+                      });
+                    } else {
+                      handleUpdateAgileField(activeTask._id, {
+                        recurring: { isRecurring: true, frequency: val },
+                      });
+                    }
+                  }}
+                  className="w-full bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-xl px-2.5 py-1.5 font-bold text-slate-800 dark:text-zinc-200 outline-none"
+                >
+                  <option value="none">One-off (No repeat)</option>
+                  <option value="daily">Daily</option>
+                  <option value="weekly">Weekly</option>
+                  <option value="biweekly">Bi-weekly</option>
+                  <option value="monthly">Monthly</option>
                 </select>
               </div>
             </div>
@@ -3856,6 +4441,523 @@ export const TeamTodosView = () => {
                   className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition shadow-sm"
                 >
                   {creating ? 'Creating...' : 'Create Task'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: CREATE MILESTONE */}
+      {showCreateMilestoneModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn"
+          onClick={() => setShowCreateMilestoneModal(false)}
+        >
+          <div
+            className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
+              <div className="flex items-center gap-2">
+                <Target size={18} className="text-purple-600 dark:text-purple-400" />
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Create Project Milestone
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCreateMilestoneModal(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateMilestone} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1">
+                  Milestone Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. v2.0 Beta Release, Mobile App MVP"
+                  value={newMilestoneData.title}
+                  onChange={(e) => setNewMilestoneData({ ...newMilestoneData, title: e.target.value })}
+                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white outline-none focus:border-purple-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1">
+                  Description
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Key goals, deliverables, and release acceptance criteria..."
+                  value={newMilestoneData.description}
+                  onChange={(e) => setNewMilestoneData({ ...newMilestoneData, description: e.target.value })}
+                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white outline-none focus:border-purple-500 resize-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1">
+                    Target Launch Date *
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    value={newMilestoneData.targetDate}
+                    onChange={(e) => setNewMilestoneData({ ...newMilestoneData, targetDate: e.target.value })}
+                    className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white outline-none focus:border-purple-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1">
+                    Initial Status
+                  </label>
+                  <select
+                    value={newMilestoneData.status}
+                    onChange={(e) => setNewMilestoneData({ ...newMilestoneData, status: e.target.value })}
+                    className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white outline-none focus:border-purple-500"
+                  >
+                    <option value="planning">Planning</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="at_risk">At Risk</option>
+                    <option value="delayed">Delayed</option>
+                    <option value="completed">Completed</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1.5">
+                  Milestone Accent Color
+                </label>
+                <div className="flex items-center gap-3">
+                  {['#6366f1', '#8b5cf6', '#ec4899', '#06b6d4', '#10b981', '#f59e0b', '#ef4444'].map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setNewMilestoneData({ ...newMilestoneData, color: c })}
+                      className={`w-7 h-7 rounded-full transition-transform cursor-pointer border-2 ${
+                        newMilestoneData.color === c ? 'scale-125 border-slate-900 dark:border-white shadow-md' : 'border-transparent hover:scale-110'
+                      }`}
+                      style={{ backgroundColor: c }}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateMilestoneModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition shadow-sm cursor-pointer"
+                >
+                  Create Milestone
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: PROJECT & SPRINT TEMPLATES */}
+      {showTemplatesModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn"
+          onClick={() => setShowTemplatesModal(false)}
+        >
+          <div
+            className="w-full max-w-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
+              <div className="flex items-center gap-2">
+                <Sparkles size={18} className="text-purple-600 dark:text-purple-400" />
+                <div>
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                    Project &amp; Workflow Templates
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                    Apply industry-standard project templates to bootstrap your sprint backlog in 1 click.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowTemplatesModal(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+              {/* Template 1 */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-700/60 flex flex-col justify-between space-y-3">
+                <div className="space-y-1.5">
+                  <div className="w-8 h-8 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold">
+                    <Zap size={16} />
+                  </div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Sprint Starter Kit
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                    Bootstrap a high-performing sprint with architecture planning, backlog grooming, and daily syncs.
+                  </p>
+                  <span className="inline-block text-[10px] font-bold text-purple-600 dark:text-purple-400">
+                    3 initial tasks • Estimated 11 pts
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={applyingTemplate}
+                  onClick={() => handleApplyTemplate('sprint_starter')}
+                  className="w-full py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
+                >
+                  {applyingTemplate ? 'Applying...' : 'Apply Sprint Starter'}
+                </button>
+              </div>
+
+              {/* Template 2 */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-700/60 flex flex-col justify-between space-y-3">
+                <div className="space-y-1.5">
+                  <div className="w-8 h-8 rounded-xl bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold">
+                    <Target size={16} />
+                  </div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Feature Launch Workflow
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                    Full end-to-end lifecycle: Product Spec, Tech Design, Implementation, QA Regression, and Production Release.
+                  </p>
+                  <span className="inline-block text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                    5 structured tasks • Full SDLC
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={applyingTemplate}
+                  onClick={() => handleApplyTemplate('feature_launch')}
+                  className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
+                >
+                  {applyingTemplate ? 'Applying...' : 'Apply Feature Launch'}
+                </button>
+              </div>
+
+              {/* Template 3 */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-700/60 flex flex-col justify-between space-y-3">
+                <div className="space-y-1.5">
+                  <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold">
+                    <AlertTriangle size={16} />
+                  </div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Bug Triage &amp; Hotfix
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                    Standard operating procedure for urgent issues: Repro, Root-cause analysis, Patch PR, and Regression Verification.
+                  </p>
+                  <span className="inline-block text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                    4 structured steps • High Priority
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={applyingTemplate}
+                  onClick={() => handleApplyTemplate('bug_triage')}
+                  className="w-full py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
+                >
+                  {applyingTemplate ? 'Applying...' : 'Apply Bug Triage'}
+                </button>
+              </div>
+
+              {/* Template 4 */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-zinc-800/50 border border-slate-200 dark:border-zinc-700/60 flex flex-col justify-between space-y-3">
+                <div className="space-y-1.5">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center font-bold">
+                    <Users size={16} />
+                  </div>
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                    New Teammate Onboarding
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-zinc-400">
+                    Turn a new hire into an active contributor: Dev environment, architecture walkthrough, first good issue, and buddy sync.
+                  </p>
+                  <span className="inline-block text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                    4 onboarding steps • HR &amp; Engineering
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={applyingTemplate}
+                  onClick={() => handleApplyTemplate('teammate_onboarding')}
+                  className="w-full py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
+                >
+                  {applyingTemplate ? 'Applying...' : 'Apply Onboarding'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: REPORTS & EXPORT */}
+      {showExportModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn"
+          onClick={() => setShowExportModal(false)}
+        >
+          <div
+            className="w-full max-w-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
+              <div className="flex items-center gap-2">
+                <FileSpreadsheet size={18} className="text-purple-600 dark:text-purple-400" />
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Sprint Reports &amp; Data Export
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowExportModal(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Tabs */}
+            <div className="flex items-center gap-2 border-b border-slate-100 dark:border-zinc-800 pb-2">
+              <button
+                type="button"
+                onClick={() => setExportTab('retro')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  exportTab === 'retro'
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                }`}
+              >
+                Sprint Retrospective
+              </button>
+              <button
+                type="button"
+                onClick={() => setExportTab('timesheet')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  exportTab === 'timesheet'
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                }`}
+              >
+                Timesheet Export
+              </button>
+              <button
+                type="button"
+                onClick={() => setExportTab('backlog')}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                  exportTab === 'backlog'
+                    ? 'bg-purple-600 text-white shadow-xs'
+                    : 'text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                }`}
+              >
+                Backlog CSV
+              </button>
+            </div>
+
+            {/* Retrospective Summary */}
+            {exportTab === 'retro' && (
+              <div className="space-y-4">
+                <div className="p-4 rounded-2xl bg-purple-50/60 dark:bg-purple-950/20 border border-purple-100 dark:border-purple-900/40 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-purple-700 dark:text-purple-300">
+                      Sprint Performance Summary
+                    </span>
+                    <span className="text-[10px] font-mono text-purple-600 dark:text-purple-400">
+                      {new Date().toLocaleDateString()}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-purple-100 dark:border-purple-900/40">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Completion</span>
+                      <span className="text-lg font-black text-purple-600 dark:text-purple-400">
+                        {sprintMetrics.progressPct}%
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-purple-100 dark:border-purple-900/40">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Velocity Burned</span>
+                      <span className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+                        {sprintMetrics.completedPoints} / {sprintMetrics.totalPoints} pts
+                      </span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-purple-100 dark:border-purple-900/40">
+                      <span className="text-[10px] uppercase font-bold text-slate-400 block">Tasks Done</span>
+                      <span className="text-lg font-black text-indigo-600 dark:text-indigo-400">
+                        {sprintMetrics.completedCount} / {sprintMetrics.totalTasks}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed pt-1">
+                    Team is currently completing <strong>{sprintMetrics.completedCount}</strong> out of <strong>{sprintMetrics.totalTasks}</strong> active sprint items. Total velocity delivered this cycle is <strong>{sprintMetrics.completedPoints} story points</strong>.
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-2">
+                  <span className="text-xs text-slate-500">Save summary for stakeholder review</span>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-zinc-200 text-white dark:text-zinc-900 text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    <Printer size={13} />
+                    <span>Print / Save PDF</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Timesheet Tab */}
+            {exportTab === 'timesheet' && (
+              <div className="space-y-4">
+                <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+                  Export an itemized timesheet detailing all time logged by team members, ticket keys, task titles, completion statuses, and deadlines.
+                </p>
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 text-xs font-mono text-slate-600 dark:text-zinc-400">
+                  Total Effort Logged: <strong>{tasks.reduce((sum, t) => sum + (t.timeSpentMinutes || 0), 0)} mins</strong> (~{(tasks.reduce((sum, t) => sum + (t.timeSpentMinutes || 0), 0) / 60).toFixed(1)} hrs across {tasks.length} tasks)
+                </div>
+                <div className="flex items-center justify-end pt-2">
+                  <button
+                    type="button"
+                    onClick={handleExportTimesheetCSV}
+                    className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    <Download size={13} />
+                    <span>Download Timesheet CSV</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Backlog Tab */}
+            {exportTab === 'backlog' && (
+              <div className="space-y-4">
+                <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+                  Export the full backlog and sprint inventory with ticket keys, story points, issue types, milestones, and subtask progress.
+                </p>
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 text-xs font-mono text-slate-600 dark:text-zinc-400">
+                  Total Items in Scope: <strong>{tasks.length} tasks</strong> ({tasks.filter((t) => t.sprintStatus === 'backlog').length} in backlog, {tasks.filter((t) => t.sprintStatus !== 'backlog').length} in sprint)
+                </div>
+                <div className="flex items-center justify-end pt-2">
+                  <button
+                    type="button"
+                    onClick={handleExportBacklogCSV}
+                    className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  >
+                    <Download size={13} />
+                    <span>Download Backlog CSV</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: ADD CUSTOM BOARD COLUMN */}
+      {showAddColumnModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn"
+          onClick={() => setShowAddColumnModal(false)}
+        >
+          <div
+            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Add Custom Workflow Stage
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAddColumnModal(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddCustomColumn} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1">
+                  Stage Title *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. QA Staging, Design Review, Blocked"
+                  value={newColumnData.title}
+                  onChange={(e) => setNewColumnData({ ...newColumnData, title: e.target.value })}
+                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl p-2.5 text-xs text-slate-900 dark:text-white outline-none focus:border-purple-500"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300 mb-1.5">
+                  Dot Accent Color
+                </label>
+                <div className="flex items-center gap-3">
+                  {[
+                    { dot: 'bg-cyan-500', border: 'border-cyan-400/80' },
+                    { dot: 'bg-indigo-500', border: 'border-indigo-400/80' },
+                    { dot: 'bg-emerald-500', border: 'border-emerald-400/80' },
+                    { dot: 'bg-amber-500', border: 'border-amber-400/80' },
+                    { dot: 'bg-rose-500', border: 'border-rose-400/80' },
+                    { dot: 'bg-violet-500', border: 'border-violet-400/80' },
+                  ].map((item) => (
+                    <button
+                      key={item.dot}
+                      type="button"
+                      onClick={() =>
+                        setNewColumnData({
+                          ...newColumnData,
+                          dotColor: item.dot,
+                          color: item.border,
+                        })
+                      }
+                      className={`w-7 h-7 rounded-full ${item.dot} transition-transform cursor-pointer border-2 ${
+                        newColumnData.dotColor === item.dot
+                          ? 'scale-125 border-slate-900 dark:border-white shadow-md'
+                          : 'border-transparent hover:scale-110'
+                      }`}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setShowAddColumnModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-700 dark:text-zinc-300 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white text-xs font-bold transition shadow-sm cursor-pointer"
+                >
+                  Add Stage
                 </button>
               </div>
             </form>

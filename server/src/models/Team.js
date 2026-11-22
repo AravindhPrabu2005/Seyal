@@ -81,6 +81,15 @@ const teamSchema = new mongoose.Schema(
         enum: ['kanban', 'list'],
         default: 'kanban',
       },
+      customStatuses: {
+        type: Array,
+        default: [
+          { id: 'todo', title: 'To Do', color: 'slate', isCompleted: false },
+          { id: 'in_progress', title: 'In Progress', color: 'amber', isCompleted: false },
+          { id: 'review', title: 'Under Review', color: 'purple', isCompleted: false },
+          { id: 'done', title: 'Completed', color: 'emerald', isCompleted: true },
+        ],
+      },
     },
   },
   {

@@ -8,9 +8,12 @@ import Announcement from '../models/Announcement.js';
 import { noteStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
 import { cacheRoute, invalidateTeamCache, invalidateUserCache } from '../services/cacheService.js';
+import milestonesRouter from './milestones.js';
+import { notifyTeamMembers } from '../services/notificationService.js';
 
 const router = express.Router();
 router.use(requireAuth);
+router.use('/:teamId/milestones', milestonesRouter);
 
 // Helper to log team activity
 export const logActivity = async ({ teamId, orgId, actor, action, details, targetTitle = '' }) => {
@@ -420,6 +423,139 @@ router.get('/:teamId/activities', async (req, res) => {
     return res.json({ success: true, data: logs });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Failed to fetch activity logs.' });
+  }
+});
+
+// @route   PUT /api/teams/:teamId/statuses
+// @desc    Customize workflow columns / statuses for this team board
+router.put('/:teamId/statuses', async (req, res) => {
+  try {
+    const { statuses } = req.body;
+    if (!Array.isArray(statuses) || statuses.length === 0) {
+      return res.status(400).json({ success: false, message: 'Statuses must be a non-empty array.' });
+    }
+
+    const team = await Team.findById(req.params.teamId);
+    if (!team) return res.status(404).json({ success: false, message: 'Team not found' });
+
+    if (!team.settings) team.settings = {};
+    team.settings.customStatuses = statuses;
+    team.markModified('settings');
+    await team.save();
+
+    await invalidateTeamCache(team._id);
+
+    await logActivity({
+      teamId: team._id,
+      actor: req.user,
+      action: 'updated_workflow',
+      details: `Updated custom board workflow stages (${statuses.map((s) => s.title).join(' → ')})`,
+    });
+
+    return res.json({ success: true, data: team.settings.customStatuses, message: 'Custom workflow columns saved.' });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to update workflow statuses.' });
+  }
+});
+
+// @route   POST /api/teams/:teamId/apply-template
+// @desc    Apply pre-built project & task template to team
+router.post('/:teamId/apply-template', async (req, res) => {
+  try {
+    const { templateId } = req.body;
+    const team = await Team.findById(req.params.teamId);
+    if (!team) return res.status(404).json({ success: false, message: 'Team not found' });
+
+    const PRESET_TEMPLATES = {
+      sprint_starter: {
+        name: 'Sprint Starter Kit',
+        tasks: [
+          { title: 'Sprint Planning & Goal Alignment', issueType: 'task', priority: 'high', storyPoints: 2, status: 'todo' },
+          { title: 'Backlog Grooming & Task Estimation', issueType: 'task', priority: 'medium', storyPoints: 3, status: 'todo' },
+          { title: 'Mid-Sprint Health Check & Blocker Removal', issueType: 'task', priority: 'medium', storyPoints: 1, status: 'todo' },
+          { title: 'Sprint Review & Live Demo Preparation', issueType: 'task', priority: 'high', storyPoints: 2, status: 'todo' },
+          { title: 'Sprint Retrospective & Continuous Improvement', issueType: 'task', priority: 'medium', storyPoints: 1, status: 'todo' },
+        ],
+      },
+      feature_launch: {
+        name: 'Feature Launch Workflow',
+        tasks: [
+          { title: 'Write PRD & Product Specifications', issueType: 'epic', priority: 'high', storyPoints: 3, status: 'todo' },
+          { title: 'UI/UX Wireframes & Component Design', issueType: 'feature', priority: 'high', storyPoints: 5, status: 'todo' },
+          { title: 'Backend REST API & Database Schema', issueType: 'feature', priority: 'urgent', storyPoints: 8, status: 'todo' },
+          { title: 'Frontend UI Implementation & State Integration', issueType: 'feature', priority: 'high', storyPoints: 8, status: 'todo' },
+          { title: 'QA Regression Testing & Bug Fixes', issueType: 'bug', priority: 'high', storyPoints: 5, status: 'todo' },
+          { title: 'Documentation, Changelog & Production Deploy', issueType: 'task', priority: 'urgent', storyPoints: 3, status: 'todo' },
+        ],
+      },
+      bug_triage: {
+        name: 'Bug Triage & Hotfix Lifecycle',
+        tasks: [
+          { title: 'Reproduce Reported Issue with Steps & Logs', issueType: 'bug', priority: 'urgent', storyPoints: 2, status: 'todo' },
+          { title: 'Root Cause Analysis & Architecture Impact', issueType: 'bug', priority: 'high', storyPoints: 3, status: 'todo' },
+          { title: 'Write Unit & Integration Regression Test', issueType: 'task', priority: 'medium', storyPoints: 3, status: 'todo' },
+          { title: 'Staging Environment Verification', issueType: 'task', priority: 'high', storyPoints: 2, status: 'todo' },
+          { title: 'Hotfix Production Deployment & Monitoring', issueType: 'task', priority: 'urgent', storyPoints: 1, status: 'todo' },
+        ],
+      },
+      onboarding: {
+        name: 'New Teammate Onboarding',
+        tasks: [
+          { title: 'Grant System Access, Repos & API Keys', issueType: 'task', priority: 'urgent', storyPoints: 1, status: 'todo' },
+          { title: 'Workspace Architecture & Codebase Walkthrough', issueType: 'task', priority: 'high', storyPoints: 2, status: 'todo' },
+          { title: 'Assign First Good Issue / Starter Task', issueType: 'task', priority: 'medium', storyPoints: 3, status: 'todo' },
+          { title: '30-Day Goal Setting & Milestone Alignment', issueType: 'task', priority: 'medium', storyPoints: 1, status: 'todo' },
+        ],
+      },
+    };
+
+    const selectedTemplate = PRESET_TEMPLATES[templateId] || PRESET_TEMPLATES.sprint_starter;
+
+    const count = await TeamTask.countDocuments({ team: team._id });
+    const prefix = team.name.slice(0, 3).toUpperCase().replace(/[^A-Z]/g, '') || 'TSK';
+
+    const createdTasks = await Promise.all(
+      selectedTemplate.tasks.map((t, idx) => {
+        const ticketNum = count + idx + 1;
+        return TeamTask.create({
+          team: team._id,
+          organization: team.organization || null,
+          title: t.title,
+          ticketKey: `${prefix}-${ticketNum}`,
+          ticketNumber: ticketNum,
+          issueType: t.issueType,
+          storyPoints: t.storyPoints,
+          priority: t.priority,
+          status: t.status,
+          sprintStatus: 'active',
+          sprintName: 'Sprint 1',
+          createdBy: req.userId,
+          activityLog: [
+            {
+              action: 'template_generated',
+              user: req.user.name,
+              details: `Generated from template "${selectedTemplate.name}"`,
+              timestamp: new Date(),
+            },
+          ],
+        });
+      })
+    );
+
+    await logActivity({
+      teamId: team._id,
+      actor: req.user,
+      action: 'applied_template',
+      details: `Generated ${createdTasks.length} tasks from template "${selectedTemplate.name}"`,
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: createdTasks,
+      message: `Created ${createdTasks.length} tasks from ${selectedTemplate.name}!`,
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to apply template.' });
   }
 });
 

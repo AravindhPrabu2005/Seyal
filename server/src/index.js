@@ -27,6 +27,7 @@ import announcementRoutes from './routes/announcements.js';
 import organizationRoutes from './routes/organizations.js';
 import salesRoutes from './routes/sales.js';
 import searchRoutes from './routes/search.js';
+import notificationRoutes from './routes/notifications.js';
 import {
   userStore,
   todoStore,
@@ -166,6 +167,7 @@ app.use('/api/announcements', announcementRoutes);
 app.use('/api/organizations', organizationRoutes);
 app.use('/api/sales', salesRoutes);
 app.use('/api/search', searchRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Data Export & Reset (for Settings page)
 app.get('/api/user/export-data', requireAuth, async (req, res) => {

@@ -177,6 +177,26 @@ const teamTaskSchema = new mongoose.Schema(
       default: '',
       maxlength: 100,
     },
+    milestone: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Milestone',
+      default: null,
+      index: true,
+    },
+    milestoneTitle: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    recurring: {
+      isRecurring: { type: Boolean, default: false },
+      frequency: {
+        type: String,
+        enum: ['daily', 'weekly', 'biweekly', 'monthly'],
+        default: 'weekly',
+      },
+      nextDueDate: { type: Date, default: null },
+    },
     blockedBy: [
       {
         taskId: {
@@ -200,7 +220,6 @@ const teamTaskSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['todo', 'in_progress', 'review', 'done'],
       default: 'todo',
       index: true,
     },

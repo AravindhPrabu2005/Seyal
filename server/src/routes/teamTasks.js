@@ -3,6 +3,7 @@ import TeamTask from '../models/TeamTask.js';
 import Team from '../models/Team.js';
 import { requireAuth } from '../middleware/auth.js';
 import { logActivity } from './teams.js';
+import { createNotification } from '../services/notificationService.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -119,6 +120,9 @@ router.post('/:teamId/tasks', async (req, res) => {
       sprintStatus,
       sprintName,
       epicTitle,
+      milestone,
+      milestoneTitle,
+      recurring,
       blockedBy,
     } = req.body;
     if (!title || !title.trim()) {
@@ -165,8 +169,11 @@ router.post('/:teamId/tasks', async (req, res) => {
       sprintStatus: ['active', 'backlog', 'completed'].includes(sprintStatus) ? sprintStatus : 'active',
       sprintName: sprintName?.trim() || 'Sprint 1',
       epicTitle: epicTitle?.trim() || '',
+      milestone: milestone || null,
+      milestoneTitle: milestoneTitle?.trim() || '',
+      recurring: recurring || { isRecurring: false },
       blockedBy: blockedBy || [],
-      status: ['todo', 'in_progress', 'review', 'done'].includes(status) ? status : 'todo',
+      status: status || 'todo',
       priority: ['low', 'medium', 'high', 'urgent'].includes(priority) ? priority : 'medium',
       deadline: targetDeadline ? new Date(targetDeadline) : null,
       createdBy: req.userId,
@@ -192,6 +199,18 @@ router.post('/:teamId/tasks', async (req, res) => {
       details: `Created [${ticketKey}] "${newTask.title}"${assigneeData.email ? ` and assigned to ${assigneeData.name}` : ''}.`,
       targetTitle: newTask.title,
     });
+
+    if (assigneeData.user && assigneeData.user.toString() !== req.userId) {
+      createNotification({
+        recipientId: assigneeData.user,
+        sender: req.user,
+        teamId: team._id,
+        type: 'task_assigned',
+        title: '📋 New Task Assigned',
+        message: `${req.user.name} assigned you [${ticketKey}] "${newTask.title}"`,
+        link: '/todos',
+      }).catch(() => {});
+    }
 
     return res.status(201).json({ success: true, data: newTask, message: 'Task created successfully!' });
   } catch (err) {
@@ -222,6 +241,9 @@ router.put('/:teamId/tasks/:taskId', async (req, res) => {
       sprintStatus,
       sprintName,
       epicTitle,
+      milestone,
+      milestoneTitle,
+      recurring,
       blockedBy,
     } = req.body;
     const task = await TeamTask.findOne({ _id: req.params.taskId, team: req.params.teamId });
@@ -243,6 +265,9 @@ router.put('/:teamId/tasks/:taskId', async (req, res) => {
     }
     if (sprintName !== undefined) task.sprintName = sprintName.trim();
     if (epicTitle !== undefined) task.epicTitle = epicTitle.trim();
+    if (milestone !== undefined) task.milestone = milestone || null;
+    if (milestoneTitle !== undefined) task.milestoneTitle = milestoneTitle.trim();
+    if (recurring !== undefined) task.recurring = recurring;
     if (blockedBy !== undefined) task.blockedBy = blockedBy;
 
     if (status && status !== task.status) {
@@ -268,6 +293,18 @@ router.put('/:teamId/tasks/:taskId', async (req, res) => {
           details: `Assigned to ${assignedTo?.name || 'Unassigned'}`,
           timestamp: new Date(),
         });
+
+        if (assignedTo?.user && assignedTo?.user.toString() !== req.userId) {
+          createNotification({
+            recipientId: assignedTo.user,
+            sender: req.user,
+            teamId: task.team,
+            type: 'task_assigned',
+            title: '📋 Task Reassigned to You',
+            message: `${req.user.name} assigned [${task.ticketKey}] "${task.title}" to you`,
+            link: '/todos',
+          }).catch(() => {});
+        }
       }
     }
     if (attachments !== undefined) task.attachments = attachments;
@@ -278,7 +315,7 @@ router.put('/:teamId/tasks/:taskId', async (req, res) => {
 
     await task.save();
 
-    // Log completion if changed to done
+    // Log completion if changed to done and notify blocked tasks
     if (status === 'done' && previousStatus !== 'done') {
       await logActivity({
         teamId: task.team,
@@ -287,6 +324,75 @@ router.put('/:teamId/tasks/:taskId', async (req, res) => {
         details: `Completed task "${task.title}".`,
         targetTitle: task.title,
       });
+
+      // Notify users blocked by this task
+      TeamTask.find({ team: task.team, 'blockedBy.taskId': task._id }).then((blockedTasks) => {
+        for (const bt of blockedTasks) {
+          if (bt.assignedTo?.user && bt.assignedTo.user.toString() !== req.userId) {
+            createNotification({
+              recipientId: bt.assignedTo.user,
+              sender: req.user,
+              teamId: task.team,
+              type: 'task_unblocked',
+              title: '🚀 Dependency Unblocked',
+              message: `[${task.ticketKey}] "${task.title}" is now Completed. Your task [${bt.ticketKey}] is unblocked!`,
+              link: '/todos',
+            }).catch(() => {});
+          }
+        }
+      }).catch(() => {});
+
+      // Auto-clone recurring task for next cycle
+      if (task.recurring?.isRecurring) {
+        (async () => {
+          try {
+            const teamDoc = await Team.findById(task.team).lean();
+            const prefix = generateTeamPrefix(teamDoc?.name || 'TSK');
+            const totalCount = await TeamTask.countDocuments({ team: task.team });
+            const nextKey = `${prefix}-${totalCount + 1}`;
+            const nextDate = new Date();
+            const freq = task.recurring.frequency || 'weekly';
+            if (freq === 'daily') nextDate.setDate(nextDate.getDate() + 1);
+            else if (freq === 'biweekly') nextDate.setDate(nextDate.getDate() + 14);
+            else if (freq === 'monthly') nextDate.setMonth(nextDate.getMonth() + 1);
+            else nextDate.setDate(nextDate.getDate() + 7);
+
+            await TeamTask.create({
+              team: task.team,
+              organization: task.organization,
+              title: task.title,
+              description: task.description,
+              ticketKey: nextKey,
+              ticketNumber: totalCount + 1,
+              issueType: task.issueType,
+              storyPoints: task.storyPoints,
+              sprintStatus: 'active',
+              sprintName: task.sprintName,
+              epicTitle: task.epicTitle,
+              milestone: task.milestone,
+              milestoneTitle: task.milestoneTitle,
+              recurring: { ...task.recurring, nextDueDate: nextDate },
+              status: 'todo',
+              priority: task.priority,
+              deadline: nextDate,
+              createdBy: req.userId,
+              assignedTo: task.assignedTo,
+              subtasks: (task.subtasks || []).map((s) => ({ ...s, completed: false, completedAt: null })),
+              labels: task.labels || [],
+              activityLog: [
+                {
+                  action: 'recurring_spawn',
+                  user: 'Seyal Automation',
+                  details: `Auto-spawned recurring ${freq} occurrence`,
+                  timestamp: new Date(),
+                },
+              ],
+            });
+          } catch (rErr) {
+            console.error('Error generating recurring task:', rErr.message);
+          }
+        })();
+      }
     }
 
     return res.json({ success: true, data: task, message: 'Task updated successfully.' });
@@ -410,6 +516,36 @@ router.post('/:teamId/tasks/:taskId/comments', async (req, res) => {
       details: `Commented on task "${task.title}": "${content.slice(0, 60)}${content.length > 60 ? '...' : ''}"`,
       targetTitle: task.title,
     });
+
+    // Notify task assignee if not the commenter
+    if (task.assignedTo?.user && task.assignedTo.user.toString() !== req.userId) {
+      createNotification({
+        recipientId: task.assignedTo.user,
+        sender: req.user,
+        teamId: task.team,
+        type: 'task_comment',
+        title: '💬 New Task Comment',
+        message: `${req.user.name} commented on [${task.ticketKey}] "${task.title}": "${content.slice(0, 60)}"`,
+        link: '/todos',
+      }).catch(() => {});
+    }
+
+    // Notify task creator if different from commenter and assignee
+    if (
+      task.createdBy &&
+      task.createdBy.toString() !== req.userId &&
+      task.createdBy.toString() !== task.assignedTo?.user?.toString()
+    ) {
+      createNotification({
+        recipientId: task.createdBy,
+        sender: req.user,
+        teamId: task.team,
+        type: 'task_comment',
+        title: '💬 New Task Comment',
+        message: `${req.user.name} commented on task you created [${task.ticketKey}]: "${content.slice(0, 60)}"`,
+        link: '/todos',
+      }).catch(() => {});
+    }
 
     return res.status(201).json({ success: true, data: task, message: 'Comment posted.' });
   } catch (err) {
