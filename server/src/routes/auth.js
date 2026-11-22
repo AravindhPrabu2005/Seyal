@@ -539,8 +539,9 @@ router.delete('/account', requireAuth, async (req, res) => {
       );
     } catch (mErr) {}
 
-    // Remove user from organizations
+    // Remove user from organizations or delete owned organizations
     try {
+      await Organization.deleteMany({ owner: userId });
       await Organization.updateMany(
         { 'members.user': userId },
         { $pull: { members: { user: userId } } }

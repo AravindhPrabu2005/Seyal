@@ -359,6 +359,29 @@ async function run() {
     const postDeleteTasks = await runner.fetchJson(`/teams/${teamAId}/tasks`, {}, tokenA);
     runner.assert(postDeleteTasks.status === 404, 'Querying deleted team tasks returns 404 Not Found');
 
+    // ----------------------------------------------------
+    // CLEANUP: Automated Teardown of Test Artifacts
+    // ----------------------------------------------------
+    try {
+      if (tokenB && teamBId) {
+        await runner.fetchJson(`/teams/${teamBId}`, { method: 'DELETE' }, tokenB);
+      }
+      if (tokenA) {
+        await runner.fetchJson('/auth/account', {
+          method: 'DELETE',
+          body: JSON.stringify({ password: 'Password123!', reason: 'Testing complete' }),
+        }, tokenA);
+      }
+      if (tokenB) {
+        await runner.fetchJson('/auth/account', {
+          method: 'DELETE',
+          body: JSON.stringify({ password: 'Password123!', reason: 'Testing complete' }),
+        }, tokenB);
+      }
+    } catch (_) {
+      // Ignore cleanup error if already wiped
+    }
+
     console.log('\n====================================================');
     console.log('   ADVANCED TEST EXECUTION COMPLETED:');
     console.log(`   Passed: ${runner.passed}`);
