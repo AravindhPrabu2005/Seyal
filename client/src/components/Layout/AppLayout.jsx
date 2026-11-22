@@ -19,14 +19,6 @@ export const AppLayout = () => {
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [voiceCaptureOpen, setVoiceCaptureOpen] = useState(false);
-  const [navigating, setNavigating] = useState(false);
-
-  // Executive Top-edge Navigation Progress Bar on route change
-  useEffect(() => {
-    setNavigating(true);
-    const timer = setTimeout(() => setNavigating(false), 380);
-    return () => clearTimeout(timer);
-  }, [location.pathname]);
 
   // Idle pre-warming for Global Search: fetch snapshot in background so 1st Ctrl+K search is 0ms instant
   useEffect(() => {
@@ -141,14 +133,6 @@ export const AppLayout = () => {
         <ErrorBoundary title="Topbar Navigation" fallback={<div className="h-14 border-b border-slate-200 dark:border-zinc-800 bg-white/50 dark:bg-zinc-900/50" />}>
           <Topbar />
         </ErrorBoundary>
-        {/* Executive Linear-style Route Transition Progress Bar */}
-        <div className="relative w-full h-0 z-50 pointer-events-none">
-          <div
-            className={`absolute top-0 left-0 h-[2.5px] bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 transition-all duration-300 ease-out ${
-              navigating ? 'w-full opacity-100' : 'w-0 opacity-0'
-            }`}
-          />
-        </div>
         <main
           className={
             isNotesPage
