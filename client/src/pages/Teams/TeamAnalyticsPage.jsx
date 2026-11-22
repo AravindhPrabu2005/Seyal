@@ -18,7 +18,6 @@ import {
 import { api } from '../../api';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useNotification } from '../../context/NotificationContext';
-import { PageSkeleton } from '../../components/Common/PageSkeleton';
 import { sounds } from '../../utils/audio';
 
 export const TeamAnalyticsPage = () => {
@@ -142,32 +141,42 @@ export const TeamAnalyticsPage = () => {
     });
   };
 
-  // If cold loading without any cache, show the high-fidelity skeleton
-  if (loading && !analytics) {
-    return <PageSkeleton type="analytics" showTips={true} />;
-  }
-
-  if (!analytics) {
-    return (
-      <div className="py-20 text-center text-xs text-slate-400">
-        No analytics data available for this team workspace.
-      </div>
-    );
-  }
+  // Directly render UI with progressive population (No blocking loading screens or banners)
+  const currentData = analytics || {
+    totalTasks: 0,
+    completedTasks: 0,
+    completionRate: 0,
+    pointsVelocityRate: 0,
+    totalPoints: 0,
+    completedPoints: 0,
+    totalHoursLogged: '0.0',
+    onTimeRate: 100,
+    statusBreakdown: { todo: 0, inProgress: 0, underReview: 0, completed: 0 },
+    priorityBreakdown: { urgent: 0, high: 0, medium: 0, low: 0 },
+    memberContributions: (activeTeam?.members || []).map((m) => ({
+      name: m.name || m.email,
+      email: m.email,
+      avatar: m.avatar,
+      role: m.role || 'Member',
+      assigned: 0,
+      completed: 0,
+      pointsCompleted: 0,
+    })),
+  };
 
   const {
-    totalTasks = 0,
-    completedTasks = 0,
-    completionRate = 100,
-    pointsVelocityRate = 100,
-    totalPoints = 0,
-    completedPoints = 0,
-    totalHoursLogged = '0.0',
-    onTimeRate = 100,
-    statusBreakdown = { todo: 0, inProgress: 0, underReview: 0, completed: 0 },
-    priorityBreakdown = { urgent: 0, high: 0, medium: 0, low: 0 },
-    memberContributions = [],
-  } = analytics;
+    totalTasks,
+    completedTasks,
+    completionRate,
+    pointsVelocityRate,
+    totalPoints,
+    completedPoints,
+    totalHoursLogged,
+    onTimeRate,
+    statusBreakdown,
+    priorityBreakdown,
+    memberContributions,
+  } = currentData;
 
   const inFlightCount =
     (statusBreakdown.inProgress || 0) +

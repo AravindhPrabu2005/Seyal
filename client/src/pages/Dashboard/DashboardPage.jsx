@@ -33,7 +33,6 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { sounds } from '../../utils/audio';
 import { WeeklyWrapModal } from '../../components/Dashboard/WeeklyWrapModal';
-import { PageSkeleton } from '../../components/Common/PageSkeleton';
 
 const AWS_DEFAULT_WIDGETS = [
   { id: 'metrics', title: 'Productivity Summary', width: 'full', visible: true },
@@ -619,10 +618,6 @@ export const DashboardPage = () => {
 
   const visibleWidgets = widgets.filter((w) => w.visible);
   const gridWidgets = visibleWidgets.filter((w) => w.id !== 'metrics');
-
-  if (loading && !cachedSnapshot) {
-    return <PageSkeleton type="dashboard" showTips={true} />;
-  }
 
   return (
     <div className="space-y-6">

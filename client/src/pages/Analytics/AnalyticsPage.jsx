@@ -16,8 +16,6 @@ import { useNotification } from '../../context/NotificationContext';
 import { sounds } from '../../utils/audio';
 import { WeeklyWrapModal } from '../../components/Dashboard/WeeklyWrapModal';
 
-import { PageSkeleton } from '../../components/Common/PageSkeleton';
-
 export const AnalyticsPage = () => {
   const { user } = useAuth();
   const { toast } = useNotification();
@@ -64,10 +62,6 @@ export const AnalyticsPage = () => {
         setIsRevalidating(false);
       });
   }, []);
-
-  if (loading && !analytics) {
-    return <PageSkeleton type="analytics" showTips={true} />;
-  }
 
   const score = analytics?.score || 80;
   const trends = analytics?.trends || [];

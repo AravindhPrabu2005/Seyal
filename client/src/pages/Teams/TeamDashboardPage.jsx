@@ -30,7 +30,6 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { sounds } from '../../utils/audio';
-import { PageSkeleton } from '../../components/Common/PageSkeleton';
 
 export const TeamDashboardPage = () => {
   const { activeTeam, activeTeamId, switchWorkspace } = useWorkspace();
@@ -262,10 +261,6 @@ export const TeamDashboardPage = () => {
         </Link>
       </div>
     );
-  }
-
-  if (loading && !cachedData) {
-    return <PageSkeleton type="dashboard" showTips={true} />;
   }
 
   const inFlightTasks = tasks.filter((t) => t.status !== 'done');
