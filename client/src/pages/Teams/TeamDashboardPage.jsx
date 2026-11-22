@@ -21,6 +21,9 @@ import {
   Flame,
   Video,
   Building,
+  Trash2,
+  AlertTriangle,
+  X,
 } from 'lucide-react';
 import { api } from '../../api';
 import { useWorkspace } from '../../context/WorkspaceContext';
@@ -64,6 +67,11 @@ export const TeamDashboardPage = () => {
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState('Member');
   const [inviting, setInviting] = useState(false);
+
+  // Team Deletion Modal State
+  const [showDeleteTeamModal, setShowDeleteTeamModal] = useState(false);
+  const [confirmTeamName, setConfirmTeamName] = useState('');
+  const [deletingTeam, setDeletingTeam] = useState(false);
 
   const fetchDashboardData = async () => {
     if (!activeTeamId) {
@@ -180,6 +188,26 @@ export const TeamDashboardPage = () => {
     }
   };
 
+  // Permanently Delete Entire Team Workspace
+  const handleDeleteTeam = async (e) => {
+    e?.preventDefault?.();
+    if (confirmTeamName.trim() !== activeTeam?.name) return;
+
+    setDeletingTeam(true);
+    try {
+      await api.deleteTeam(activeTeamId);
+      sounds.playSuccess();
+      toast(`Team workspace "${activeTeam?.name}" has been permanently deleted.`, 'info');
+      setShowDeleteTeamModal(false);
+      switchWorkspace('personal');
+      navigate('/dashboard');
+    } catch (err) {
+      toast(err.message || 'Failed to delete team workspace', 'error');
+    } finally {
+      setDeletingTeam(false);
+    }
+  };
+
   if (!activeTeamId || !activeTeam) {
     return (
       <div className="max-w-2xl mx-auto py-16 text-center space-y-4">
@@ -270,6 +298,21 @@ export const TeamDashboardPage = () => {
             <UserCheck size={14} className="text-emerald-500" />
             <span>Invite</span>
           </button>
+
+          {(userRole === 'Admin' || userRole === 'Team Lead' || activeTeam.owner === user?._id || activeTeam.owner === user?.id) && (
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmTeamName('');
+                setShowDeleteTeamModal(true);
+              }}
+              className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 text-xs font-bold transition flex items-center gap-1.5"
+              title="Delete this team workspace"
+            >
+              <Trash2 size={14} />
+              <span>Delete Team</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -620,6 +663,47 @@ export const TeamDashboardPage = () => {
         </div>
       </div>
 
+      {/* 5. DANGER ZONE: DELETE TEAM WORKSPACE */}
+      {(userRole === 'Admin' || userRole === 'Team Lead' || activeTeam.owner === user?._id || activeTeam.owner === user?.id) && (
+        <div className="rounded-3xl p-6 bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-900/40 shadow-sm space-y-4">
+          <div className="flex items-center gap-2.5 pb-3 border-b border-rose-100 dark:border-rose-900/30">
+            <div className="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold">
+              <Trash2 size={16} />
+            </div>
+            <div>
+              <h3 className="font-bold text-rose-600 dark:text-rose-400 text-base">
+                Danger Zone: Delete Team Workspace
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
+                Permanently delete "{activeTeam.name}" and all shared projects
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-rose-50/50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40">
+            <div className="space-y-1 max-w-xl">
+              <p className="font-bold text-xs text-rose-800 dark:text-rose-200">
+                Permanently Delete This Team Space
+              </p>
+              <p className="text-[11px] text-rose-700/80 dark:text-rose-300/80 leading-relaxed">
+                Deleting this team workspace will permanently remove all shared team tasks, discussion announcements, team documents/notes, and activity logs for all members.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setConfirmTeamName('');
+                setShowDeleteTeamModal(true);
+              }}
+              className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 shrink-0 transition active:scale-95"
+            >
+              <Trash2 size={14} />
+              <span>Delete Team Workspace...</span>
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* MODAL 1: ASSIGN TASK MODAL */}
       {showTaskModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-fadeIn">
@@ -832,6 +916,82 @@ export const TeamDashboardPage = () => {
                   className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold transition shadow-sm"
                 >
                   {inviting ? 'Inviting...' : 'Send Invitation'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL 4: DELETE TEAM WORKSPACE */}
+      {showDeleteTeamModal && (
+        <div
+          onClick={() => setShowDeleteTeamModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-900/60 rounded-3xl shadow-2xl p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                  <AlertTriangle size={20} />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
+                    Delete Team Workspace?
+                  </h3>
+                  <p className="text-xs text-rose-600 dark:text-rose-400 font-semibold">
+                    Irreversible action for all {teamStats?.memberCount || 'team'} members
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeleteTeamModal(false)}
+                className="p-1 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 transition"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 text-xs text-rose-800 dark:text-rose-200 space-y-1 leading-relaxed">
+              <p className="font-bold">Are you sure you want to delete "{activeTeam.name}"?</p>
+              <p className="text-[11px] text-rose-700/90 dark:text-rose-300/90">
+                All team tasks ({tasks.length}), announcements ({announcements.length}), team notes, and activity history will be deleted immediately. Members will lose access to this workspace.
+              </p>
+            </div>
+
+            <form onSubmit={handleDeleteTeam} className="space-y-4">
+              <div className="space-y-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300">
+                  To confirm, type <span className="font-mono text-rose-600 dark:text-rose-400 font-black">{activeTeam.name}</span> below:
+                </label>
+                <input
+                  type="text"
+                  placeholder={activeTeam.name}
+                  value={confirmTeamName}
+                  onChange={(e) => setConfirmTeamName(e.target.value)}
+                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 focus:border-rose-500 rounded-xl px-3.5 py-2 text-xs font-mono font-bold text-slate-900 dark:text-zinc-100 outline-none"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteTeamModal(false)}
+                  className="px-4 py-2 rounded-xl border border-slate-200 dark:border-zinc-700 text-xs font-semibold text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={confirmTeamName.trim() !== activeTeam.name || deletingTeam}
+                  className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  <Trash2 size={14} className={deletingTeam ? 'animate-spin' : ''} />
+                  <span>{deletingTeam ? 'Deleting Workspace...' : 'Permanently Delete Team'}</span>
                 </button>
               </div>
             </form>

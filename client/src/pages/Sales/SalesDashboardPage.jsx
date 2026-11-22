@@ -32,6 +32,8 @@ import {
   Clock,
   Layers,
   Activity,
+  UserX,
+  MessageSquare,
 } from 'lucide-react';
 import { api } from '../../api';
 import { useAuth } from '../../context/AuthContext';
@@ -75,6 +77,10 @@ export const SalesDashboardPage = () => {
   const [planModalData, setPlanModalData] = useState({ plan: 'individual', bonusStorageGB: '', crmNotes: '' });
   const [paymentModalData, setPaymentModalData] = useState({ amount: '', notes: '' });
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+
+  // Churn Search & Filter
+  const [churnSearch, setChurnSearch] = useState('');
+  const [churnReasonFilter, setChurnReasonFilter] = useState('all');
 
   // Pricing config editing state
   const [pricingState, setPricingState] = useState(null);
@@ -147,6 +153,22 @@ export const SalesDashboardPage = () => {
 
     return list;
   }, [data?.users, searchTerm, planFilter, sortBy]);
+
+  // Filtered Churn Records
+  const filteredChurnList = useMemo(() => {
+    const list = data?.churnAnalytics?.feedbacks || [];
+    return list.filter((item) => {
+      const matchesReason = churnReasonFilter === 'all' || item.reason === churnReasonFilter;
+      const q = churnSearch.toLowerCase().trim();
+      const matchesSearch =
+        !q ||
+        (item.userName && item.userName.toLowerCase().includes(q)) ||
+        (item.userEmail && item.userEmail.toLowerCase().includes(q)) ||
+        (item.feedback && item.feedback.toLowerCase().includes(q)) ||
+        (item.reason && item.reason.toLowerCase().includes(q));
+      return matchesReason && matchesSearch;
+    });
+  }, [data?.churnAnalytics?.feedbacks, churnSearch, churnReasonFilter]);
 
   // Handle Coupon Creation
   const handleCreateCoupon = async (e) => {
@@ -252,7 +274,7 @@ export const SalesDashboardPage = () => {
   return (
     <div className="max-w-7xl mx-auto space-y-6 pb-20 select-none">
       {/* Top Action Bar */}
-      <div className="flex items-center justify-between pb-1">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
         <div>
           <h1 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
             {activeTab === 'crm'
@@ -261,6 +283,8 @@ export const SalesDashboardPage = () => {
               ? 'Pricing & Subscription Tiers'
               : activeTab === 'coupons'
               ? 'Coupons & Promotional Offers'
+              : activeTab === 'churn'
+              ? 'Churn Analytics & Exit Feedback'
               : 'Sales & Growth Velocity'}
           </h1>
           <p className="text-xs text-slate-500 dark:text-zinc-400">
@@ -270,6 +294,8 @@ export const SalesDashboardPage = () => {
               ? 'Configure plans, storage quotas, and feature flags live'
               : activeTab === 'coupons'
               ? 'Manage active promo codes and custom campaign discounts'
+              : activeTab === 'churn'
+              ? `Exit intelligence and deletion reasons for ${data?.churnAnalytics?.totalChurned || 0} accounts`
               : 'Direct MongoDB Atlas metrics & revenue pipeline'}
           </p>
         </div>
@@ -296,13 +322,41 @@ export const SalesDashboardPage = () => {
         </div>
       </div>
 
+      {/* Interactive Tabs Strip */}
+      <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-zinc-800/80 rounded-2xl w-fit max-w-full overflow-x-auto shadow-inner">
+        {[
+          { id: 'overview', label: 'Overview & Velocity', icon: Activity },
+          { id: 'crm', label: `CRM (${data?.users?.length || 0})`, icon: Users },
+          { id: 'pricing', label: 'Pricing Matrix', icon: CreditCard },
+          { id: 'coupons', label: `Coupons (${data?.coupons?.length || 0})`, icon: Ticket },
+          { id: 'churn', label: `Churn & Exit (${data?.churnAnalytics?.totalChurned || 0})`, icon: UserX },
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap ${
+                isActive
+                  ? 'bg-white dark:bg-zinc-900 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Icon size={13} />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* ========================================================================= */}
       {/* TAB 1: OVERVIEW & REAL ANALYTICS                                          */}
       {/* ========================================================================= */}
       {activeTab === 'overview' && (
         <div className="space-y-6 animate-in fade-in duration-200">
           {/* Real KPI Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
             {/* Total Signed Up Users */}
             <div className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
               <div className="flex items-center justify-between">
@@ -397,6 +451,31 @@ export const SalesDashboardPage = () => {
               </div>
               <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1">
                 Active coupons: {coupons?.length || 0}
+              </p>
+            </div>
+
+            {/* Churned & Deleted Accounts */}
+            <div
+              onClick={() => setActiveTab('churn')}
+              className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm cursor-pointer hover:border-rose-400 dark:hover:border-rose-600 transition group"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                  Churned Accounts
+                </span>
+                <div className="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center group-hover:scale-110 transition">
+                  <UserX size={16} />
+                </div>
+              </div>
+              <div className="mt-3 flex items-baseline gap-2">
+                <span className="text-3xl font-black text-rose-600 dark:text-rose-400">
+                  {data?.churnAnalytics?.totalChurned || 0}
+                </span>
+                <span className="text-xs text-slate-400">exit feedback</span>
+              </div>
+              <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 flex items-center gap-1 group-hover:underline">
+                <span>View exit reasons & insights</span>
+                <ChevronRight size={12} />
               </p>
             </div>
           </div>
@@ -922,6 +1001,287 @@ export const SalesDashboardPage = () => {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* TAB 5: CHURN ANALYTICS & EXIT FEEDBACK                                    */}
+      {/* ========================================================================= */}
+      {activeTab === 'churn' && (
+        <div className="space-y-6 animate-in fade-in duration-200">
+          {/* Top Banner & Filters */}
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold">
+                  <UserX size={16} />
+                </span>
+                <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                  Customer Churn & Exit Intelligence ({data?.churnAnalytics?.totalChurned || 0})
+                </h3>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
+                Real-time exit reasons, feedback notes, and deleted workspace footprints to prevent churn
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+              {/* Search */}
+              <div className="relative">
+                <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="Search user, email, feedback..."
+                  value={churnSearch}
+                  onChange={(e) => setChurnSearch(e.target.value)}
+                  className="pl-9 pr-3.5 py-1.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none w-full sm:w-64 focus:border-indigo-500"
+                />
+              </div>
+
+              {/* Reason Filter */}
+              <select
+                value={churnReasonFilter}
+                onChange={(e) => setChurnReasonFilter(e.target.value)}
+                className="px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs text-slate-800 dark:text-zinc-200 font-semibold outline-none"
+              >
+                <option value="all">All Churn Reasons</option>
+                <option value="Missing features I need">Missing features I need</option>
+                <option value="Too complicated / difficult to use">Too complicated / difficult to use</option>
+                <option value="Switching to an alternative tool">Switching to an alternative tool</option>
+                <option value="Temporary break / no longer needed">Temporary break / no longer needed</option>
+                <option value="Performance issues or bugs">Performance issues or bugs</option>
+                <option value="Pricing / too expensive">Pricing / too expensive</option>
+                <option value="Privacy or data concerns">Privacy or data concerns</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Churn Metrics Overview Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 block">
+                Total Churned Accounts
+              </span>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-3xl font-black text-rose-600 dark:text-rose-400">
+                  {data?.churnAnalytics?.totalChurned || 0}
+                </span>
+                <span className="text-xs text-slate-400">deleted</span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1">
+                Permanently wiped from system
+              </p>
+            </div>
+
+            <div className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 block">
+                Top Reason for Leaving
+              </span>
+              <div className="mt-2">
+                <span className="text-base font-black text-slate-900 dark:text-white line-clamp-1">
+                  {Object.keys(data?.churnAnalytics?.reasonCounts || {}).sort(
+                    (a, b) => (data?.churnAnalytics?.reasonCounts[b] || 0) - (data?.churnAnalytics?.reasonCounts[a] || 0)
+                  )[0] || 'None recorded'}
+                </span>
+                <span className="text-xs text-slate-400 mt-1 block">
+                  {data?.churnAnalytics?.totalChurned
+                    ? `${(
+                        ((data?.churnAnalytics?.reasonCounts[
+                          Object.keys(data?.churnAnalytics?.reasonCounts || {}).sort(
+                            (a, b) => (data?.churnAnalytics?.reasonCounts[b] || 0) - (data?.churnAnalytics?.reasonCounts[a] || 0)
+                          )[0]
+                        ] || 0) /
+                          data.churnAnalytics.totalChurned) *
+                        100
+                      ).toFixed(0)}% of all departures`
+                    : 'No exits'}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 block">
+                Churn by Plan
+              </span>
+              <div className="mt-2 flex items-center gap-3">
+                <div>
+                  <span className="text-lg font-black text-slate-900 dark:text-white">
+                    {data?.churnAnalytics?.planChurnCounts?.individual || 0}
+                  </span>
+                  <span className="text-[10px] text-slate-400 block font-semibold">Individual</span>
+                </div>
+                <div className="h-6 w-px bg-slate-200 dark:bg-zinc-800" />
+                <div>
+                  <span className="text-lg font-black text-indigo-600 dark:text-indigo-400">
+                    {data?.churnAnalytics?.planChurnCounts?.team || 0}
+                  </span>
+                  <span className="text-[10px] text-slate-400 block font-semibold">Team</span>
+                </div>
+                <div className="h-6 w-px bg-slate-200 dark:bg-zinc-800" />
+                <div>
+                  <span className="text-lg font-black text-purple-600 dark:text-purple-400">
+                    {data?.churnAnalytics?.planChurnCounts?.enterprise || 0}
+                  </span>
+                  <span className="text-[10px] text-slate-400 block font-semibold">Enterprise</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500 block">
+                Detailed Feedback Given
+              </span>
+              <div className="mt-2 flex items-baseline gap-2">
+                <span className="text-3xl font-black text-indigo-600 dark:text-indigo-400">
+                  {(data?.churnAnalytics?.feedbacks || []).filter((f) => f.feedback && f.feedback.trim().length > 0).length}
+                </span>
+                <span className="text-xs text-slate-400">
+                  / {data?.churnAnalytics?.totalChurned || 0} users
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-1">
+                Written suggestions & notes
+              </p>
+            </div>
+          </div>
+
+          {/* Reason Frequency Breakdown */}
+          {data?.churnAnalytics?.totalChurned > 0 && Object.keys(data?.churnAnalytics?.reasonCounts || {}).length > 0 && (
+            <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-4">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-zinc-500">
+                Departure Reason Breakdown
+              </h4>
+              <div className="space-y-3">
+                {Object.entries(data.churnAnalytics.reasonCounts)
+                  .sort(([, a], [, b]) => b - a)
+                  .map(([reason, count]) => {
+                    const pct = Math.round((count / data.churnAnalytics.totalChurned) * 100);
+                    return (
+                      <div key={reason} className="space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-slate-800 dark:text-zinc-200">{reason}</span>
+                          <span className="text-slate-500 dark:text-zinc-400 font-mono">
+                            {count} ({pct}%)
+                          </span>
+                        </div>
+                        <div className="h-2 w-full bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-rose-500 to-amber-500 rounded-full transition-all duration-500"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          {/* Exit Feed / Feedbacks List */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between px-1">
+              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                Exit Log & User Feedback ({filteredChurnList.length})
+              </h4>
+              <span className="text-xs text-slate-400">Sorted by most recent</span>
+            </div>
+
+            {filteredChurnList.length === 0 ? (
+              <div className="p-12 text-center rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800">
+                <UserX size={36} className="mx-auto text-slate-400 mb-3" />
+                <h4 className="font-bold text-slate-800 dark:text-zinc-200 text-sm">
+                  {data?.churnAnalytics?.totalChurned === 0
+                    ? 'Zero Churn Recorded!'
+                    : 'No matching exit records found'}
+                </h4>
+                <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
+                  {data?.churnAnalytics?.totalChurned === 0
+                    ? 'No accounts have been deleted. All registered users are active on Seyal.'
+                    : 'Try clearing your search keyword or reason filter to see all departures.'}
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredChurnList.map((item, idx) => (
+                  <div
+                    key={item._id || idx}
+                    className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm space-y-3"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold text-sm shrink-0">
+                          {item.userName ? item.userName.charAt(0).toUpperCase() : 'U'}
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h5 className="font-extrabold text-sm text-slate-900 dark:text-white">
+                              {item.userName || 'Anonymous User'}
+                            </h5>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md uppercase tracking-wider bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300">
+                              {item.userPlan || 'individual'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-400">{item.userEmail || 'Email not captured'}</p>
+                        </div>
+                      </div>
+
+                      <div className="text-left sm:text-right">
+                        <span className="px-3 py-1 rounded-full text-xs font-bold bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50 inline-block">
+                          {item.reason}
+                        </span>
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          {item.createdAt ? new Date(item.createdAt).toLocaleString('en-US', {
+                            month: 'short',
+                            day: 'numeric',
+                            year: 'numeric',
+                            hour: 'numeric',
+                            minute: '2-digit',
+                          }) : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Feedback Quote */}
+                    {item.feedback ? (
+                      <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-800 flex items-start gap-2.5">
+                        <MessageSquare size={15} className="text-indigo-600 dark:text-indigo-400 shrink-0 mt-0.5" />
+                        <p className="text-xs text-slate-700 dark:text-zinc-300 italic leading-relaxed">
+                          "{item.feedback}"
+                        </p>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-400 italic">No additional feedback text provided.</p>
+                    )}
+
+                    {/* Data Footprint at Exit */}
+                    {item.dataSummary && (
+                      <div className="flex items-center gap-2 flex-wrap pt-2 border-t border-slate-100 dark:border-zinc-800/80 text-[11px] text-slate-500 dark:text-zinc-400">
+                        <span className="font-semibold text-slate-400">Data footprint erased:</span>
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 font-mono">
+                          📝 {item.dataSummary.notesCount || 0} notes
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 font-mono">
+                          ✅ {item.dataSummary.todosCount || 0} tasks
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 font-mono">
+                          🔥 {item.dataSummary.habitsCount || 0} habits
+                        </span>
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 font-mono">
+                          ⏰ {(item.dataSummary.remindersCount || 0) + (item.dataSummary.alarmsCount || 0)} alerts
+                        </span>
+                        {(item.dataSummary.teamsOwned || 0) > 0 && (
+                          <span className="px-2 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-mono">
+                            👥 {item.dataSummary.teamsOwned} teams
+                          </span>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

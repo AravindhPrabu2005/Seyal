@@ -147,7 +147,6 @@ const teamTaskSchema = new mongoose.Schema(
     ticketKey: {
       type: String,
       default: '',
-      index: true,
     },
     ticketNumber: {
       type: Number,

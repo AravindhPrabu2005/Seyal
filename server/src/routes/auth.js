@@ -1,10 +1,13 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
-import { userStore, todoStore, habitStore, noteStore, reminderStore, alarmStore, eventStore, focusStore } from '../services/storeService.js';
+import { userStore, todoStore, habitStore, noteStore, reminderStore, alarmStore, eventStore, focusStore, deletionFeedbackStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
-import { cacheRoute, invalidateUserCache } from '../services/cacheService.js';
+import { cacheRoute, invalidateUserCache, invalidateTeamCache } from '../services/cacheService.js';
 import Team from '../models/Team.js';
+import TeamTask from '../models/TeamTask.js';
+import Announcement from '../models/Announcement.js';
+import ActivityLog from '../models/ActivityLog.js';
 import Organization from '../models/Organization.js';
 
 const router = express.Router();
@@ -415,6 +418,119 @@ router.put('/change-password', requireAuth, async (req, res) => {
     return res.json({ success: true, message: 'Password changed successfully.' });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to change password.' });
+  }
+});
+
+// @route   DELETE /api/auth/account
+// @desc    Permanently delete user account, cascade delete all personal & owned team data, record exit feedback
+router.delete('/account', requireAuth, async (req, res) => {
+  try {
+    const userId = req.userId;
+    const { reason, feedback } = req.body || {};
+
+    const user = await userStore.findById(userId);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'User not found.' });
+    }
+
+    const idStr = userId.toString();
+
+    // 1. Calculate user data volume summary before wiping
+    const [allTodos, allHabits, allNotes, allReminders, allAlarms, allEvents, allFocus, ownedTeams] = await Promise.all([
+      todoStore.find({ userId: idStr }),
+      habitStore.find({ userId: idStr }),
+      noteStore.find({ userId: idStr }),
+      reminderStore.find({ userId: idStr }),
+      alarmStore.find({ userId: idStr }),
+      eventStore.find({ userId: idStr }),
+      focusStore.find({ userId: idStr }),
+      Team.find({ owner: userId }).lean().catch(() => []),
+    ]);
+
+    const dataSummary = {
+      notesCount: (allNotes || []).length,
+      todosCount: (allTodos || []).length,
+      habitsCount: (allHabits || []).length,
+      remindersCount: (allReminders || []).length,
+      alarmsCount: (allAlarms || []).length,
+      eventsCount: (allEvents || []).length,
+      focusCount: (allFocus || []).length,
+      teamsOwned: (ownedTeams || []).length,
+    };
+
+    // 2. Persist exit reason & feedback for Sales & Growth analytics
+    try {
+      await deletionFeedbackStore.create({
+        userId: idStr,
+        userName: user.name || 'Anonymous User',
+        userEmail: user.email || '',
+        userPlan: user.plan || 'individual',
+        reason: reason || 'Other',
+        feedback: feedback || '',
+        dataSummary,
+        createdAt: new Date(),
+      });
+    } catch (feedbackErr) {
+      console.error('Error saving deletion feedback:', feedbackErr.message);
+    }
+
+    // 3. Cascade wipe all personal productivity items
+    await Promise.all([
+      todoStore.deleteMany({ userId: idStr }),
+      habitStore.deleteMany({ userId: idStr }),
+      reminderStore.deleteMany({ userId: idStr }),
+      alarmStore.deleteMany({ userId: idStr }),
+      eventStore.deleteMany({ userId: idStr }),
+      focusStore.deleteMany({ userId: idStr }),
+      noteStore.deleteMany({ userId: idStr }),
+    ]);
+
+    // 4. Cascade wipe or leave teams
+    if (ownedTeams && ownedTeams.length > 0) {
+      for (const t of ownedTeams) {
+        try {
+          await TeamTask.deleteMany({ team: t._id });
+          await Announcement.deleteMany({ team: t._id });
+          await ActivityLog.deleteMany({ team: t._id });
+          await noteStore.deleteMany({ team: t._id });
+          await Organization.updateMany({ teams: t._id }, { $pull: { teams: t._id } }).catch(() => {});
+          await Team.findByIdAndDelete(t._id);
+          await invalidateTeamCache(t._id);
+        } catch (teamErr) {
+          console.error(`Error deleting owned team ${t._id}:`, teamErr.message);
+        }
+      }
+    }
+
+    // Remove user membership from any teams they don't own
+    try {
+      await Team.updateMany(
+        { 'members.user': userId },
+        { $pull: { members: { user: userId } } }
+      );
+    } catch (mErr) {}
+
+    // Remove user from organizations
+    try {
+      await Organization.updateMany(
+        { 'members.user': userId },
+        { $pull: { members: { user: userId } } }
+      );
+    } catch (oErr) {}
+
+    // 5. Delete the user account record
+    await userStore.findByIdAndDelete(userId);
+
+    // 6. Invalidate caches
+    await invalidateUserCache(userId);
+
+    return res.json({
+      success: true,
+      message: 'Account and all associated workspace data have been permanently deleted.',
+    });
+  } catch (error) {
+    console.error('Account deletion error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete account. Please try again.' });
   }
 });
 

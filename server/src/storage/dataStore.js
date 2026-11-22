@@ -28,6 +28,7 @@ let memoryData = {
   events: [],
   focusSessions: [],
   coupons: [],
+  deletionFeedbacks: [],
 };
 
 // Load saved data if file exists
@@ -155,6 +156,25 @@ export class CollectionStore {
     const [removed] = items.splice(index, 1);
     saveData();
     return removed;
+  }
+
+  async deleteMany(query = {}) {
+    if (isMongoActive && this.Model) {
+      return await this.Model.deleteMany(query);
+    }
+    const beforeCount = (memoryData[this.name] || []).length;
+    memoryData[this.name] = (memoryData[this.name] || []).filter((item) => {
+      for (const key in query) {
+        if (query[key] !== undefined) {
+          const itemVal = item[key] ? item[key].toString() : '';
+          const queryVal = query[key] ? query[key].toString() : '';
+          if (itemVal === queryVal) return false;
+        }
+      }
+      return true;
+    });
+    saveData();
+    return { deletedCount: beforeCount - memoryData[this.name].length };
   }
 
   async countDocuments(query = {}) {

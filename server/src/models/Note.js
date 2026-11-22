@@ -61,7 +61,6 @@ const noteSchema = new mongoose.Schema(
     shareId: {
       type: String,
       default: null,
-      index: true,
     },
     tags: [
       {

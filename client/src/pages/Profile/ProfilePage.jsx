@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   User,
   Shield,
@@ -27,6 +27,8 @@ import {
   AlertTriangle,
   X,
   Layers,
+  UserX,
+  AlertCircle,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -47,8 +49,14 @@ export const ProfilePage = () => {
   const { user, setUser, updateProfile, changePassword, logout } = useAuth();
   const { theme, switchTheme, isDark } = useTheme();
   const { toast, soundEnabled, setSoundEnabled } = useNotification();
+  const navigate = useNavigate();
 
-  // Profile Form
+  // Delete Account States
+  const [deleteAccountModalOpen, setDeleteAccountModalOpen] = useState(false);
+  const [deleteReason, setDeleteReason] = useState('Missing features I need');
+  const [deleteFeedback, setDeleteFeedback] = useState('');
+  const [deleteConfirmText, setDeleteConfirmText] = useState('');
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [name, setName] = useState(user?.name || '');
   const [bio, setBio] = useState(user?.bio || '');
   const [timezone, setTimezone] = useState(user?.timezone || 'UTC');
@@ -327,6 +335,28 @@ export const ProfilePage = () => {
       } catch (e) {
         toast('Failed to clear data', 'error');
       }
+    }
+  };
+
+  // Permanently Delete Entire Account & Data
+  const handleDeleteAccount = async (e) => {
+    e?.preventDefault?.();
+    if (deleteConfirmText.trim().toUpperCase() !== 'DELETE') return;
+    setDeletingAccount(true);
+    try {
+      await api.deleteAccount({
+        reason: deleteReason,
+        feedback: deleteFeedback.trim(),
+      });
+      sounds.playSuccess();
+      toast('Your account and all associated data have been permanently erased.', 'info');
+      setDeleteAccountModalOpen(false);
+      logout();
+      navigate('/auth');
+    } catch (err) {
+      toast(err.message || 'Failed to delete account', 'error');
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -868,6 +898,43 @@ export const ProfilePage = () => {
         </form>
       </div>
 
+      {/* 7. DANGER ZONE: PERMANENT ACCOUNT DELETION */}
+      <div className="rounded-3xl p-6 bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-900/50 shadow-sm space-y-4 transition-colors">
+        <div className="flex items-center justify-between pb-3 border-b border-rose-100 dark:border-rose-900/30">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center font-bold">
+              <Trash2 size={16} />
+            </div>
+            <div>
+              <h3 className="font-bold text-rose-600 dark:text-rose-400 text-base">Danger Zone: Permanent Account Deletion</h3>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">Irreversible erasure of your profile and all personal productivity data</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/40 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1 max-w-xl">
+            <p className="font-bold text-xs text-rose-800 dark:text-rose-200">
+              Permanently Delete Your Account & All Stored Records
+            </p>
+            <p className="text-[11px] text-rose-700/80 dark:text-rose-300/80 leading-relaxed">
+              Once initiated, all your notes, tasks, habits, alarms, reminders, calendar schedules, focus sessions, and owned team workspaces will be erased from our database permanently. You cannot recover this data afterwards.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setDeleteConfirmText('');
+              setDeleteAccountModalOpen(true);
+            }}
+            className="px-4 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-sm flex items-center justify-center gap-1.5 shrink-0 transition active:scale-95"
+          >
+            <Trash2 size={14} />
+            <span>Delete Account...</span>
+          </button>
+        </div>
+      </div>
+
       {/* 7. RESTORE CONFIRMATION MODAL */}
       {restoreModalOpen && restoreParsedData && (
         <div
@@ -996,6 +1063,137 @@ export const ProfilePage = () => {
               >
                 <RefreshCw size={14} className={restoring ? 'animate-spin' : ''} />
                 <span>{restoring ? 'Restoring Workspace...' : 'Restore Now'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 8. DELETE ACCOUNT CONFIRMATION MODAL */}
+      {deleteAccountModalOpen && (
+        <div
+          onClick={() => setDeleteAccountModalOpen(false)}
+          className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-900/60 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+          >
+            {/* Modal Header */}
+            <div className="flex items-start justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
+                  <AlertTriangle size={20} />
+                </div>
+                <div>
+                  <h3 className="font-extrabold text-base text-slate-900 dark:text-white">
+                    Permanently Delete Account?
+                  </h3>
+                  <p className="text-xs text-rose-600 dark:text-rose-400 font-semibold">
+                    Warning: This action is permanent and cannot be undone
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDeleteAccountModalOpen(false)}
+                className="p-1 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 transition"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Data loss summary warning */}
+            <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/40 space-y-2">
+              <p className="text-xs font-bold text-rose-800 dark:text-rose-200">
+                The following records tied to {user?.email} will be permanently erased:
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
+                <div className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-rose-100 dark:border-rose-900/30">
+                  <span className="text-[10px] text-slate-400 block">Notes</span>
+                  <strong className="text-rose-700 dark:text-rose-300 font-mono text-sm">{stats.notes || 0}</strong>
+                </div>
+                <div className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-rose-100 dark:border-rose-900/30">
+                  <span className="text-[10px] text-slate-400 block">Tasks</span>
+                  <strong className="text-rose-700 dark:text-rose-300 font-mono text-sm">{stats.todos || 0}</strong>
+                </div>
+                <div className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-rose-100 dark:border-rose-900/30">
+                  <span className="text-[10px] text-slate-400 block">Habits</span>
+                  <strong className="text-rose-700 dark:text-rose-300 font-mono text-sm">{stats.habits || 0}</strong>
+                </div>
+                <div className="p-2 rounded-xl bg-white dark:bg-zinc-800 border border-rose-100 dark:border-rose-900/30">
+                  <span className="text-[10px] text-slate-400 block">Focus Log</span>
+                  <strong className="text-rose-700 dark:text-rose-300 font-mono text-sm">{stats.focusMinutes || 0}m</strong>
+                </div>
+              </div>
+            </div>
+
+            {/* Reason for Deleting */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300">
+                Why are you deleting your account? <span className="text-rose-500">*</span>
+              </label>
+              <select
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 focus:border-rose-500 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-zinc-100 font-semibold outline-none"
+              >
+                <option value="Missing features I need">Missing features I need</option>
+                <option value="Too complicated / difficult to use">Too complicated / difficult to use</option>
+                <option value="Switching to an alternative tool">Switching to an alternative tool</option>
+                <option value="Temporary break / no longer needed">Temporary break / no longer needed</option>
+                <option value="Performance issues or bugs">Performance issues or bugs</option>
+                <option value="Pricing / too expensive">Pricing / too expensive</option>
+                <option value="Privacy or data concerns">Privacy or data concerns</option>
+                <option value="Other">Other reason</option>
+              </select>
+            </div>
+
+            {/* Optional Feedback */}
+            <div className="space-y-1.5">
+              <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300">
+                What could we have done better? (Optional feedback)
+              </label>
+              <textarea
+                rows={3}
+                placeholder="Share your thoughts or what we could improve..."
+                value={deleteFeedback}
+                onChange={(e) => setDeleteFeedback(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 focus:border-rose-500 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-zinc-100 outline-none"
+              />
+            </div>
+
+            {/* Confirm by typing DELETE */}
+            <div className="space-y-1.5 pt-2 border-t border-slate-100 dark:border-zinc-800">
+              <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300">
+                To confirm, type <span className="font-mono text-rose-600 dark:text-rose-400 font-black">DELETE</span> below:
+              </label>
+              <input
+                type="text"
+                placeholder="DELETE"
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 focus:border-rose-500 rounded-xl px-3.5 py-2 text-xs font-mono font-bold text-slate-900 dark:text-zinc-100 outline-none tracking-wider"
+              />
+            </div>
+
+            {/* Action buttons */}
+            <div className="pt-2 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setDeleteAccountModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition"
+              >
+                Keep My Account
+              </button>
+              <button
+                type="button"
+                onClick={handleDeleteAccount}
+                disabled={deleteConfirmText.trim().toUpperCase() !== 'DELETE' || deletingAccount}
+                className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold shadow-sm transition flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Trash2 size={14} className={deletingAccount ? 'animate-spin' : ''} />
+                <span>{deletingAccount ? 'Erasing Everything...' : 'Permanently Delete Account'}</span>
               </button>
             </div>
           </div>

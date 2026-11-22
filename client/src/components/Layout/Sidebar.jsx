@@ -20,6 +20,7 @@ import {
   DollarSign,
   CreditCard,
   Ticket,
+  UserX,
   PanelLeftClose,
   PanelLeftOpen,
 } from 'lucide-react';
@@ -63,6 +64,7 @@ const SALES_NAV = [
   { path: '/sales?tab=crm', label: 'Customer CRM & Storage', icon: Users, tab: 'crm' },
   { path: '/sales?tab=pricing', label: 'Pricing & Plans', icon: CreditCard, tab: 'pricing' },
   { path: '/sales?tab=coupons', label: 'Coupons & Discounts', icon: Ticket, tab: 'coupons' },
+  { path: '/sales?tab=churn', label: 'Churn & Feedback', icon: UserX, tab: 'churn' },
 ];
 
 export const Sidebar = () => {

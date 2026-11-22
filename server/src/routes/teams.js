@@ -4,6 +4,8 @@ import User from '../models/User.js';
 import TeamTask from '../models/TeamTask.js';
 import ActivityLog from '../models/ActivityLog.js';
 import Organization from '../models/Organization.js';
+import Announcement from '../models/Announcement.js';
+import { noteStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
 import { cacheRoute, invalidateTeamCache, invalidateUserCache } from '../services/cacheService.js';
 
@@ -432,12 +434,29 @@ router.delete('/:teamId', async (req, res) => {
       return res.status(403).json({ success: false, message: 'Only the team workspace owner can delete this workspace.' });
     }
 
-    await TeamTask.deleteMany({ team: team._id });
-    await ActivityLog.deleteMany({ team: team._id });
+    // Cascade wipe all data scoped to this team
+    await Promise.all([
+      TeamTask.deleteMany({ team: team._id }),
+      ActivityLog.deleteMany({ team: team._id }),
+      Announcement.deleteMany({ team: team._id }),
+      noteStore.deleteMany({ team: team._id }),
+      Organization.updateMany({ teams: team._id }, { $pull: { teams: team._id } }),
+    ]);
+
     await Team.findByIdAndDelete(team._id);
 
-    return res.json({ success: true, message: `Team workspace "${team.name}" has been deleted.` });
+    // Invalidate caches
+    await invalidateTeamCache(team._id);
+    await invalidateUserCache(req.userId);
+    if (Array.isArray(team.members)) {
+      for (const m of team.members) {
+        if (m.user) await invalidateUserCache(m.user.toString());
+      }
+    }
+
+    return res.json({ success: true, message: `Team workspace "${team.name}" has been permanently deleted.` });
   } catch (err) {
+    console.error('Error deleting team workspace:', err);
     return res.status(500).json({ success: false, message: 'Failed to delete team workspace.' });
   }
 });

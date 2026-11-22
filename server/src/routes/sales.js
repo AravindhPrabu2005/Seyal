@@ -1,6 +1,6 @@
 import express from 'express';
 import mongoose from 'mongoose';
-import { userStore, couponStore } from '../services/storeService.js';
+import { userStore, couponStore, deletionFeedbackStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const router = express.Router();
@@ -193,6 +193,34 @@ router.get('/overview', requireAuth, requireSalesOrAdmin, async (req, res) => {
     const paidUsersCount = formattedUsers.filter((u) => u.totalPaidAmount > 0).length;
     const conversionRate = formattedUsers.length > 0 ? ((paidUsersCount / formattedUsers.length) * 100).toFixed(1) : '0.0';
 
+    // Churn & Exit Feedback Intelligence
+    let allDeletionFeedbacks = [];
+    try {
+      allDeletionFeedbacks = await deletionFeedbackStore.find({}, null, { sort: { createdAt: -1 } });
+    } catch (churnErr) {
+      console.warn('Failed to fetch deletion feedback:', churnErr.message);
+    }
+
+    const reasonCounts = {};
+    const planChurnCounts = { individual: 0, team: 0, enterprise: 0 };
+    for (const item of allDeletionFeedbacks) {
+      const reason = item.reason || 'Other';
+      reasonCounts[reason] = (reasonCounts[reason] || 0) + 1;
+      const plan = item.userPlan || 'individual';
+      if (planChurnCounts[plan] !== undefined) {
+        planChurnCounts[plan]++;
+      } else {
+        planChurnCounts[plan] = 1;
+      }
+    }
+
+    const churnAnalytics = {
+      totalChurned: allDeletionFeedbacks.length,
+      reasonCounts,
+      planChurnCounts,
+      feedbacks: allDeletionFeedbacks,
+    };
+
     return res.json({
       success: true,
       analytics: {
@@ -209,6 +237,7 @@ router.get('/overview', requireAuth, requireSalesOrAdmin, async (req, res) => {
       users: formattedUsers,
       coupons: allCoupons,
       pricingPlans: salesPricingConfig,
+      churnAnalytics,
     });
   } catch (error) {
     console.error('Sales overview error:', error);
