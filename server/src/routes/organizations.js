@@ -5,17 +5,18 @@ import TeamTask from '../models/TeamTask.js';
 import User from '../models/User.js';
 import { requireAuth } from '../middleware/auth.js';
 import { logActivity } from './teams.js';
+import { cacheRoute, invalidateOrgCache, invalidateUserCache } from '../services/cacheService.js';
 
 const router = express.Router();
 router.use(requireAuth);
 
 // @route   GET /api/organizations
-// @desc    Get user's organization(s)
-router.get('/', async (req, res) => {
+// @desc    Get user's organization(s) (Cached for 30s)
+router.get('/', cacheRoute(30), async (req, res) => {
   try {
     const orgs = await Organization.find({
       $or: [{ owner: req.userId }, { admins: req.userId }],
-    }).populate('teams');
+    }).populate('teams').lean();
     return res.json({ success: true, data: orgs });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Failed to fetch organizations' });
@@ -42,6 +43,9 @@ router.post('/', async (req, res) => {
       admins: [req.userId],
       teams: [],
     });
+
+    await invalidateUserCache(req.userId);
+    await invalidateOrgCache(newOrg._id);
 
     return res.status(201).json({
       success: true,

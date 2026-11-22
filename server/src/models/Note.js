@@ -106,4 +106,12 @@ const noteSchema = new mongoose.Schema(
   }
 );
 
+// High-performance compound indexes for notes browsing, pinning, folders, and real-time collaboration
+noteSchema.index({ userId: 1, updatedAt: -1 });
+noteSchema.index({ userId: 1, isPinned: -1 });
+noteSchema.index({ userId: 1, folder: 1 });
+noteSchema.index({ team: 1, updatedAt: -1 });
+noteSchema.index({ shareId: 1 }, { sparse: true });
+noteSchema.index({ 'collaborators.email': 1 });
+
 export default mongoose.models.Note || mongoose.model('Note', noteSchema);

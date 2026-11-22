@@ -59,4 +59,7 @@ const habitSchema = new mongoose.Schema(
   }
 );
 
+// High-performance compound index for habit streak tracking
+habitSchema.index({ userId: 1, createdAt: -1 });
+
 export default mongoose.models.Habit || mongoose.model('Habit', habitSchema);

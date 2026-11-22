@@ -43,4 +43,8 @@ const focusSessionSchema = new mongoose.Schema(
   }
 );
 
+// High-performance compound indexes for focus analytics queries
+focusSessionSchema.index({ userId: 1, createdAt: -1 });
+focusSessionSchema.index({ userId: 1, type: 1, createdAt: -1 });
+
 export default mongoose.models.FocusSession || mongoose.model('FocusSession', focusSessionSchema);

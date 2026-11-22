@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { userStore, todoStore, habitStore, noteStore, reminderStore, alarmStore, eventStore, focusStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
+import { cacheRoute, invalidateUserCache } from '../services/cacheService.js';
 import Team from '../models/Team.js';
 import Organization from '../models/Organization.js';
 
@@ -214,6 +215,7 @@ router.post('/login', async (req, res) => {
 router.post('/clear-data', requireAuth, async (req, res) => {
   try {
     await clearUserData(req.userId);
+    await invalidateUserCache(req.userId);
     return res.json({ success: true, message: 'All workspace data cleared successfully.' });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to clear data.' });
@@ -221,8 +223,8 @@ router.post('/clear-data', requireAuth, async (req, res) => {
 });
 
 // @route   GET /api/auth/me
-// @desc    Get current user profile
-router.get('/me', requireAuth, async (req, res) => {
+// @desc    Get current user profile (Cached for 60s)
+router.get('/me', requireAuth, cacheRoute(60), async (req, res) => {
   try {
     const userJson = { ...(req.user.toObject ? req.user.toObject() : req.user) };
     delete userJson.password;
@@ -255,6 +257,7 @@ router.put('/profile', requireAuth, async (req, res) => {
     }
 
     const updatedUser = await userStore.findByIdAndUpdate(req.userId, updates, { new: true });
+    await invalidateUserCache(req.userId);
     const userJson = { ...(updatedUser.toObject ? updatedUser.toObject() : updatedUser) };
     delete userJson.password;
 
@@ -358,6 +361,7 @@ router.put('/plan', requireAuth, async (req, res) => {
 
     // 3. Update User Plan in store
     const updatedUser = await userStore.findByIdAndUpdate(req.userId, { plan }, { new: true });
+    await invalidateUserCache(req.userId);
     const userJson = { ...(updatedUser.toObject ? updatedUser.toObject() : updatedUser) };
     delete userJson.password;
 
@@ -406,6 +410,7 @@ router.put('/change-password', requireAuth, async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const hashedPassword = await bcrypt.hash(newPassword, salt);
     await userStore.findByIdAndUpdate(req.userId, { password: hashedPassword });
+    await invalidateUserCache(req.userId);
 
     return res.json({ success: true, message: 'Password changed successfully.' });
   } catch (error) {

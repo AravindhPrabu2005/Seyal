@@ -50,4 +50,8 @@ const organizationSchema = new mongoose.Schema(
   }
 );
 
+// High-performance indexes for organization ownership and admin lookups
+organizationSchema.index({ owner: 1 });
+organizationSchema.index({ admins: 1 });
+
 export default mongoose.models.Organization || mongoose.model('Organization', organizationSchema);

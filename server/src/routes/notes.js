@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { noteStore, userStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
+import { cacheRoute } from '../services/cacheService.js';
 import Note from '../models/Note.js';
 import Team from '../models/Team.js';
 import { logActivity } from './teams.js';
@@ -98,8 +99,11 @@ const getNoteAccess = async (note, userId, userEmail = '', userTeamMap = null) =
 };
 
 // PUBLIC ROUTE (Web link - open for anonymous visitors or logged-in users)
-// GET /api/notes/public/:shareId
-router.get('/public/:shareId', async (req, res) => {
+// GET /api/notes/public/:shareId (Cached for 60s)
+router.get(
+  '/public/:shareId',
+  cacheRoute(60, (req) => `public_note:${req.params.shareId}:${req.headers.authorization ? 'auth' : 'anon'}`),
+  async (req, res) => {
   try {
     const { shareId } = req.params;
     const note = await noteStore.findOne({ shareId, isPublic: true });

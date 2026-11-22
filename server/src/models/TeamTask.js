@@ -258,5 +258,9 @@ const teamTaskSchema = new mongoose.Schema(
 teamTaskSchema.index({ team: 1, createdAt: -1 });
 teamTaskSchema.index({ team: 1, deadline: 1 });
 teamTaskSchema.index({ team: 1, status: 1 });
+teamTaskSchema.index({ team: 1, sprintStatus: 1 });
+teamTaskSchema.index({ 'assignedTo.user': 1, status: 1 });
+teamTaskSchema.index({ organization: 1, createdAt: -1 });
+teamTaskSchema.index({ ticketKey: 1 });
 
 export default mongoose.models.TeamTask || mongoose.model('TeamTask', teamTaskSchema);

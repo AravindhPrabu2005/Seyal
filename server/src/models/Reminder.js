@@ -45,4 +45,8 @@ const reminderSchema = new mongoose.Schema(
   }
 );
 
+// High-performance compound indexes for upcoming reminders & schedule
+reminderSchema.index({ userId: 1, datetime: 1 });
+reminderSchema.index({ userId: 1, isCompleted: 1 });
+
 export default mongoose.models.Reminder || mongoose.model('Reminder', reminderSchema);

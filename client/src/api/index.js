@@ -25,38 +25,131 @@ export const setAuthToken = (token) => {
     localStorage.setItem('seyal_token', token);
   } else {
     localStorage.removeItem('seyal_token');
+    clearClientCache();
   }
 };
 
-async function request(endpoint, options = {}) {
-  const token = getAuthToken();
-  const headers = {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...options.headers,
-  };
+// Client-Side In-Flight Request Deduplication & SWR Memory Cache
+const clientCache = new Map(); // cacheKey -> { data, timestamp, ttl }
+const inFlightRequests = new Map(); // cacheKey -> Promise
 
-  const response = await fetch(`${API_BASE}${endpoint}`, {
-    ...options,
-    headers,
-  });
-
-  const data = await response.json().catch(() => ({}));
-
-  if (!response.ok) {
-    if (response.status === 401 && !endpoint.startsWith('/notes/public/')) {
-      // Clear token if invalid on protected routes
-      localStorage.removeItem('seyal_token');
-      if (!window.location.pathname.startsWith('/auth') && !window.location.pathname.startsWith('/share/')) {
-        window.location.href = '/auth';
-      }
+/**
+ * Clear cached API responses matching a pattern, or all if pattern is omitted
+ * @param {string|null} pattern e.g. '/todos', '/notes', '/analytics'
+ */
+export const clearClientCache = (pattern = null) => {
+  if (!pattern) {
+    clientCache.clear();
+    return;
+  }
+  for (const key of clientCache.keys()) {
+    if (key.includes(pattern)) {
+      clientCache.delete(key);
     }
-    const err = new Error(data.message || `Request failed with status ${response.status}`);
-    Object.assign(err, data);
-    throw err;
+  }
+};
+
+const getEndpointTTL = (endpoint) => {
+  if (endpoint.startsWith('/auth/me')) return 45 * 1000;
+  if (endpoint.startsWith('/teams') || endpoint.startsWith('/organizations')) return 30 * 1000;
+  if (endpoint.startsWith('/analytics')) return 30 * 1000;
+  if (endpoint.startsWith('/notes/public/')) return 60 * 1000;
+  return 20 * 1000; // default 20s for todos, notes, habits, etc.
+};
+
+const getInvalidationPatterns = (endpoint) => {
+  if (endpoint.startsWith('/todos')) return ['/todos', '/analytics'];
+  if (endpoint.startsWith('/notes')) return ['/notes', '/analytics'];
+  if (endpoint.startsWith('/habits')) return ['/habits', '/analytics'];
+  if (endpoint.startsWith('/focus')) return ['/focus', '/analytics'];
+  if (endpoint.startsWith('/reminders')) return ['/reminders', '/analytics'];
+  if (endpoint.startsWith('/alarms')) return ['/alarms', '/analytics'];
+  if (endpoint.startsWith('/events')) return ['/events'];
+  if (endpoint.startsWith('/teams') || endpoint.startsWith('/team-tasks')) return ['/teams', '/team-tasks', '/organizations'];
+  if (endpoint.startsWith('/organizations')) return ['/organizations', '/teams'];
+  if (endpoint.startsWith('/auth')) return ['/auth/me', '/teams', '/organizations'];
+  return [];
+};
+
+async function request(endpoint, options = {}) {
+  const method = (options.method || 'GET').toUpperCase();
+  const token = getAuthToken();
+  const isGet = method === 'GET';
+  const cacheKey = `${token ? 'auth:' : 'anon:'}${endpoint}`;
+
+  // 1. SWR Cache check for GET requests (instant 0ms response, zero Lambda cost)
+  if (isGet && !options.noCache && !options.forceRefresh) {
+    const cached = clientCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < cached.ttl) {
+      return cached.data;
+    }
   }
 
-  return data;
+  // 2. In-Flight Request Coalescing (Coalesce duplicate concurrent requests into single fetch)
+  if (isGet && inFlightRequests.has(cacheKey)) {
+    return inFlightRequests.get(cacheKey);
+  }
+
+  // 3. Execute Fetch
+  const executeFetch = async () => {
+    try {
+      const headers = {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      };
+
+      const response = await fetch(`${API_BASE}${endpoint}`, {
+        ...options,
+        headers,
+      });
+
+      const data = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        if (response.status === 401 && !endpoint.startsWith('/notes/public/')) {
+          // Clear token if invalid on protected routes
+          localStorage.removeItem('seyal_token');
+          clearClientCache();
+          if (!window.location.pathname.startsWith('/auth') && !window.location.pathname.startsWith('/share/')) {
+            window.location.href = '/auth';
+          }
+        }
+        const err = new Error(data.message || `Request failed with status ${response.status}`);
+        Object.assign(err, data);
+        throw err;
+      }
+
+      // 4. Cache successful GET responses
+      if (isGet) {
+        clientCache.set(cacheKey, {
+          data,
+          timestamp: Date.now(),
+          ttl: getEndpointTTL(endpoint),
+        });
+      } else {
+        // 5. Invalidate matching entity caches on any mutation (POST/PUT/PATCH/DELETE)
+        const patterns = getInvalidationPatterns(endpoint);
+        for (const pattern of patterns) {
+          clearClientCache(pattern);
+        }
+      }
+
+      return data;
+    } finally {
+      if (isGet) {
+        inFlightRequests.delete(cacheKey);
+      }
+    }
+  };
+
+  if (isGet) {
+    const promise = executeFetch();
+    inFlightRequests.set(cacheKey, promise);
+    return promise;
+  }
+
+  return executeFetch();
 }
 
 export const api = {

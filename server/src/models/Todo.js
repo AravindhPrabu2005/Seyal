@@ -86,4 +86,11 @@ const todoSchema = new mongoose.Schema(
   }
 );
 
+// High-performance compound indexes for user task filtering and sorting
+todoSchema.index({ userId: 1, completed: 1 });
+todoSchema.index({ userId: 1, isMyDay: 1 });
+todoSchema.index({ userId: 1, dueDate: 1 });
+todoSchema.index({ userId: 1, createdAt: -1 });
+todoSchema.index({ userId: 1, priority: 1 });
+
 export default mongoose.models.Todo || mongoose.model('Todo', todoSchema);

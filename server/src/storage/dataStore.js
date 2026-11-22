@@ -62,12 +62,21 @@ export class CollectionStore {
     this.Model = MongooseModel;
   }
 
-  async find(query = {}) {
+  async find(query = {}, projection = null, options = {}) {
     if (isMongoActive && this.Model) {
-      return await this.Model.find(query).sort({ createdAt: -1 });
+      let q = this.Model.find(query, projection);
+      if (options.sort) {
+        q = q.sort(options.sort);
+      } else {
+        q = q.sort({ createdAt: -1 });
+      }
+      if (options.limit) {
+        q = q.limit(options.limit);
+      }
+      return await q.lean();
     }
     const items = memoryData[this.name] || [];
-    return items.filter((item) => {
+    let filtered = items.filter((item) => {
       for (const key in query) {
         if (query[key] !== undefined) {
           const itemVal = item[key] ? item[key].toString() : '';
@@ -77,19 +86,24 @@ export class CollectionStore {
       }
       return true;
     }).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    if (options.limit) {
+      filtered = filtered.slice(0, options.limit);
+    }
+    return filtered;
   }
 
-  async findOne(query = {}) {
+  async findOne(query = {}, projection = null) {
     if (isMongoActive && this.Model) {
-      return await this.Model.findOne(query);
+      return await this.Model.findOne(query, projection).lean();
     }
-    const results = await this.find(query);
+    const results = await this.find(query, projection);
     return results[0] || null;
   }
 
-  async findById(id) {
+  async findById(id, projection = null) {
     if (isMongoActive && this.Model) {
-      return await this.Model.findById(id);
+      return await this.Model.findById(id, projection).lean();
     }
     const items = memoryData[this.name] || [];
     return items.find((item) => item._id === id || item._id?.toString() === id?.toString()) || null;
@@ -114,7 +128,7 @@ export class CollectionStore {
 
   async findByIdAndUpdate(id, updates, options = { new: true }) {
     if (isMongoActive && this.Model) {
-      return await this.Model.findByIdAndUpdate(id, updates, options);
+      return await this.Model.findByIdAndUpdate(id, updates, { ...options, lean: true });
     }
     const items = memoryData[this.name] || [];
     const index = items.findIndex((i) => i._id === id || i._id?.toString() === id?.toString());
@@ -133,7 +147,7 @@ export class CollectionStore {
 
   async findByIdAndDelete(id) {
     if (isMongoActive && this.Model) {
-      return await this.Model.findByIdAndDelete(id);
+      return await this.Model.findByIdAndDelete(id).lean();
     }
     const items = memoryData[this.name] || [];
     const index = items.findIndex((i) => i._id === id || i._id?.toString() === id?.toString());

@@ -5,6 +5,7 @@ import TeamTask from '../models/TeamTask.js';
 import ActivityLog from '../models/ActivityLog.js';
 import Organization from '../models/Organization.js';
 import { requireAuth } from '../middleware/auth.js';
+import { cacheRoute, invalidateTeamCache, invalidateUserCache } from '../services/cacheService.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -30,8 +31,8 @@ export const logActivity = async ({ teamId, orgId, actor, action, details, targe
 };
 
 // @route   GET /api/teams
-// @desc    Get all teams the current user belongs to or owns
-router.get('/', async (req, res) => {
+// @desc    Get all teams the current user belongs to or owns (Cached for 30s)
+router.get('/', cacheRoute(30), async (req, res) => {
   try {
     const teams = await Team.find({
       $and: [
@@ -44,7 +45,7 @@ router.get('/', async (req, res) => {
           ],
         },
       ],
-    }).sort({ updatedAt: -1 });
+    }).sort({ updatedAt: -1 }).lean();
 
     return res.json({ success: true, data: teams });
   } catch (err) {
@@ -116,6 +117,9 @@ router.post('/', async (req, res) => {
       details: `Created the "${newTeam.name}" team workspace.`,
       targetTitle: newTeam.name,
     });
+
+    await invalidateUserCache(req.userId);
+    await invalidateTeamCache(newTeam._id);
 
     return res.status(201).json({ success: true, data: newTeam, message: `Team "${newTeam.name}" created!` });
   } catch (err) {
@@ -203,6 +207,9 @@ router.put('/:teamId', async (req, res) => {
       action: 'updated_team',
       details: `Updated team details for "${team.name}".`,
     });
+
+    await invalidateTeamCache(team._id);
+    await invalidateUserCache(req.userId);
 
     return res.json({ success: true, data: team, message: 'Team updated successfully.' });
   } catch (err) {

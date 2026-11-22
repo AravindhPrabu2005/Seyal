@@ -47,4 +47,8 @@ const activityLogSchema = new mongoose.Schema(
   }
 );
 
+// High-performance compound indexes for timeline auditing and feed queries
+activityLogSchema.index({ team: 1, createdAt: -1 });
+activityLogSchema.index({ organization: 1, createdAt: -1 });
+
 export default mongoose.models.ActivityLog || mongoose.model('ActivityLog', activityLogSchema);

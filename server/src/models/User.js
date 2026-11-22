@@ -108,6 +108,10 @@ const userSchema = new mongoose.Schema(
   }
 );
 
+// Performance Indexes for fast auth and admin lookups
+userSchema.index({ plan: 1 });
+userSchema.index({ role: 1 });
+
 // Remove password from JSON serialization
 userSchema.methods.toJSON = function () {
   const obj = this.toObject();

@@ -88,4 +88,10 @@ const teamSchema = new mongoose.Schema(
   }
 );
 
+// High-performance compound indexes for team membership, ownership, and organization grouping
+teamSchema.index({ owner: 1, isArchived: 1 });
+teamSchema.index({ 'members.user': 1, isArchived: 1 });
+teamSchema.index({ 'members.email': 1, isArchived: 1 });
+teamSchema.index({ organization: 1, isArchived: 1 });
+
 export default mongoose.models.Team || mongoose.model('Team', teamSchema);

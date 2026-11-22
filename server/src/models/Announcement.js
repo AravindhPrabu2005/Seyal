@@ -59,4 +59,8 @@ const announcementSchema = new mongoose.Schema(
   }
 );
 
+// High-performance compound indexes for team and organization broadcasts
+announcementSchema.index({ team: 1, createdAt: -1 });
+announcementSchema.index({ organization: 1, createdAt: -1 });
+
 export default mongoose.models.Announcement || mongoose.model('Announcement', announcementSchema);

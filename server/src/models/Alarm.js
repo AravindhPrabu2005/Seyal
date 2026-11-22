@@ -41,4 +41,7 @@ const alarmSchema = new mongoose.Schema(
   }
 );
 
+// High-performance compound index for active alarms
+alarmSchema.index({ userId: 1, isEnabled: 1 });
+
 export default mongoose.models.Alarm || mongoose.model('Alarm', alarmSchema);
