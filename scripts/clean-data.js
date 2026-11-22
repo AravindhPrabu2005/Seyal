@@ -5,7 +5,7 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const DATA_FILE = path.resolve(__dirname, '../../server/data/seyal_store.json');
+const DATA_FILE = path.resolve(__dirname, '../server/data/seyal_store.json');
 
 // 1. Clear JSON datastore
 if (fs.existsSync(DATA_FILE)) {
@@ -34,7 +34,7 @@ try {
   console.log('[Clean] Wiped existing MongoDB sample data cleanly.');
   await mongoose.disconnect();
 } catch (e) {
-  console.log('[Clean] MongoDB reset:', e.message);
+  console.log('[Clean] MongoDB reset not required or in-memory used:', e.message);
 }
 
 console.log('✅ All pre-filled data removed! Clean workspace ready.');

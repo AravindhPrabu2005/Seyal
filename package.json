@@ -12,6 +12,8 @@
     "package:lambda": "node scripts/package-lambda.cjs",
     "start": "cd server && npm start",
     "test": "node scripts/test-e2e.js",
+    "test:advanced": "node scripts/test-advanced.js",
+    "clean:data": "node scripts/clean-data.js",
     "install:all": "npm install && cd server && npm install && cd ../client && npm install"
   },
   "devDependencies": {
