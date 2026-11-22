@@ -1,6 +1,7 @@
 import express from 'express';
 import { habitStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
+import { invalidateUserCache } from '../services/cacheService.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -89,6 +90,7 @@ router.post('/', async (req, res) => {
       category: category || 'Personal',
     });
 
+    await invalidateUserCache(req.userId);
     return res.status(201).json({ success: true, data: habit });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -124,13 +126,14 @@ router.patch('/:id/toggle-date', async (req, res) => {
       { new: true }
     );
 
+    await invalidateUserCache(req.userId);
     return res.json({ success: true, data: updated });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }
 });
 
-// PUT /api/habits/:id
+// PUT /api/habits/:id - update habit properties
 router.put('/:id', async (req, res) => {
   try {
     const habit = await habitStore.findById(req.params.id);
@@ -138,7 +141,18 @@ router.put('/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Habit not found' });
     }
 
-    const updated = await habitStore.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const { name, description, frequency, targetDaysPerWeek, color, icon, category } = req.body;
+    const updates = {};
+    if (name) updates.name = name.trim();
+    if (description !== undefined) updates.description = description.trim();
+    if (frequency) updates.frequency = frequency;
+    if (targetDaysPerWeek !== undefined) updates.targetDaysPerWeek = Number(targetDaysPerWeek);
+    if (color) updates.color = color;
+    if (icon) updates.icon = icon;
+    if (category) updates.category = category;
+
+    const updated = await habitStore.findByIdAndUpdate(req.params.id, updates, { new: true });
+    await invalidateUserCache(req.userId);
     return res.json({ success: true, data: updated });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -154,6 +168,7 @@ router.delete('/:id', async (req, res) => {
     }
 
     await habitStore.findByIdAndDelete(req.params.id);
+    await invalidateUserCache(req.userId);
     return res.json({ success: true, message: 'Habit deleted' });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });

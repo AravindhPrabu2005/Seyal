@@ -4,6 +4,7 @@ import {
   Plus,
   Trophy,
   Trash2,
+  Pencil,
   X,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
@@ -16,6 +17,7 @@ export const HabitsPage = () => {
   const [habits, setHabits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [editingHabit, setEditingHabit] = useState(null);
 
   // Form State
   const [name, setName] = useState('');
@@ -43,7 +45,7 @@ export const HabitsPage = () => {
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === 'Escape' && showModal) {
-        setShowModal(false);
+        handleCloseModal();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -82,27 +84,58 @@ export const HabitsPage = () => {
     }
   };
 
-  const handleCreateHabit = async (e) => {
+  const handleOpenCreateModal = () => {
+    resetForm();
+    setEditingHabit(null);
+    setShowModal(true);
+  };
+
+  const handleOpenEditModal = (habit) => {
+    setEditingHabit(habit);
+    setName(habit.name || '');
+    setDescription(habit.description || '');
+    setTargetDaysPerWeek(habit.targetDaysPerWeek || 7);
+    setCategory(habit.category || 'Health');
+    setColor(habit.color || '#10b981');
+    setShowModal(true);
+  };
+
+  const handleCloseModal = () => {
+    setShowModal(false);
+    setEditingHabit(null);
+    resetForm();
+  };
+
+  const handleSubmitHabit = async (e) => {
     e.preventDefault();
     if (!name.trim()) {
       toast('Habit name is required', 'error');
       return;
     }
 
+    const payload = {
+      name: name.trim(),
+      description: description.trim(),
+      targetDaysPerWeek: Number(targetDaysPerWeek),
+      category,
+      color,
+    };
+
     try {
-      const res = await api.createHabit({
-        name,
-        description,
-        targetDaysPerWeek: Number(targetDaysPerWeek),
-        category,
-        color,
-      });
-      setHabits((prev) => [...prev, res.data]);
-      toast('Habit routine added!', 'success');
-      setShowModal(false);
-      resetForm();
+      if (editingHabit) {
+        const res = await api.updateHabit(editingHabit._id, payload);
+        setHabits((prev) => prev.map((h) => (h._id === editingHabit._id ? res.data : h)));
+        sounds.playSuccess();
+        toast('Habit routine updated! ✨', 'success');
+      } else {
+        const res = await api.createHabit(payload);
+        setHabits((prev) => [...prev, res.data]);
+        sounds.playSuccess();
+        toast('Habit routine added! 🚀', 'success');
+      }
+      handleCloseModal();
     } catch (err) {
-      toast(err.message || 'Failed to create habit', 'error');
+      toast(err.message || 'Failed to save habit', 'error');
     }
   };
 
@@ -150,7 +183,7 @@ export const HabitsPage = () => {
           </div>
 
           <button
-            onClick={() => setShowModal(true)}
+            onClick={handleOpenCreateModal}
             className="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition flex-shrink-0"
           >
             <Plus size={15} />
@@ -165,7 +198,7 @@ export const HabitsPage = () => {
           <Flame size={24} className="mx-auto text-amber-500" />
           <p className="text-sm font-semibold text-slate-600 dark:text-zinc-400">No habits added yet</p>
           <button
-            onClick={() => setShowModal(true)}
+            onClick={handleOpenCreateModal}
             className="mt-2 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold"
           >
             Create First Habit
@@ -234,12 +267,22 @@ export const HabitsPage = () => {
                 </div>
 
                 {/* Actions */}
-                <div className="flex items-center justify-end md:w-20">
+                <div className="flex items-center justify-end gap-1 md:w-20">
                   <button
-                    onClick={() => handleDelete(habit._id)}
-                    className="p-2 rounded-xl text-slate-400 hover:text-rose-500 transition"
+                    type="button"
+                    onClick={() => handleOpenEditModal(habit)}
+                    className="p-2 rounded-xl text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition"
+                    title="Edit habit routine"
                   >
-                    <Trash2 size={16} />
+                    <Pencil size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleDelete(habit._id)}
+                    className="p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition"
+                    title="Delete habit"
+                  >
+                    <Trash2 size={15} />
                   </button>
                 </div>
               </div>
@@ -248,24 +291,35 @@ export const HabitsPage = () => {
         </div>
       )}
 
-      {/* Add Habit Modal */}
+      {/* Add / Edit Habit Modal */}
       {showModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm"
-          onClick={() => setShowModal(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-fadeIn"
+          onClick={handleCloseModal}
         >
           <div
             className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl max-w-md w-full p-6 shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
-              <h3 className="font-bold text-slate-900 dark:text-white text-base">New Habit Routine</h3>
-              <button onClick={() => setShowModal(false)} className="text-slate-400 hover:text-slate-700">
+              <div>
+                <h3 className="font-bold text-slate-900 dark:text-white text-base">
+                  {editingHabit ? 'Edit Habit Routine' : 'New Habit Routine'}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                  {editingHabit ? 'Update details, goal days or category' : 'Track daily actions to build lasting consistency'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCloseModal}
+                className="text-slate-400 hover:text-slate-700 dark:hover:text-zinc-300 p-1 rounded-lg"
+              >
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleCreateHabit} className="space-y-4 mt-4">
+            <form onSubmit={handleSubmitHabit} className="space-y-4 mt-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                   Habit Name *
@@ -346,16 +400,16 @@ export const HabitsPage = () => {
               <div className="flex justify-end gap-2.5 pt-3">
                 <button
                   type="button"
-                  onClick={() => setShowModal(false)}
-                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-semibold"
+                  onClick={handleCloseModal}
+                  className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-zinc-700 transition"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm"
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm transition"
                 >
-                  Save Habit
+                  {editingHabit ? 'Save Changes' : 'Save Habit'}
                 </button>
               </div>
             </form>
