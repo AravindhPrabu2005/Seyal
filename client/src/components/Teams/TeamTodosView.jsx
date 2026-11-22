@@ -1933,75 +1933,75 @@ export const TeamTodosView = () => {
       {/* 1. COMPACT UNIFIED COMMAND & NAVIGATION BAR */}
       <div className="bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-2.5 sm:p-3 shadow-2xs space-y-2.5 w-full">
         {/* ROW 1: Sprint Pulse + View Switcher + Search + Primary Actions */}
-        <div className="flex items-center justify-between gap-2 w-full flex-wrap xl:flex-nowrap">
+        <div className="flex items-center justify-between gap-3 w-full flex-wrap lg:flex-nowrap">
           {/* Left: Sprint Pill & View Modes */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
             {/* Active Sprint Badge */}
-            <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200/80 dark:border-purple-900/60 text-xs shrink-0">
-              <Zap size={13} className="text-purple-600 fill-purple-600" />
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200/80 dark:border-purple-900/60 text-xs shrink-0">
+              <Zap size={14} className="text-purple-600 fill-purple-600" />
               <span className="font-extrabold text-slate-900 dark:text-white">Sprint 1</span>
-              <span className="px-1.5 py-0.2 rounded-full font-extrabold text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+              <span className="px-2 py-0.5 rounded-full font-extrabold text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                 {sprintMetrics.progressPct}%
               </span>
               {sprintMetrics.totalPoints > 0 && (
-                <span className="text-[10px] font-mono font-bold text-purple-600 dark:text-purple-400 hidden md:inline">
+                <span className="text-xs font-mono font-bold text-purple-600 dark:text-purple-400 hidden md:inline">
                   {sprintMetrics.completedPoints}/{sprintMetrics.totalPoints} pts
                 </span>
               )}
             </div>
 
             {/* View Switcher: Board | Timeline | List | Backlog | Milestones */}
-            <div className="flex items-center p-0.5 bg-slate-100 dark:bg-zinc-800 rounded-xl border border-slate-200/70 dark:border-zinc-700/60 overflow-x-auto no-scrollbar">
+            <div className="flex items-center p-1 bg-slate-100 dark:bg-zinc-800 rounded-xl border border-slate-200/70 dark:border-zinc-700/60 overflow-x-auto no-scrollbar">
               <button
                 type="button"
                 onClick={() => handleSetViewMode('board')}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                   viewMode === 'board'
                     ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
                     : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title="Kanban Board View"
               >
-                <LayoutGrid size={13} />
+                <LayoutGrid size={14} />
                 <span>Board</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleSetViewMode('timeline')}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                   viewMode === 'timeline'
                     ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
                     : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title="Timeline / Gantt View"
               >
-                <CalendarRange size={13} />
+                <CalendarRange size={14} />
                 <span>Timeline</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleSetViewMode('list')}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                   viewMode === 'list'
                     ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
                     : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title="Linear List View"
               >
-                <ListIcon size={13} />
+                <ListIcon size={14} />
                 <span>List</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleSetViewMode('backlog')}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                   viewMode === 'backlog'
                     ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
                     : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title="Agile Product Backlog & Sprints"
               >
-                <Layers size={13} />
+                <Layers size={14} />
                 <span>Backlog</span>
                 {backlogTasks.length > 0 && (
                   <span className="w-4 h-4 rounded-full bg-purple-600 text-white text-[9px] flex items-center justify-center font-bold">
@@ -2012,14 +2012,14 @@ export const TeamTodosView = () => {
               <button
                 type="button"
                 onClick={() => handleSetViewMode('milestones')}
-                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
                   viewMode === 'milestones'
                     ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
                     : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
                 title="Project Milestones & Release Roadmaps"
               >
-                <Target size={13} />
+                <Target size={14} />
                 <span>Milestones</span>
                 {milestones.length > 0 && (
                   <span className="w-4 h-4 rounded-full bg-indigo-600 text-white text-[9px] flex items-center justify-center font-bold">
@@ -2030,23 +2030,23 @@ export const TeamTodosView = () => {
             </div>
           </div>
 
-          {/* Right: Compact Search & Action Controls */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Right: Search & Action Controls */}
+          <div className="flex items-center gap-2 shrink-0">
             {/* Search */}
             <div className="relative group">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 group-focus-within:text-purple-600" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-purple-600" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter tasks..."
-                className="w-28 sm:w-32 md:w-36 lg:w-40 h-8.5 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl pl-8 pr-6 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500 transition-all"
+                className="w-32 sm:w-40 md:w-48 h-9 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl pl-9 pr-7 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500 transition-all"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                 >
                   <X size={12} />
                 </button>
@@ -2057,36 +2057,23 @@ export const TeamTodosView = () => {
             <button
               type="button"
               onClick={() => setShowTemplatesModal(true)}
-              className="h-8.5 px-2.5 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+              className="h-9 px-3.5 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap shadow-2xs"
               title="Use Pre-built Project & Task Templates"
             >
-              <Sparkles size={13} className="text-amber-500" />
-              <span className="hidden sm:inline">Templates</span>
+              <Sparkles size={14} className="text-amber-500" />
+              <span>Templates</span>
             </button>
 
             {/* Export Trigger */}
             <button
               type="button"
               onClick={() => setShowExportModal(true)}
-              className="h-8.5 px-2.5 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+              className="h-9 px-3.5 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap shadow-2xs"
               title="Export Sprint Retrospective & Timesheets"
             >
-              <Download size={13} className="text-indigo-500" />
-              <span className="hidden sm:inline">Export</span>
+              <Download size={14} className="text-indigo-500" />
+              <span>Export</span>
             </button>
-
-            {/* Card Density Toggle */}
-            {viewMode === 'board' && (
-              <button
-                type="button"
-                onClick={toggleCardDensity}
-                className="h-8.5 px-2.5 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
-                title={`Toggle Card Density: Currently ${cardDensity === 'comfortable' ? 'Comfortable' : 'Compact'}`}
-              >
-                <AlignJustify size={13} className={cardDensity === 'compact' ? 'rotate-90 text-purple-600 dark:text-purple-400' : ''} />
-                <span className="hidden md:inline capitalize">{cardDensity}</span>
-              </button>
-            )}
 
             {/* Add Task Primary Button */}
             <button
@@ -2095,18 +2082,18 @@ export const TeamTodosView = () => {
                 setNewStatus('todo');
                 setShowCreateModal(true);
               }}
-              className="h-8.5 px-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
+              className="h-9 px-4 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
             >
-              <Plus size={14} />
-              <span className="whitespace-nowrap">New Task</span>
+              <Plus size={15} />
+              <span>New Task</span>
             </button>
           </div>
         </div>
 
-        {/* ROW 2: Quick Filter Pills + Filter Dropdowns + Swimlanes */}
-        <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800/60 w-full flex-wrap xl:flex-nowrap">
+        {/* ROW 2: Quick Filter Pills + Filter Dropdowns + Density & Swimlanes */}
+        <div className="flex items-center justify-between gap-3 pt-2.5 border-t border-slate-100 dark:border-zinc-800/60 w-full flex-wrap lg:flex-nowrap">
           {/* Quick Filters */}
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar py-0.5 text-xs shrink-0">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 text-xs shrink-0">
             {[
               { id: 'all', label: 'All', count: quickFilterCounts.all },
               { id: 'my', label: 'My Issues', count: quickFilterCounts.my },
@@ -2125,7 +2112,7 @@ export const TeamTodosView = () => {
                     sounds.playClick();
                     setQuickFilter(f.id);
                   }}
-                  className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 transition shrink-0 cursor-pointer text-xs ${
+                  className={`px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition shrink-0 cursor-pointer text-xs ${
                     isActive
                       ? 'bg-purple-600 text-white shadow-2xs'
                       : 'bg-slate-100 hover:bg-slate-200/70 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-400'
@@ -2146,13 +2133,13 @@ export const TeamTodosView = () => {
             })}
           </div>
 
-          {/* Right Filters & Swimlanes */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          {/* Right Filters, Density & Swimlanes */}
+          <div className="flex items-center gap-2 shrink-0">
             {/* Member Filter */}
             <select
               value={selectedMemberFilter}
               onChange={(e) => setSelectedMemberFilter(e.target.value)}
-              className="h-8 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-lg px-2 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer max-w-[130px] truncate"
+              className="h-9 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl px-3 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer max-w-[140px] truncate shadow-2xs"
             >
               <option value="all">Assignee: All</option>
               <option value="assigned_to_me">Assigned to Me</option>
@@ -2168,7 +2155,7 @@ export const TeamTodosView = () => {
             <select
               value={priorityFilter}
               onChange={(e) => setPriorityFilter(e.target.value)}
-              className="h-8 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-lg px-2 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer max-w-[120px] truncate"
+              className="h-9 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl px-3 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer max-w-[130px] truncate shadow-2xs"
             >
               <option value="all">Priority: All</option>
               <option value="urgent">Urgent</option>
@@ -2182,7 +2169,7 @@ export const TeamTodosView = () => {
               <select
                 value={labelFilter}
                 onChange={(e) => setLabelFilter(e.target.value)}
-                className="h-8 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-lg px-2 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer max-w-[110px] truncate"
+                className="h-9 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl px-3 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer max-w-[120px] truncate shadow-2xs"
               >
                 <option value="all">Tag: All</option>
                 {allLabels.map((lbl) => (
@@ -2193,12 +2180,25 @@ export const TeamTodosView = () => {
               </select>
             )}
 
+            {/* Card Density Toggle (In Row 2 with view options) */}
+            {viewMode === 'board' && (
+              <button
+                type="button"
+                onClick={toggleCardDensity}
+                className="h-9 px-3 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap shadow-2xs"
+                title={`Toggle Card Density: Currently ${cardDensity === 'comfortable' ? 'Comfortable' : 'Compact'}`}
+              >
+                <AlignJustify size={14} className={cardDensity === 'compact' ? 'rotate-90 text-purple-600 dark:text-purple-400' : ''} />
+                <span className="capitalize">{cardDensity}</span>
+              </button>
+            )}
+
             {/* Swimlanes (Board view only) */}
             {viewMode === 'board' && (
               <select
                 value={groupBy}
                 onChange={(e) => setGroupBy(e.target.value)}
-                className="h-8 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-lg px-2 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer max-w-[130px] truncate"
+                className="h-9 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl px-3 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer max-w-[140px] truncate shadow-2xs"
                 title="Group by Swimlanes"
               >
                 <option value="none">Swimlanes: None</option>
@@ -2213,10 +2213,10 @@ export const TeamTodosView = () => {
               <button
                 type="button"
                 onClick={() => setShowAddColumnModal(true)}
-                className="h-8 px-2.5 rounded-lg border border-dashed border-slate-300 dark:border-zinc-700 hover:border-purple-500 text-slate-600 dark:text-zinc-400 hover:text-purple-600 dark:hover:text-purple-400 text-xs font-bold transition cursor-pointer flex items-center gap-1"
+                className="h-9 px-3 rounded-xl border border-dashed border-slate-300 dark:border-zinc-700 hover:border-purple-500 text-slate-600 dark:text-zinc-400 hover:text-purple-600 dark:hover:text-purple-400 text-xs font-bold transition cursor-pointer flex items-center gap-1.5 shrink-0"
                 title="Add Custom Board Stage / Column"
               >
-                <Plus size={12} />
+                <Plus size={13} />
                 <span>Stage</span>
               </button>
             )}
