@@ -354,64 +354,107 @@ router.delete('/:teamId/members/:memberId', async (req, res) => {
 });
 
 // @route   GET /api/teams/:teamId/analytics
-// @desc    Team productivity velocity & task breakdown
-router.get('/:teamId/analytics', async (req, res) => {
-  try {
-    const teamId = req.params.teamId;
-    const team = await Team.findById(teamId);
-    if (!team) return res.status(404).json({ success: false, message: 'Team not found' });
+// @desc    Team productivity velocity & task breakdown (Cached 30s with lean parallel aggregation)
+router.get(
+  '/:teamId/analytics',
+  cacheRoute(30, (req) => `team_analytics:${req.params.teamId}`),
+  async (req, res) => {
+    try {
+      const teamId = req.params.teamId;
 
-    const tasks = await TeamTask.find({ team: teamId });
-    const total = tasks.length;
-    const completed = tasks.filter((t) => t.status === 'done').length;
-    const inProgress = tasks.filter((t) => t.status === 'in_progress').length;
-    const underReview = tasks.filter((t) => t.status === 'review').length;
-    const todo = tasks.filter((t) => t.status === 'todo').length;
+      // Parallel Lean Queries with minimal projections
+      const [team, tasks] = await Promise.all([
+        Team.findById(teamId, { name: 1, members: 1, customStatuses: 1 }).lean(),
+        TeamTask.find(
+          { team: teamId },
+          { status: 1, priority: 1, 'assignedTo.email': 1, 'assignedTo.name': 1, 'assignedTo.avatar': 1, storyPoints: 1, timeSpentMinutes: 1, deadline: 1, createdAt: 1, completedAt: 1 }
+        ).lean(),
+      ]);
 
-    // By priority
-    const urgent = tasks.filter((t) => t.priority === 'urgent').length;
-    const high = tasks.filter((t) => t.priority === 'high').length;
-    const medium = tasks.filter((t) => t.priority === 'medium').length;
-    const low = tasks.filter((t) => t.priority === 'low').length;
+      if (!team) return res.status(404).json({ success: false, message: 'Team not found' });
 
-    // By Member contribution
-    const memberStats = {};
-    team.members.forEach((m) => {
-      memberStats[m.email] = {
-        name: m.name || m.email,
-        email: m.email,
-        avatar: m.avatar,
-        role: m.role,
-        assigned: 0,
-        completed: 0,
-      };
-    });
+      const total = tasks.length;
+      const completed = tasks.filter((t) => t.status === 'done').length;
+      const inProgress = tasks.filter((t) => t.status === 'in_progress').length;
+      const underReview = tasks.filter((t) => t.status === 'review').length;
+      const todo = tasks.filter((t) => t.status === 'todo').length;
 
-    tasks.forEach((t) => {
-      const email = t.assignedTo?.email;
-      if (email && memberStats[email]) {
-        memberStats[email].assigned += 1;
-        if (t.status === 'done') {
-          memberStats[email].completed += 1;
+      // By priority
+      const urgent = tasks.filter((t) => t.priority === 'urgent').length;
+      const high = tasks.filter((t) => t.priority === 'high').length;
+      const medium = tasks.filter((t) => t.priority === 'medium').length;
+      const low = tasks.filter((t) => t.priority === 'low').length;
+
+      // Story points velocity metrics
+      const totalPoints = tasks.reduce((sum, t) => sum + (Number(t.storyPoints) || 0), 0);
+      const completedPoints = tasks
+        .filter((t) => t.status === 'done')
+        .reduce((sum, t) => sum + (Number(t.storyPoints) || 0), 0);
+      const pointsVelocityRate = totalPoints > 0 ? Math.round((completedPoints / totalPoints) * 100) : 100;
+
+      // Time logged metrics
+      const totalMinutesLogged = tasks.reduce((sum, t) => sum + (Number(t.timeSpentMinutes) || 0), 0);
+      const totalHoursLogged = (totalMinutesLogged / 60).toFixed(1);
+
+      // On-time delivery rate
+      const completedWithDeadline = tasks.filter((t) => t.status === 'done' && t.deadline);
+      const onTimeDeliveries = completedWithDeadline.filter((t) => {
+        const finished = t.completedAt ? new Date(t.completedAt) : new Date(t.updatedAt || Date.now());
+        return finished <= new Date(t.deadline);
+      }).length;
+      const onTimeRate = completedWithDeadline.length > 0
+        ? Math.round((onTimeDeliveries / completedWithDeadline.length) * 100)
+        : 100;
+
+      // By Member contribution
+      const memberStats = {};
+      (team.members || []).forEach((m) => {
+        memberStats[m.email] = {
+          name: m.name || m.email,
+          email: m.email,
+          avatar: m.avatar,
+          role: m.role || 'member',
+          assigned: 0,
+          completed: 0,
+          pointsCompleted: 0,
+          timeSpentMinutes: 0,
+        };
+      });
+
+      tasks.forEach((t) => {
+        const email = t.assignedTo?.email;
+        if (email && memberStats[email]) {
+          memberStats[email].assigned += 1;
+          if (t.timeSpentMinutes) memberStats[email].timeSpentMinutes += Number(t.timeSpentMinutes);
+          if (t.status === 'done') {
+            memberStats[email].completed += 1;
+            if (t.storyPoints) memberStats[email].pointsCompleted += Number(t.storyPoints);
+          }
         }
-      }
-    });
+      });
 
-    return res.json({
-      success: true,
-      data: {
-        totalTasks: total,
-        completedTasks: completed,
-        completionRate: total > 0 ? Math.round((completed / total) * 100) : 100,
-        statusBreakdown: { todo, inProgress, underReview, completed },
-        priorityBreakdown: { urgent, high, medium, low },
-        memberContributions: Object.values(memberStats),
-      },
-    });
-  } catch (err) {
-    return res.status(500).json({ success: false, message: 'Failed to calculate team analytics.' });
+      return res.json({
+        success: true,
+        data: {
+          totalTasks: total,
+          completedTasks: completed,
+          completionRate: total > 0 ? Math.round((completed / total) * 100) : 100,
+          pointsVelocityRate,
+          totalPoints,
+          completedPoints,
+          totalHoursLogged,
+          onTimeRate,
+          statusBreakdown: { todo, inProgress, underReview, completed },
+          priorityBreakdown: { urgent, high, medium, low },
+          memberContributions: Object.values(memberStats),
+        },
+      });
+    } catch (err) {
+      console.error('Error calculating team analytics:', err);
+      return res.status(500).json({ success: false, message: 'Failed to calculate team analytics.' });
+    }
   }
-});
+);
 
 // @route   GET /api/teams/:teamId/activities
 // @desc    Member activity tracking stream

@@ -172,6 +172,7 @@ export const invalidateTeamCache = async (teamId) => {
   if (!teamId) return;
   await invalidatePattern(`team:${teamId}`);
   await invalidatePattern(`team_tasks:${teamId}`);
+  await invalidatePattern(`team_analytics:${teamId}`);
 };
 
 /**

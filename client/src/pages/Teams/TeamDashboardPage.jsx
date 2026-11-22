@@ -30,6 +30,7 @@ import { useWorkspace } from '../../context/WorkspaceContext';
 import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { sounds } from '../../utils/audio';
+import { PageSkeleton } from '../../components/Common/PageSkeleton';
 
 export const TeamDashboardPage = () => {
   const { activeTeam, activeTeamId, switchWorkspace } = useWorkspace();
@@ -37,13 +38,24 @@ export const TeamDashboardPage = () => {
   const { toast } = useNotification();
   const navigate = useNavigate();
 
-  const [loading, setLoading] = useState(true);
-  const [teamStats, setTeamStats] = useState(null);
-  const [tasks, setTasks] = useState([]);
-  const [announcements, setAnnouncements] = useState([]);
-  const [activities, setActivities] = useState([]);
-  const [meetings, setMeetings] = useState([]);
-  const [userRole, setUserRole] = useState('Member');
+  // Instant SWR Cache for 0ms Perceived Team Dashboard Load
+  const [cachedData] = useState(() => {
+    if (!activeTeamId) return null;
+    try {
+      const saved = localStorage.getItem(`seyal_team_dash_${activeTeamId}`);
+      return saved ? JSON.parse(saved) : null;
+    } catch (e) {
+      return null;
+    }
+  });
+
+  const [loading, setLoading] = useState(() => !cachedData);
+  const [teamStats, setTeamStats] = useState(() => cachedData?.teamStats || null);
+  const [tasks, setTasks] = useState(() => cachedData?.tasks || []);
+  const [announcements, setAnnouncements] = useState(() => cachedData?.announcements || []);
+  const [activities, setActivities] = useState(() => cachedData?.activities || []);
+  const [meetings, setMeetings] = useState(() => cachedData?.meetings || []);
+  const [userRole, setUserRole] = useState(() => cachedData?.userRole || 'Member');
 
   // Quick Action Modals
   const [showTaskModal, setShowTaskModal] = useState(false);
@@ -80,7 +92,7 @@ export const TeamDashboardPage = () => {
     }
 
     try {
-      setLoading(true);
+      if (!cachedData) setLoading(true);
       const [teamRes, tasksRes, annRes, actRes, eventsRes] = await Promise.all([
         api.getTeam(activeTeamId),
         api.getTeamTasks(activeTeamId),
@@ -89,16 +101,37 @@ export const TeamDashboardPage = () => {
         api.getEvents({ teamId: activeTeamId }),
       ]);
 
-      if (teamRes.success) {
-        setTeamStats(teamRes.data.stats || {});
-        setUserRole(teamRes.data.userRole || 'Member');
-      }
-      setTasks(tasksRes.data || []);
-      setAnnouncements(annRes.data || []);
-      setActivities(actRes.data || []);
-      setMeetings(eventsRes.data || []);
+      const stats = teamRes.success ? (teamRes.data.stats || {}) : {};
+      const role = teamRes.success ? (teamRes.data.userRole || 'Member') : 'Member';
+      const taskList = tasksRes.data || [];
+      const annList = annRes.data || [];
+      const actList = actRes.data || [];
+      const meetList = eventsRes.data || [];
+
+      setTeamStats(stats);
+      setUserRole(role);
+      setTasks(taskList);
+      setAnnouncements(annList);
+      setActivities(actList);
+      setMeetings(meetList);
+
+      try {
+        localStorage.setItem(
+          `seyal_team_dash_${activeTeamId}`,
+          JSON.stringify({
+            teamStats: stats,
+            userRole: role,
+            tasks: taskList,
+            announcements: annList,
+            activities: actList,
+            meetings: meetList,
+          })
+        );
+      } catch (e) {}
     } catch (err) {
-      toast('Failed to load team dashboard', 'error');
+      if (!cachedData) {
+        toast('Failed to load team dashboard', 'error');
+      }
     } finally {
       setLoading(false);
     }
@@ -229,6 +262,10 @@ export const TeamDashboardPage = () => {
         </Link>
       </div>
     );
+  }
+
+  if (loading && !cachedData) {
+    return <PageSkeleton type="dashboard" showTips={true} />;
   }
 
   const inFlightTasks = tasks.filter((t) => t.status !== 'done');

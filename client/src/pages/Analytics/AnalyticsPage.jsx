@@ -16,30 +16,57 @@ import { useNotification } from '../../context/NotificationContext';
 import { sounds } from '../../utils/audio';
 import { WeeklyWrapModal } from '../../components/Dashboard/WeeklyWrapModal';
 
+import { PageSkeleton } from '../../components/Common/PageSkeleton';
+
 export const AnalyticsPage = () => {
   const { user } = useAuth();
   const { toast } = useNotification();
-  const [analytics, setAnalytics] = useState(null);
-  const [loading, setLoading] = useState(true);
+
+  // Instant SWR Cache Initialization
+  const [analytics, setAnalytics] = useState(() => {
+    try {
+      const cached = localStorage.getItem('seyal_personal_analytics');
+      return cached ? JSON.parse(cached) : null;
+    } catch (e) {
+      return null;
+    }
+  });
+
+  const [loading, setLoading] = useState(() => {
+    try {
+      return !localStorage.getItem('seyal_personal_analytics');
+    } catch (e) {
+      return true;
+    }
+  });
+
+  const [isRevalidating, setIsRevalidating] = useState(false);
   const [showWeeklyWrap, setShowWeeklyWrap] = useState(false);
 
   useEffect(() => {
+    setIsRevalidating(true);
     api.getAnalytics()
       .then((res) => {
-        setAnalytics(res.data);
+        if (res?.data) {
+          setAnalytics(res.data);
+          try {
+            localStorage.setItem('seyal_personal_analytics', JSON.stringify(res.data));
+          } catch (e) {}
+        }
       })
       .catch((err) => {
-        toast('Failed to load analytics', 'error');
+        if (!analytics) {
+          toast('Failed to load analytics', 'error');
+        }
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        setLoading(false);
+        setIsRevalidating(false);
+      });
   }, []);
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
+  if (loading && !analytics) {
+    return <PageSkeleton type="analytics" showTips={true} />;
   }
 
   const score = analytics?.score || 80;
@@ -81,8 +108,8 @@ export const AnalyticsPage = () => {
           </button>
 
           <span className="px-3 py-2 rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40 text-xs font-semibold flex items-center gap-1.5">
-            <Zap size={14} />
-            <span>Active Tracking</span>
+            <span className={`w-2 h-2 rounded-full ${isRevalidating ? 'bg-indigo-500 animate-ping' : 'bg-emerald-500'}`} />
+            <span>{isRevalidating ? 'Syncing...' : 'Active Tracking'}</span>
           </span>
         </div>
       </div>

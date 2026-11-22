@@ -33,6 +33,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotification } from '../../context/NotificationContext';
 import { sounds } from '../../utils/audio';
 import { WeeklyWrapModal } from '../../components/Dashboard/WeeklyWrapModal';
+import { PageSkeleton } from '../../components/Common/PageSkeleton';
 
 const AWS_DEFAULT_WIDGETS = [
   { id: 'metrics', title: 'Productivity Summary', width: 'full', visible: true },
@@ -49,13 +50,23 @@ export const DashboardPage = () => {
   const { toast } = useNotification();
   const navigate = useNavigate();
 
-  const [loading, setLoading] = useState(true);
-  const [todos, setTodos] = useState([]);
-  const [habits, setHabits] = useState([]);
-  const [reminders, setReminders] = useState([]);
-  const [alarms, setAlarms] = useState([]);
-  const [events, setEvents] = useState([]);
-  const [analytics, setAnalytics] = useState(null);
+  // Instant SWR Cache for 0ms Perceived Dashboard Load
+  const [cachedSnapshot] = useState(() => {
+    try {
+      const saved = localStorage.getItem('seyal_dashboard_snapshot');
+      return saved ? JSON.parse(saved) : null;
+    } catch (e) {
+      return null;
+    }
+  });
+
+  const [loading, setLoading] = useState(() => !cachedSnapshot);
+  const [todos, setTodos] = useState(() => cachedSnapshot?.todos || []);
+  const [habits, setHabits] = useState(() => cachedSnapshot?.habits || []);
+  const [reminders, setReminders] = useState(() => cachedSnapshot?.reminders || []);
+  const [alarms, setAlarms] = useState(() => cachedSnapshot?.alarms || []);
+  const [events, setEvents] = useState(() => cachedSnapshot?.events || []);
+  const [analytics, setAnalytics] = useState(() => cachedSnapshot?.analytics || null);
 
   // AWS Dashboard Layout & Drag-and-Drop state
   const [isEditingLayout, setIsEditingLayout] = useState(false);
@@ -104,12 +115,23 @@ export const DashboardPage = () => {
         api.getEvents().catch(() => ({ data: [] })),
       ]);
 
-      setTodos(todosRes?.data || []);
-      setHabits(habitsRes?.data || []);
-      setReminders(remindersRes?.data || []);
-      setAlarms(alarmsRes?.data || []);
-      setAnalytics(analyticsRes?.data || null);
-      setEvents(eventsRes?.data || []);
+      const snap = {
+        todos: todosRes?.data || [],
+        habits: habitsRes?.data || [],
+        reminders: remindersRes?.data || [],
+        alarms: alarmsRes?.data || [],
+        analytics: analyticsRes?.data || null,
+        events: eventsRes?.data || [],
+      };
+      setTodos(snap.todos);
+      setHabits(snap.habits);
+      setReminders(snap.reminders);
+      setAlarms(snap.alarms);
+      setAnalytics(snap.analytics);
+      setEvents(snap.events);
+      try {
+        localStorage.setItem('seyal_dashboard_snapshot', JSON.stringify(snap));
+      } catch (e) {}
     } catch (err) {
       console.error('Failed to load dashboard:', err);
     } finally {
@@ -597,6 +619,10 @@ export const DashboardPage = () => {
 
   const visibleWidgets = widgets.filter((w) => w.visible);
   const gridWidgets = visibleWidgets.filter((w) => w.id !== 'metrics');
+
+  if (loading && !cachedSnapshot) {
+    return <PageSkeleton type="dashboard" showTips={true} />;
+  }
 
   return (
     <div className="space-y-6">
