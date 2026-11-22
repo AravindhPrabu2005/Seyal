@@ -1,6 +1,7 @@
 import express from 'express';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
+import mongoose from 'mongoose';
 import { noteStore, userStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
 import { cacheRoute } from '../services/cacheService.js';
@@ -194,9 +195,13 @@ router.get('/', async (req, res) => {
 
     let allNotes = [];
     if (isMongoActive && Note) {
+      const userTeamIdStrings = userTeams.map((t) => t._id.toString());
       let query = {};
       if (space === 'team') {
         if (teamId) {
+          if (!userTeamIdStrings.includes(teamId.toString())) {
+            return res.status(403).json({ success: false, message: 'Access denied: You are not a member of this team.' });
+          }
           query = { team: teamId };
         } else {
           query = { team: { $in: userTeamIds } };
@@ -211,6 +216,9 @@ router.get('/', async (req, res) => {
           ],
         };
       } else if (teamId) {
+        if (!userTeamIdStrings.includes(teamId.toString())) {
+          return res.status(403).json({ success: false, message: 'Access denied: You are not a member of this team.' });
+        }
         query = { team: teamId };
       } else {
         // Return both personal and team notes if space not specified
@@ -282,6 +290,25 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     const { title, content, icon, cover, folder, category, color, isPinned, tags, teamId } = req.body;
+
+    if (teamId) {
+      if (!mongoose.Types.ObjectId.isValid(teamId)) {
+        return res.status(400).json({ success: false, message: 'Invalid team ID format.' });
+      }
+      const userEmail = (req.user?.email || '').toLowerCase().trim();
+      const team = await Team.findById(teamId);
+      if (!team) {
+        return res.status(404).json({ success: false, message: 'Team workspace not found.' });
+      }
+      const isMember =
+        team.owner?.toString() === req.userId ||
+        (team.members || []).some(
+          (m) => (m.user && m.user.toString() === req.userId) || m.email === userEmail
+        );
+      if (!isMember) {
+        return res.status(403).json({ success: false, message: 'Access denied: You are not a member of this team workspace.' });
+      }
+    }
 
     const note = await noteStore.create({
       userId: req.userId,

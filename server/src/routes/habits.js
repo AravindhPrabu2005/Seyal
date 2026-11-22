@@ -8,9 +8,13 @@ router.use(requireAuth);
 
 // Helper to calculate streaks from completedDates array
 const calculateStreaks = (completedDates = []) => {
-  if (!completedDates.length) return { streak: 0, bestStreak: 0 };
+  if (!Array.isArray(completedDates) || !completedDates.length) return { streak: 0, bestStreak: 0 };
 
-  const sorted = Array.from(new Set(completedDates)).sort();
+  const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+  const validDates = completedDates.filter((d) => typeof d === 'string' && DATE_REGEX.test(d));
+  if (!validDates.length) return { streak: 0, bestStreak: 0 };
+
+  const sorted = Array.from(new Set(validDates)).sort();
   let currentStreak = 0;
   let bestStreak = 0;
   let running = 0;

@@ -105,8 +105,14 @@ export class CollectionStore {
   }
 
   async findById(id, projection = null) {
+    if (!id) return null;
     if (isMongoActive && this.Model) {
-      return await this.Model.findById(id, projection).lean();
+      if (!mongoose.Types.ObjectId.isValid(id)) return null;
+      try {
+        return await this.Model.findById(id, projection).lean();
+      } catch {
+        return null;
+      }
     }
     const items = memoryData[this.name] || [];
     return items.find((item) => item._id === id || item._id?.toString() === id?.toString()) || null;
@@ -130,8 +136,14 @@ export class CollectionStore {
   }
 
   async findByIdAndUpdate(id, updates, options = { new: true }) {
+    if (!id) return null;
     if (isMongoActive && this.Model) {
-      return await this.Model.findByIdAndUpdate(id, updates, { ...options, lean: true });
+      if (!mongoose.Types.ObjectId.isValid(id)) return null;
+      try {
+        return await this.Model.findByIdAndUpdate(id, updates, { ...options, lean: true });
+      } catch {
+        return null;
+      }
     }
     const items = memoryData[this.name] || [];
     const index = items.findIndex((i) => i._id === id || i._id?.toString() === id?.toString());
@@ -149,8 +161,14 @@ export class CollectionStore {
   }
 
   async findByIdAndDelete(id) {
+    if (!id) return null;
     if (isMongoActive && this.Model) {
-      return await this.Model.findByIdAndDelete(id).lean();
+      if (!mongoose.Types.ObjectId.isValid(id)) return null;
+      try {
+        return await this.Model.findByIdAndDelete(id).lean();
+      } catch {
+        return null;
+      }
     }
     const items = memoryData[this.name] || [];
     const index = items.findIndex((i) => i._id === id || i._id?.toString() === id?.toString());

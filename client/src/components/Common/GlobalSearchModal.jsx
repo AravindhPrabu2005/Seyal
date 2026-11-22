@@ -671,33 +671,6 @@ export const GlobalSearchModal = ({ isOpen, onClose }) => {
           });
         }
       });
-
-      // 3C. Team Milestones & Releases
-      milestones.forEach((m) => {
-        const score = getMatchScore(m.title, (m.description || '').toLowerCase());
-        if (score > 0) {
-          const teamId = m.team?._id || m.team;
-          const teamName = m.team?.name || 'Team Workspace';
-          const readableStatus = (m.status || 'in_progress').replace('_', ' ').toUpperCase();
-          items.push({
-            score: score + 5,
-            id: `milestone-${m._id}`,
-            entityId: m._id,
-            type: 'milestone',
-            title: m.title,
-            subtitle: m.description ? m.description.slice(0, 95) : `${teamName} • Project Milestone • ${readableStatus}`,
-            icon: Target,
-            badge: `${teamName} • ${readableStatus}`,
-            badgeColor: 'bg-purple-100 text-purple-800 dark:bg-purple-950/80 dark:text-purple-300 border-purple-200 dark:border-purple-800',
-            date: m.targetDate ? new Date(m.targetDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : null,
-            data: m,
-            run: () => {
-              if (teamId) switchWorkspace('team', teamId);
-              navigate(`/todos?view=milestones`);
-            },
-          });
-        }
-      });
     }
 
     // 3. TODOS & TEAM TASKS

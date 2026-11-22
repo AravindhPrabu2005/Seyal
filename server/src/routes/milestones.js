@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import { milestoneStore } from '../services/storeService.js';
 import TeamTask from '../models/TeamTask.js';
 import Team from '../models/Team.js';
@@ -8,6 +9,36 @@ import { notifyTeamMembers } from '../services/notificationService.js';
 
 const router = express.Router({ mergeParams: true });
 router.use(requireAuth);
+
+// Middleware: Strictly verify team membership for milestone access
+const checkMilestoneTeamAccess = async (req, res, next) => {
+  const teamId = req.params.teamId;
+  if (!teamId) return next();
+
+  if (!mongoose.Types.ObjectId.isValid(teamId)) {
+    return res.status(400).json({ success: false, message: 'Invalid team workspace ID format.' });
+  }
+
+  const userEmail = (req.user?.email || '').toLowerCase().trim();
+  const team = await Team.findById(teamId);
+  if (!team) {
+    return res.status(404).json({ success: false, message: 'Team workspace not found.' });
+  }
+
+  const isOwner = team.owner?.toString() === req.userId;
+  const isMember = (team.members || []).some(
+    (m) => (m.user && m.user.toString() === req.userId) || m.email === userEmail
+  );
+
+  if (!isOwner && !isMember) {
+    return res.status(403).json({ success: false, message: 'Access denied: You are not a member of this team workspace.' });
+  }
+
+  req.currentTeam = team;
+  next();
+};
+
+router.use(checkMilestoneTeamAccess);
 
 // Helper to calculate progress for milestones
 const attachMilestoneStats = async (milestones, teamId) => {

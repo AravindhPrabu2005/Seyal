@@ -1,4 +1,5 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import TeamTask from '../models/TeamTask.js';
 import Team from '../models/Team.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -19,6 +20,73 @@ export const generateTeamPrefix = (teamName) => {
   }
   const clean = teamName.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
   return clean.slice(0, 3) || 'TSK';
+};
+
+// Middleware: Strictly verify team workspace exists and current user is an active member or owner
+export const checkTeamMembership = async (req, res, next) => {
+  const { teamId } = req.params;
+  if (!teamId) return next();
+
+  if (!mongoose.Types.ObjectId.isValid(teamId)) {
+    return res.status(400).json({ success: false, message: 'Invalid team workspace ID format.' });
+  }
+
+  const userEmail = (req.user?.email || '').toLowerCase().trim();
+  const team = await Team.findById(teamId);
+  if (!team) {
+    return res.status(404).json({ success: false, message: 'Team workspace not found.' });
+  }
+
+  const isOwner = team.owner?.toString() === req.userId;
+  const isMember = (team.members || []).some(
+    (m) => (m.user && m.user.toString() === req.userId) || m.email === userEmail
+  );
+
+  if (!isOwner && !isMember) {
+    return res.status(403).json({ success: false, message: 'Access denied: You are not a member of this team workspace.' });
+  }
+
+  req.currentTeam = team;
+  next();
+};
+
+// Helper: Circular task dependency detection (Graph DFS/BFS to prevent deadlock cycles)
+export const hasCircularDependency = async (taskId, candidateBlockedBy = []) => {
+  if (!candidateBlockedBy || candidateBlockedBy.length === 0) return false;
+  const targetIdStr = taskId.toString();
+
+  // Direct self-dependency check
+  if (candidateBlockedBy.some((b) => b.taskId && b.taskId.toString() === targetIdStr)) {
+    return true;
+  }
+
+  // BFS to check transitive dependencies across existing tasks
+  const visited = new Set();
+  const queue = candidateBlockedBy.map((b) => b.taskId?.toString()).filter(Boolean);
+
+  while (queue.length > 0) {
+    const currentDepId = queue.shift();
+    if (currentDepId === targetIdStr) return true;
+    if (visited.has(currentDepId)) continue;
+    visited.add(currentDepId);
+
+    if (mongoose.Types.ObjectId.isValid(currentDepId)) {
+      const depTask = await TeamTask.findById(currentDepId).select('blockedBy').lean();
+      if (depTask && Array.isArray(depTask.blockedBy)) {
+        for (const parent of depTask.blockedBy) {
+          if (parent.taskId) {
+            const parentIdStr = parent.taskId.toString();
+            if (parentIdStr === targetIdStr) return true;
+            if (!visited.has(parentIdStr)) {
+              queue.push(parentIdStr);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return false;
 };
 
 // @route   GET /api/teams/tasks/all
@@ -67,7 +135,7 @@ router.get('/tasks/all', async (req, res) => {
 
 // @route   GET /api/teams/:teamId/tasks
 // @desc    Get all tasks for a specific team workspace
-router.get('/:teamId/tasks', async (req, res) => {
+router.get('/:teamId/tasks', checkTeamMembership, async (req, res) => {
   try {
     const { status, priority, assignee, sprintStatus, issueType } = req.query;
     const query = { team: req.params.teamId };
@@ -78,7 +146,7 @@ router.get('/:teamId/tasks', async (req, res) => {
     if (issueType) query.issueType = issueType;
     if (assignee) query['assignedTo.email'] = assignee.toLowerCase();
 
-    const team = await Team.findById(req.params.teamId).select('name');
+    const team = req.currentTeam || (await Team.findById(req.params.teamId).select('name'));
     const prefix = generateTeamPrefix(team?.name);
 
     const tasks = await TeamTask.find(query).sort({ deadline: 1, createdAt: 1 }).lean();
@@ -101,7 +169,7 @@ router.get('/:teamId/tasks', async (req, res) => {
 
 // @route   POST /api/teams/:teamId/tasks
 // @desc    Create and assign task to team member
-router.post('/:teamId/tasks', async (req, res) => {
+router.post('/:teamId/tasks', checkTeamMembership, async (req, res) => {
   try {
     const {
       title,
@@ -129,7 +197,7 @@ router.post('/:teamId/tasks', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Task title is required.' });
     }
 
-    const team = await Team.findById(req.params.teamId);
+    const team = req.currentTeam || (await Team.findById(req.params.teamId));
     if (!team) return res.status(404).json({ success: false, message: 'Team not found' });
 
     let assigneeData = {
@@ -172,7 +240,7 @@ router.post('/:teamId/tasks', async (req, res) => {
       milestone: milestone || null,
       milestoneTitle: milestoneTitle?.trim() || '',
       recurring: recurring || { isRecurring: false },
-      blockedBy: blockedBy || [],
+      blockedBy: Array.isArray(blockedBy) ? blockedBy : [],
       status: status || 'todo',
       priority: ['low', 'medium', 'high', 'urgent'].includes(priority) ? priority : 'medium',
       deadline: targetDeadline ? new Date(targetDeadline) : null,
@@ -221,8 +289,12 @@ router.post('/:teamId/tasks', async (req, res) => {
 
 // @route   PUT /api/teams/:teamId/tasks/:taskId
 // @desc    Update task details (status, assignee, priority, deadline, attachments, subtasks, labels, linkedNotes, issueType, storyPoints, sprintStatus, blockedBy)
-router.put('/:teamId/tasks/:taskId', async (req, res) => {
+router.put('/:teamId/tasks/:taskId', checkTeamMembership, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.taskId)) {
+      return res.status(400).json({ success: false, message: 'Invalid task ID format.' });
+    }
+
     const {
       title,
       description,
@@ -268,7 +340,20 @@ router.put('/:teamId/tasks/:taskId', async (req, res) => {
     if (milestone !== undefined) task.milestone = milestone || null;
     if (milestoneTitle !== undefined) task.milestoneTitle = milestoneTitle.trim();
     if (recurring !== undefined) task.recurring = recurring;
-    if (blockedBy !== undefined) task.blockedBy = blockedBy;
+    
+    // Circular Dependency Validation
+    if (blockedBy !== undefined) {
+      if (Array.isArray(blockedBy) && blockedBy.length > 0) {
+        const hasCycle = await hasCircularDependency(req.params.taskId, blockedBy);
+        if (hasCycle) {
+          return res.status(400).json({
+            success: false,
+            message: 'Circular dependency detected: Cannot add a task dependency that directly or indirectly depends on this task.',
+          });
+        }
+      }
+      task.blockedBy = Array.isArray(blockedBy) ? blockedBy : [];
+    }
 
     if (status && status !== task.status) {
       task.status = status;
@@ -315,7 +400,7 @@ router.put('/:teamId/tasks/:taskId', async (req, res) => {
 
     await task.save();
 
-    // Log completion if changed to done and notify blocked tasks
+    // Log completion if changed to done and automatically unblock dependent tasks
     if (status === 'done' && previousStatus !== 'done') {
       await logActivity({
         teamId: task.team,
@@ -325,7 +410,23 @@ router.put('/:teamId/tasks/:taskId', async (req, res) => {
         targetTitle: task.title,
       });
 
-      // Notify users blocked by this task
+      // Automatically unblock tasks that were blocked by this completed task
+      await TeamTask.updateMany(
+        { team: task.team, 'blockedBy.taskId': task._id },
+        {
+          $pull: { blockedBy: { taskId: task._id } },
+          $push: {
+            activityLog: {
+              action: 'auto_unblocked',
+              user: 'Seyal Automation',
+              details: `Automatically unblocked: blocker task [${task.ticketKey}] "${task.title}" was completed.`,
+              timestamp: new Date(),
+            },
+          },
+        }
+      ).catch(() => {});
+
+      // Notify users unblocked by this task
       TeamTask.find({ team: task.team, 'blockedBy.taskId': task._id }).then((blockedTasks) => {
         for (const bt of blockedTasks) {
           if (bt.assignedTo?.user && bt.assignedTo.user.toString() !== req.userId) {
@@ -403,8 +504,12 @@ router.put('/:teamId/tasks/:taskId', async (req, res) => {
 
 // @route   POST /api/teams/:teamId/tasks/:taskId/log-time
 // @desc    Log focus session time to a task
-router.post('/:teamId/tasks/:taskId/log-time', async (req, res) => {
+router.post('/:teamId/tasks/:taskId/log-time', checkTeamMembership, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.taskId)) {
+      return res.status(400).json({ success: false, message: 'Invalid task ID format.' });
+    }
+
     const { minutes } = req.body;
     const mins = Math.max(1, Number(minutes) || 0);
 
@@ -429,8 +534,12 @@ router.post('/:teamId/tasks/:taskId/log-time', async (req, res) => {
 
 // @route   POST /api/teams/:teamId/tasks/:taskId/link-note
 // @desc    Link a team note / spec to a task
-router.post('/:teamId/tasks/:taskId/link-note', async (req, res) => {
+router.post('/:teamId/tasks/:taskId/link-note', checkTeamMembership, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.taskId)) {
+      return res.status(400).json({ success: false, message: 'Invalid task ID format.' });
+    }
+
     const { noteId, title } = req.body;
     if (!noteId) return res.status(400).json({ success: false, message: 'noteId is required' });
 
@@ -461,8 +570,12 @@ router.post('/:teamId/tasks/:taskId/link-note', async (req, res) => {
 
 // @route   DELETE /api/teams/:teamId/tasks/:taskId
 // @desc    Delete a task
-router.delete('/:teamId/tasks/:taskId', async (req, res) => {
+router.delete('/:teamId/tasks/:taskId', checkTeamMembership, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.taskId)) {
+      return res.status(400).json({ success: false, message: 'Invalid task ID format.' });
+    }
+
     const task = await TeamTask.findOneAndDelete({ _id: req.params.taskId, team: req.params.teamId });
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
 
@@ -482,8 +595,12 @@ router.delete('/:teamId/tasks/:taskId', async (req, res) => {
 
 // @route   POST /api/teams/:teamId/tasks/:taskId/comments
 // @desc    Add discussion comment to task
-router.post('/:teamId/tasks/:taskId/comments', async (req, res) => {
+router.post('/:teamId/tasks/:taskId/comments', checkTeamMembership, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.taskId)) {
+      return res.status(400).json({ success: false, message: 'Invalid task ID format.' });
+    }
+
     const { content } = req.body;
     if (!content || !content.trim()) {
       return res.status(400).json({ success: false, message: 'Comment content cannot be empty.' });
@@ -555,8 +672,12 @@ router.post('/:teamId/tasks/:taskId/comments', async (req, res) => {
 
 // @route   DELETE /api/teams/:teamId/tasks/:taskId/comments/:commentId
 // @desc    Delete comment
-router.delete('/:teamId/tasks/:taskId/comments/:commentId', async (req, res) => {
+router.delete('/:teamId/tasks/:taskId/comments/:commentId', checkTeamMembership, async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.taskId)) {
+      return res.status(400).json({ success: false, message: 'Invalid task ID format.' });
+    }
+
     const task = await TeamTask.findOne({ _id: req.params.taskId, team: req.params.teamId });
     if (!task) return res.status(404).json({ success: false, message: 'Task not found' });
 

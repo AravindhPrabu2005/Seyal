@@ -283,14 +283,20 @@ app.post('/api/user/restore-data', requireAuth, async (req, res) => {
   }
 });
 
+// Catch-all 404 for unmatched API routes
+app.all('/api/*', (req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `API endpoint not found: ${req.method} ${req.originalUrl}`,
+  });
+});
+
 // Serve frontend dist if available
 const clientDist = path.resolve(__dirname, '../../client/dist');
 if (fs.existsSync(clientDist)) {
   app.use(express.static(clientDist));
   app.get('*', (req, res) => {
-    if (!req.path.startsWith('/api/')) {
-      res.sendFile(path.join(clientDist, 'index.html'));
-    }
+    res.sendFile(path.join(clientDist, 'index.html'));
   });
 }
 
