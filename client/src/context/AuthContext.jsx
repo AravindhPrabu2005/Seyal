@@ -118,8 +118,8 @@ export const AuthProvider = ({ children }) => {
     return res;
   };
 
-  const updatePlan = async (plan) => {
-    const res = await api.updatePlan(plan);
+  const updatePlan = async (plan, options = {}) => {
+    const res = await api.updatePlan(plan, options);
     if (res.success && res.user) {
       setUser(res.user);
       try {

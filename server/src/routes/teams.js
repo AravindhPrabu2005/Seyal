@@ -34,10 +34,15 @@ export const logActivity = async ({ teamId, orgId, actor, action, details, targe
 router.get('/', async (req, res) => {
   try {
     const teams = await Team.find({
-      $or: [
-        { owner: req.userId },
-        { 'members.user': req.userId },
-        { 'members.email': req.user.email.toLowerCase() },
+      $and: [
+        { isArchived: { $ne: true } },
+        {
+          $or: [
+            { owner: req.userId },
+            { 'members.user': req.userId },
+            { 'members.email': req.user.email.toLowerCase() },
+          ],
+        },
       ],
     }).sort({ updatedAt: -1 });
 

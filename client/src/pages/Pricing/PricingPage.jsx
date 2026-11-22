@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Check,
@@ -6,6 +6,7 @@ import {
   Sparkles,
   ArrowRight,
   Shield,
+  ShieldAlert,
   Users,
   Building2,
   User,
@@ -24,8 +25,10 @@ import {
   Sun,
   Moon,
   Info,
+  Archive,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { useNotification } from '../../context/NotificationContext';
 import { useTheme } from '../../context/ThemeContext';
 import { Logo } from '../../components/Common/Logo';
@@ -33,6 +36,7 @@ import { sounds } from '../../utils/audio';
 
 export const PricingPage = () => {
   const { user, isAuthenticated, updatePlan } = useAuth();
+  const { teams, activeTeam, refreshTeams, refreshOrgs, switchWorkspace } = useWorkspace();
   const { toast } = useNotification();
   const { isDark, toggleTheme } = useTheme();
   const navigate = useNavigate();
@@ -41,6 +45,7 @@ export const PricingPage = () => {
   const [billingAudience, setBillingAudience] = useState('all'); // 'all' | 'personal' | 'business'
   const [switchingTo, setSwitchingTo] = useState(null);
   const [confirmModal, setConfirmModal] = useState(null);
+  const [selectedKeepTeamId, setSelectedKeepTeamId] = useState(null);
   const [expandedFaq, setExpandedFaq] = useState(0);
 
   // Close modal on Escape
@@ -68,6 +73,11 @@ export const PricingPage = () => {
       return;
     }
 
+    // Default keepTeamId if downgrading enterprise -> team
+    if (currentPlan === 'enterprise' && planKey === 'team' && teams && teams.length > 0) {
+      setSelectedKeepTeamId(activeTeam?._id || teams[0]._id);
+    }
+
     // Open confirmation modal
     setConfirmModal(planKey);
   };
@@ -76,9 +86,32 @@ export const PricingPage = () => {
     if (!confirmModal) return;
     setSwitchingTo(confirmModal);
     try {
-      const res = await updatePlan(confirmModal);
+      const options = {};
+      if (currentPlan === 'enterprise' && confirmModal === 'team' && selectedKeepTeamId) {
+        options.keepTeamId = selectedKeepTeamId;
+      }
+      const res = await updatePlan(confirmModal, options);
       sounds.playSuccess();
       toast(res.message || `Switched to ${confirmModal.toUpperCase()} Plan! 🎉`, 'success');
+
+      // Refresh workspaces to reflect the updated team / org linking
+      await Promise.all([
+        refreshTeams ? refreshTeams() : Promise.resolve(),
+        refreshOrgs ? refreshOrgs() : Promise.resolve(),
+      ]);
+
+      // Route smoothly to the corresponding home
+      if (confirmModal === 'enterprise') {
+        if (switchWorkspace) switchWorkspace('enterprise');
+        navigate('/enterprise/dashboard');
+      } else if (confirmModal === 'team') {
+        const teamIdToActivate = selectedKeepTeamId || activeTeam?._id;
+        if (switchWorkspace) switchWorkspace('team', teamIdToActivate);
+        navigate('/team/dashboard');
+      } else {
+        if (switchWorkspace) switchWorkspace('personal');
+        navigate('/dashboard');
+      }
     } catch (err) {
       toast(err.message || 'Failed to switch plan', 'error');
     } finally {
@@ -260,8 +293,8 @@ export const PricingPage = () => {
       a: 'The Team Plan is designed for a single team workspace (assigning tasks, team notes, and announcements for one team). The Enterprise Plan is built for organizations managing multiple distinct teams (e.g. Engineering, Product, Marketing) with a centralized organization dashboard, cross-team productivity comparisons, and member transfers between squads.',
     },
     {
-      q: 'Can I switch or upgrade between plans at any time?',
-      a: 'Yes, absolutely. You can change your plan anytime directly from this Pricing page or within your Profile Settings. All your data and personal workspaces persist seamlessly across plan switches.',
+      q: 'Can I switch between Team and Enterprise plans?',
+      a: 'Yes, seamlessly with zero data lost! When upgrading from Team to Enterprise, your existing team workspace instantly becomes the founding squad of your new Enterprise Organization Hub. When switching from Enterprise to Team, you simply select which single team workspace to keep active—your other teams are safely preserved in archive and will automatically restore if you ever switch back to Enterprise.',
     },
     {
       q: 'Can I invite members with different permission roles on the Team Plan?',
@@ -631,61 +664,177 @@ export const PricingPage = () => {
       </section>
 
       {/* 7. PLAN CONFIRMATION SWITCH MODAL */}
-      {confirmModal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-md animate-fadeIn"
-          onClick={() => setConfirmModal(null)}
-        >
+      {confirmModal && (() => {
+        const isUpgradeToEnterprise = currentPlan === 'team' && confirmModal === 'enterprise';
+        const isEnterpriseToTeam = currentPlan === 'enterprise' && confirmModal === 'team';
+        const hasMultipleTeams = teams && teams.length > 1;
+
+        return (
           <div
-            className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5 text-center"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 dark:bg-black/80 backdrop-blur-md animate-fadeIn"
+            onClick={() => setConfirmModal(null)}
           >
-            <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
-              <Sparkles size={24} />
-            </div>
-
-            <div>
-              <h3 className="text-xl font-black text-slate-900 dark:text-white">
-                Switch to {confirmModal === 'enterprise' ? 'Enterprise Plan' : confirmModal === 'team' ? 'Team Plan' : 'Individual Plan'}?
-              </h3>
-              <p className="text-xs text-slate-600 dark:text-zinc-400 mt-2 leading-relaxed">
-                {confirmModal === 'enterprise'
-                  ? 'Unlock multi-team management, centralized organization dashboards, and cross-team analytics. Your private personal workspace remains strictly isolated.'
-                  : confirmModal === 'team'
-                  ? 'Unlock team workspace collaboration, task assignments, shared notes, and team dashboard. Your private personal workspace remains confidential.'
-                  : 'Return to the solo individual productivity plan with private focus tools.'}
-              </p>
-            </div>
-
-            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-zinc-300">
-              <span>Beta Price</span>
-              <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">₹0 / Free of Cost</span>
-            </div>
-
-            <div className="flex items-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setConfirmModal(null)}
-                className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 transition"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmPlanSwitch}
-                disabled={!!switchingTo}
-                className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white shadow-sm transition flex items-center justify-center gap-2"
-              >
-                {switchingTo ? (
-                  <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+            <div
+              className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl space-y-4 text-center max-h-[90vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header Icon */}
+              <div className="flex justify-center">
+                {isUpgradeToEnterprise ? (
+                  <div className="w-13 h-13 rounded-2xl bg-purple-50 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shadow-xs">
+                    <Building2 size={26} />
+                  </div>
+                ) : isEnterpriseToTeam && hasMultipleTeams ? (
+                  <div className="w-13 h-13 rounded-2xl bg-amber-50 dark:bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shadow-xs">
+                    <ShieldAlert size={26} />
+                  </div>
+                ) : confirmModal === 'team' ? (
+                  <div className="w-13 h-13 rounded-2xl bg-indigo-50 dark:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 flex items-center justify-center shadow-xs">
+                    <Users size={26} />
+                  </div>
+                ) : confirmModal === 'enterprise' ? (
+                  <div className="w-13 h-13 rounded-2xl bg-purple-50 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 flex items-center justify-center shadow-xs">
+                    <Sparkles size={26} />
+                  </div>
                 ) : (
-                  <span>Confirm Switch</span>
+                  <div className="w-13 h-13 rounded-2xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 flex items-center justify-center shadow-xs">
+                    <User size={26} />
+                  </div>
                 )}
-              </button>
+              </div>
+
+              {/* Title & Core Description */}
+              <div>
+                <h3 className="text-xl font-black text-slate-900 dark:text-white">
+                  {isUpgradeToEnterprise
+                    ? 'Upgrade to Enterprise Plan'
+                    : isEnterpriseToTeam && hasMultipleTeams
+                    ? 'Consolidate to Team Plan'
+                    : `Switch to ${confirmModal === 'enterprise' ? 'Enterprise' : confirmModal === 'team' ? 'Team' : 'Individual'} Plan?`}
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-zinc-400 mt-1.5 leading-relaxed">
+                  {isUpgradeToEnterprise
+                    ? 'Unlock multi-team governance, central org analytics, and unlimited squads.'
+                    : isEnterpriseToTeam && hasMultipleTeams
+                    ? 'The Team Plan is designed for 1 standalone team workspace.'
+                    : confirmModal === 'enterprise'
+                    ? 'Unlock multi-team management, centralized organization dashboards, and cross-team analytics.'
+                    : confirmModal === 'team'
+                    ? 'Unlock team workspace collaboration, task assignments, shared notes, and team dashboard.'
+                    : 'Return to the solo individual productivity plan with private focus tools.'}
+                </p>
+              </div>
+
+              {/* Frictionless Upgrade Notice (Team -> Enterprise) */}
+              {isUpgradeToEnterprise && (
+                <div className="p-4 rounded-2xl bg-gradient-to-br from-purple-50 via-indigo-50/50 to-purple-50/20 dark:from-purple-950/40 dark:via-indigo-950/30 dark:to-zinc-900 border border-purple-200 dark:border-purple-800/60 text-left space-y-1.5 shadow-xs">
+                  <div className="flex items-center gap-2 text-purple-700 dark:text-purple-300 font-bold text-xs">
+                    <Sparkles size={16} className="shrink-0 text-purple-600 dark:text-purple-400" />
+                    <span>Seamless Upgrade — Zero Data Loss</span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-zinc-400 leading-relaxed">
+                    Your current team workspace <strong className="text-slate-900 dark:text-white font-semibold">{activeTeam?.name ? `"${activeTeam.name}"` : 'Squad'}</strong> will automatically become the founding department of your new Enterprise Organization Hub. All members, tasks, notes, documents, and calendar events stay 100% intact.
+                  </p>
+                </div>
+              )}
+
+              {/* Guarded Consolidation Selector (Enterprise -> Team with >1 teams) */}
+              {isEnterpriseToTeam && hasMultipleTeams && (
+                <div className="text-left space-y-3">
+                  <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 flex items-start gap-2.5">
+                    <ShieldAlert size={17} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    <div className="text-xs text-amber-900 dark:text-amber-200 leading-relaxed">
+                      <span className="font-bold block mb-0.5">Choose your primary active squad</span>
+                      Select which team workspace to retain as your active standalone team. Other teams are safely archived without data loss.
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 uppercase tracking-wider block">
+                      Select Team to Keep Active:
+                    </label>
+                    <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                      {teams.map((t) => {
+                        const isSelected = (selectedKeepTeamId || activeTeam?._id) === t._id;
+                        return (
+                          <button
+                            key={t._id}
+                            type="button"
+                            onClick={() => setSelectedKeepTeamId(t._id)}
+                            className={`w-full p-3 rounded-2xl border text-left flex items-center justify-between transition ${
+                              isSelected
+                                ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50 dark:border-indigo-500 ring-2 ring-indigo-500/20'
+                                : 'border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 bg-white dark:bg-zinc-900/60'
+                            }`}
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span className="text-lg shrink-0">{t.icon || '👥'}</span>
+                              <div className="min-w-0">
+                                <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{t.name}</p>
+                                <p className="text-[10px] text-slate-500 dark:text-zinc-400">
+                                  {t.members?.length || 1} {t.members?.length === 1 ? 'member' : 'members'}
+                                  {activeTeam?._id === t._id ? ' • Currently Active' : ''}
+                                </p>
+                              </div>
+                            </div>
+                            <div
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${
+                                isSelected ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 dark:border-zinc-600'
+                              }`}
+                            >
+                              {isSelected && <Check size={11} strokeWidth={3} />}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-zinc-800/70 border border-slate-200 dark:border-zinc-700/60 flex items-center gap-2 text-[11px] text-slate-600 dark:text-zinc-400">
+                    <Archive size={14} className="shrink-0 text-slate-500 dark:text-zinc-400" />
+                    <span>Archived teams restore automatically whenever you upgrade back to Enterprise.</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Price Banner */}
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 flex items-center justify-between text-xs font-bold text-slate-700 dark:text-zinc-300">
+                <span>Beta Billing</span>
+                <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">₹0 / Free of Cost</span>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmModal(null)}
+                  className="flex-1 py-2.5 rounded-xl border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 transition"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmPlanSwitch}
+                  disabled={!!switchingTo}
+                  className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white shadow-sm transition flex items-center justify-center gap-2"
+                >
+                  {switchingTo ? (
+                    <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                  ) : (
+                    <span>
+                      {isUpgradeToEnterprise
+                        ? 'Upgrade to Enterprise'
+                        : isEnterpriseToTeam && hasMultipleTeams
+                        ? 'Consolidate & Switch'
+                        : 'Confirm Switch'}
+                    </span>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* 8. FOOTER */}
       <footer className="border-t border-slate-200 dark:border-zinc-800 py-12 text-xs text-slate-500 dark:text-zinc-500 bg-white dark:bg-zinc-950 transition-colors">

@@ -66,6 +66,10 @@ const teamSchema = new mongoose.Schema(
       ref: 'Organization',
       default: null,
     },
+    isArchived: {
+      type: Boolean,
+      default: false,
+    },
     members: [teamMemberSchema],
     settings: {
       allowMemberInvites: {

@@ -51,7 +51,9 @@ async function request(endpoint, options = {}) {
         window.location.href = '/auth';
       }
     }
-    throw new Error(data.message || `Request failed with status ${response.status}`);
+    const err = new Error(data.message || `Request failed with status ${response.status}`);
+    Object.assign(err, data);
+    throw err;
   }
 
   return data;
@@ -114,7 +116,7 @@ export const api = {
     }
   },
   updateProfile: (body) => request('/auth/profile', { method: 'PUT', body: JSON.stringify(body) }),
-  updatePlan: (plan) => request('/auth/plan', { method: 'PUT', body: JSON.stringify({ plan }) }),
+  updatePlan: (plan, options = {}) => request('/auth/plan', { method: 'PUT', body: JSON.stringify({ plan, ...options }) }),
   changePassword: (body) => request('/auth/change-password', { method: 'PUT', body: JSON.stringify(body) }),
   exportData: () => request('/user/export-data'),
   restoreData: (body) => request('/user/restore-data', { method: 'POST', body: JSON.stringify(body) }),

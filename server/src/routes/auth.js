@@ -3,6 +3,8 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { userStore, todoStore, habitStore, noteStore, reminderStore, alarmStore, eventStore, focusStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
+import Team from '../models/Team.js';
+import Organization from '../models/Organization.js';
 
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'seyal_super_secret_jwt_token_key_productivity_2026';
@@ -271,11 +273,90 @@ router.put('/profile', requireAuth, async (req, res) => {
 // @desc    Choose or switch user plan (individual, team, enterprise)
 router.put('/plan', requireAuth, async (req, res) => {
   try {
-    const { plan } = req.body;
+    const { plan, keepTeamId } = req.body;
     if (!['individual', 'team', 'enterprise'].includes(plan)) {
       return res.status(400).json({ success: false, message: 'Invalid plan selected. Choose individual, team, or enterprise.' });
     }
 
+    const currentUser = await userStore.findById(req.userId);
+    const prevPlan = currentUser?.plan || 'individual';
+
+    // 1. Controlled Downgrade: Enterprise -> Team (Consolidate multiple squads into 1 single team workspace)
+    if (prevPlan === 'enterprise' && plan === 'team') {
+      const ownedTeams = await Team.find({ owner: req.userId });
+      const activeOwnedTeams = ownedTeams.filter((t) => !t.isArchived);
+
+      if (activeOwnedTeams.length > 1) {
+        if (!keepTeamId) {
+          return res.status(400).json({
+            success: false,
+            requiresTeamSelection: true,
+            ownedTeams: activeOwnedTeams.map((t) => ({
+              id: t._id,
+              name: t.name,
+              icon: t.icon || '👥',
+              memberCount: t.members?.length || 1,
+            })),
+            message: 'Your Enterprise account manages multiple team squads. Please select which single team to keep active on the Team Plan.',
+          });
+        }
+
+        // Validate selected team
+        const targetTeam = activeOwnedTeams.find((t) => t._id.toString() === keepTeamId.toString());
+        if (!targetTeam) {
+          return res.status(400).json({ success: false, message: 'Selected team workspace was not found in your organization.' });
+        }
+
+        // Keep target team standalone and unarchived; safely archive the remaining teams
+        for (const t of ownedTeams) {
+          if (t._id.toString() === keepTeamId.toString()) {
+            await Team.findByIdAndUpdate(t._id, { organization: null, isArchived: false });
+          } else {
+            await Team.findByIdAndUpdate(t._id, { isArchived: true });
+          }
+        }
+      } else if (activeOwnedTeams.length === 1) {
+        // Only 1 team exists: Detach from org to standalone team workspace
+        await Team.findByIdAndUpdate(activeOwnedTeams[0]._id, { organization: null, isArchived: false });
+      }
+    }
+
+    // 2. Frictionless Upgrade: Team -> Enterprise (Existing team seamlessly becomes primary department)
+    if (plan === 'enterprise') {
+      const ownedTeams = await Team.find({ owner: req.userId });
+      // Restore any previously archived teams upon returning to Enterprise
+      for (const t of ownedTeams) {
+        if (t.isArchived) {
+          await Team.findByIdAndUpdate(t._id, { isArchived: false });
+        }
+      }
+
+      // Check if user has an existing organization
+      let userOrg = await Organization.findOne({ owner: req.userId });
+      if (!userOrg) {
+        const primaryTeamName = ownedTeams.length > 0 ? ownedTeams[0].name : '';
+        const orgName = primaryTeamName ? `${primaryTeamName} Organization` : `${currentUser?.name || 'Enterprise'} Workspace`;
+        userOrg = await Organization.create({
+          name: orgName,
+          description: 'Centralized enterprise organization orchestrating multiple squads.',
+          icon: '🏢',
+          owner: req.userId,
+          admins: [req.userId],
+          teams: ownedTeams.map((t) => t._id),
+        });
+      }
+
+      // Ensure all user's teams are linked to this organization
+      for (const t of ownedTeams) {
+        await Team.findByIdAndUpdate(t._id, { organization: userOrg._id, isArchived: false });
+        if (!userOrg.teams.some((tid) => tid.toString() === t._id.toString())) {
+          userOrg.teams.push(t._id);
+        }
+      }
+      await userOrg.save();
+    }
+
+    // 3. Update User Plan in store
     const updatedUser = await userStore.findByIdAndUpdate(req.userId, { plan }, { new: true });
     const userJson = { ...(updatedUser.toObject ? updatedUser.toObject() : updatedUser) };
     delete userJson.password;
@@ -286,10 +367,17 @@ router.put('/plan', requireAuth, async (req, res) => {
       enterprise: 'Enterprise Plan (Multiple Teams)',
     };
 
+    let transitionNote = '';
+    if (prevPlan === 'team' && plan === 'enterprise') {
+      transitionNote = ' Your existing team workspace is now linked as your primary organization department with zero data lost.';
+    } else if (prevPlan === 'enterprise' && plan === 'team') {
+      transitionNote = ' Single team workspace mode active.';
+    }
+
     return res.json({
       success: true,
       user: userJson,
-      message: `Switched to ${planTitles[plan] || plan}! Full workspace features unlocked.`,
+      message: `Switched to ${planTitles[plan] || plan}!${transitionNote}`,
     });
   } catch (error) {
     console.error('Plan update error:', error);
