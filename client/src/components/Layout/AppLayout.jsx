@@ -137,7 +137,7 @@ export const AppLayout = () => {
           className={
             isNotesPage
               ? 'flex-1 flex flex-col min-w-0 overflow-hidden pb-16 md:pb-0'
-              : 'flex-1 p-3 sm:p-5 md:p-8 pb-24 md:pb-8 max-w-7xl w-full mx-auto overflow-y-auto'
+              : 'flex-1 w-full min-w-0 p-3 sm:p-4 md:p-6 pb-24 md:pb-8 overflow-y-auto'
           }
         >
           <ErrorBoundary title="Page Load Error" description="This view encountered an issue. Click below to reload or return to dashboard.">

@@ -1929,11 +1929,11 @@ export const TeamTodosView = () => {
   }
 
   return (
-    <div className="w-full max-w-[1920px] mx-auto px-2 sm:px-4 lg:px-6 space-y-3 pb-10">
+    <div className="w-full space-y-3.5 pb-10">
       {/* 1. COMPACT UNIFIED COMMAND & NAVIGATION BAR */}
-      <div className="bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-2.5 sm:p-3 shadow-2xs space-y-2.5">
+      <div className="bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-2.5 sm:p-3 shadow-2xs space-y-2.5 w-full">
         {/* ROW 1: Sprint Pulse + View Switcher + Search + Primary Actions */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5">
           {/* Left: Sprint Pill & View Modes */}
           <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
             {/* Active Sprint Badge */}
@@ -2031,7 +2031,7 @@ export const TeamTodosView = () => {
           </div>
 
           {/* Right: Compact Search & Action Controls */}
-          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap shrink-0">
             {/* Search */}
             <div className="relative group flex-1 sm:flex-initial">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 group-focus-within:text-purple-600" />
@@ -2040,7 +2040,7 @@ export const TeamTodosView = () => {
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter tasks..."
-                className="w-full sm:w-48 md:w-56 focus:sm:w-64 h-9 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl pl-9 pr-7 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500 transition-all"
+                className="w-full sm:w-44 md:w-52 lg:w-60 h-9 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl pl-9 pr-7 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500 transition-all"
               />
               {search && (
                 <button
@@ -2057,7 +2057,7 @@ export const TeamTodosView = () => {
             <button
               type="button"
               onClick={() => setShowTemplatesModal(true)}
-              className="h-9 px-3 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="h-9 px-3 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
               title="Use Pre-built Project & Task Templates"
             >
               <Sparkles size={13} className="text-amber-500" />
@@ -2068,7 +2068,7 @@ export const TeamTodosView = () => {
             <button
               type="button"
               onClick={() => setShowExportModal(true)}
-              className="h-9 px-3 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="h-9 px-3 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
               title="Export Sprint Retrospective & Timesheets"
             >
               <Download size={13} className="text-indigo-500" />
@@ -2080,7 +2080,7 @@ export const TeamTodosView = () => {
               <button
                 type="button"
                 onClick={toggleCardDensity}
-                className="h-9 px-2.5 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="h-9 px-2.5 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
                 title={`Toggle Card Density: Currently ${cardDensity === 'comfortable' ? 'Comfortable' : 'Compact'}`}
               >
                 <AlignJustify size={13} className={cardDensity === 'compact' ? 'rotate-90 text-purple-600 dark:text-purple-400' : ''} />
@@ -2095,10 +2095,10 @@ export const TeamTodosView = () => {
                 setNewStatus('todo');
                 setShowCreateModal(true);
               }}
-              className="h-9 px-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 shrink-0 cursor-pointer whitespace-nowrap"
             >
               <Plus size={14} />
-              <span>New Task</span>
+              <span className="whitespace-nowrap">New Task</span>
             </button>
           </div>
         </div>
@@ -2311,17 +2311,18 @@ export const TeamTodosView = () => {
                     )}
 
                     {!loading && colTasks.length === 0 && (
-                      <div className="h-32 flex flex-col items-center justify-center border-2 border-dashed border-slate-200 dark:border-zinc-800 rounded-2xl text-center p-3">
-                        <p className="text-[11px] font-bold text-slate-400">No tasks in {col.title}</p>
+                      <div className="h-36 flex flex-col items-center justify-center border-2 border-dashed border-slate-200/90 dark:border-zinc-800/90 rounded-2xl text-center p-4 transition-colors hover:border-purple-300 dark:hover:border-zinc-700">
+                        <p className="text-xs font-semibold text-slate-400 dark:text-zinc-500">No tasks in {col.title}</p>
                         <button
                           type="button"
                           onClick={() => {
                             setNewStatus(col.id);
                             setShowCreateModal(true);
                           }}
-                          className="text-[10px] font-bold text-purple-600 dark:text-purple-400 hover:underline mt-1"
+                          className="mt-1.5 px-3 py-1 rounded-lg bg-slate-200/60 dark:bg-zinc-800 hover:bg-purple-50 dark:hover:bg-purple-950/50 text-slate-700 dark:text-zinc-300 hover:text-purple-600 dark:hover:text-purple-400 text-xs font-bold transition cursor-pointer flex items-center gap-1"
                         >
-                          + Add task
+                          <Plus size={12} />
+                          <span>Add task</span>
                         </button>
                       </div>
                     )}

@@ -821,7 +821,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
   });
 
   return (
-    <div className="flex h-full min-h-[calc(100vh-4rem)] max-w-7xl mx-auto pb-12 gap-5 relative">
+    <div className="flex h-full min-h-[calc(100vh-4rem)] w-full pb-12 gap-5 relative">
       {/* ======================================================== */}
       {/* LEFT NAVIGATION: SMART LISTS & CUSTOM LISTS             */}
       {/* ======================================================== */}
