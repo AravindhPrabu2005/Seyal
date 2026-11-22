@@ -1929,311 +1929,317 @@ export const TeamTodosView = () => {
   }
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12">
-      {/* DEDICATED TOOLBAR (SEARCH, FILTERS, & ADD TASK) */}
-      <div className="p-3 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        {/* Search */}
-        <div className="relative flex-1 group">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-purple-600 transition" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search Kanban board by title, description, assignee, subtasks..."
-            className="w-full h-10 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-2xl pl-10 pr-10 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500 transition"
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            >
-              <X size={14} />
-            </button>
-          )}
-        </div>
-
-        {/* Filters */}
-        <div className="flex items-center gap-2 flex-wrap">
-          <select
-            value={selectedMemberFilter}
-            onChange={(e) => setSelectedMemberFilter(e.target.value)}
-            className="h-10 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-2xl px-3 text-xs font-semibold text-slate-700 dark:text-zinc-200 outline-none cursor-pointer"
-          >
-            <option value="all">Assignee: All</option>
-            <option value="assigned_to_me">Assigned to Me</option>
-            <option value="unassigned">Unassigned</option>
-            {(activeTeam?.members || []).map((m) => (
-              <option key={m.email} value={m.email}>
-                {m.name || m.email}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={priorityFilter}
-            onChange={(e) => setPriorityFilter(e.target.value)}
-            className="h-10 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-2xl px-3 text-xs font-semibold text-slate-700 dark:text-zinc-200 outline-none cursor-pointer"
-          >
-            <option value="all">Priority: All</option>
-            <option value="urgent">Urgent</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-          </select>
-
-          <select
-            value={labelFilter}
-            onChange={(e) => setLabelFilter(e.target.value)}
-            className="h-10 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-2xl px-3 text-xs font-semibold text-slate-700 dark:text-zinc-200 outline-none cursor-pointer"
-          >
-            <option value="all">Tag: All</option>
-            {allLabels.map((lbl) => (
-              <option key={lbl} value={lbl}>
-                #{lbl}
-              </option>
-            ))}
-          </select>
-
-          {/* View Switcher: Board | Timeline | List | Backlog */}
-          <div className="flex items-center p-1 bg-slate-100 dark:bg-zinc-800 rounded-2xl border border-slate-200/80 dark:border-zinc-700/80">
-            <button
-              type="button"
-              onClick={() => handleSetViewMode('board')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
-                viewMode === 'board'
-                  ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
-                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Kanban Board View"
-            >
-              <LayoutGrid size={13} />
-              <span className="hidden md:inline">Board</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSetViewMode('timeline')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
-                viewMode === 'timeline'
-                  ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
-                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Timeline / Gantt View"
-            >
-              <CalendarRange size={13} />
-              <span className="hidden md:inline">Timeline</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSetViewMode('list')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
-                viewMode === 'list'
-                  ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
-                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Linear List View"
-            >
-              <ListIcon size={13} />
-              <span className="hidden md:inline">List</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSetViewMode('backlog')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
-                viewMode === 'backlog'
-                  ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
-                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Agile Product Backlog & Sprints"
-            >
-              <Layers size={13} />
-              <span className="hidden md:inline">Backlog</span>
-              {backlogTasks.length > 0 && (
-                <span className="w-4 h-4 rounded-full bg-purple-600 text-white text-[9px] flex items-center justify-center font-bold">
-                  {backlogTasks.length}
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSetViewMode('milestones')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition ${
-                viewMode === 'milestones'
-                  ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
-                  : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-              title="Project Milestones & Release Roadmaps"
-            >
-              <Target size={13} />
-              <span className="hidden md:inline">Milestones</span>
-              {milestones.length > 0 && (
-                <span className="w-4 h-4 rounded-full bg-indigo-600 text-white text-[9px] flex items-center justify-center font-bold">
-                  {milestones.length}
-                </span>
-              )}
-            </button>
-          </div>
-
-          {/* Templates Trigger */}
-          <button
-            type="button"
-            onClick={() => setShowTemplatesModal(true)}
-            className="h-10 px-3 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 border border-slate-200/80 dark:border-zinc-700/80 rounded-2xl text-xs font-bold text-slate-700 dark:text-zinc-200 transition flex items-center gap-1.5 shrink-0 cursor-pointer"
-            title="Use Pre-built Project & Task Templates"
-          >
-            <Sparkles size={13} className="text-amber-500" />
-            <span className="hidden sm:inline">Templates</span>
-          </button>
-
-          {/* Export & Reports Trigger */}
-          <button
-            type="button"
-            onClick={() => setShowExportModal(true)}
-            className="h-10 px-3 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 border border-slate-200/80 dark:border-zinc-700/80 rounded-2xl text-xs font-bold text-slate-700 dark:text-zinc-200 transition flex items-center gap-1.5 shrink-0 cursor-pointer"
-            title="Export Sprint Retrospective & Timesheets"
-          >
-            <Download size={13} className="text-indigo-500" />
-            <span className="hidden sm:inline">Reports & Export</span>
-          </button>
-
-          {/* Card Density Toggle (Comfortable vs Compact) - Board view only */}
-          {viewMode === 'board' && (
-            <button
-              type="button"
-              onClick={toggleCardDensity}
-              className="h-10 px-3 bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 border border-slate-200/80 dark:border-zinc-700/80 rounded-2xl text-xs font-bold text-slate-700 dark:text-zinc-200 transition flex items-center gap-1.5 shrink-0"
-              title={`Toggle Card Density: Currently ${cardDensity === 'comfortable' ? 'Comfortable' : 'Compact'}`}
-            >
-              <AlignJustify size={13} className={cardDensity === 'compact' ? 'rotate-90 text-purple-600 dark:text-purple-400' : ''} />
-              <span className="hidden sm:inline capitalize">{cardDensity}</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setNewStatus('todo');
-              setShowCreateModal(true);
-            }}
-            className="h-10 px-4 rounded-2xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-sm transition flex items-center gap-1.5 shrink-0"
-          >
-            <Plus size={14} />
-            <span>Add Task</span>
-          </button>
-        </div>
-      </div>
-
-      {/* SPRINT SUMMARY & PROGRESS BAR */}
-      <div className="bg-gradient-to-r from-purple-900/10 via-indigo-900/10 to-transparent dark:from-purple-950/40 dark:via-zinc-900 dark:to-zinc-900 border border-purple-200/80 dark:border-purple-900/50 rounded-3xl p-4 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-purple-600 text-white flex items-center justify-center font-bold text-sm shadow-xs shrink-0">
-            <Zap size={18} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                Sprint 1 (Active)
-              </h3>
-              <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                In Progress
+    <div className="w-full max-w-[1920px] mx-auto px-2 sm:px-4 lg:px-6 space-y-3 pb-10">
+      {/* 1. COMPACT UNIFIED COMMAND & NAVIGATION BAR */}
+      <div className="bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 rounded-2xl p-2.5 sm:p-3 shadow-2xs space-y-2.5">
+        {/* ROW 1: Sprint Pulse + View Switcher + Search + Primary Actions */}
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          {/* Left: Sprint Pill & View Modes */}
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+            {/* Active Sprint Badge */}
+            <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200/80 dark:border-purple-900/60 text-xs shrink-0">
+              <Zap size={13} className="text-purple-600 fill-purple-600" />
+              <span className="font-extrabold text-slate-900 dark:text-white">Sprint 1</span>
+              <span className="px-1.5 py-0.2 rounded-full font-extrabold text-[10px] bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                {sprintMetrics.progressPct}%
               </span>
+              {sprintMetrics.totalPoints > 0 && (
+                <span className="text-[10px] font-mono font-bold text-purple-600 dark:text-purple-400 hidden sm:inline">
+                  {sprintMetrics.completedPoints}/{sprintMetrics.totalPoints} pts
+                </span>
+              )}
             </div>
-            <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-              {sprintMetrics.completedCount} of {sprintMetrics.totalTasks} tasks completed ({sprintMetrics.progressPct}%)
-              {sprintMetrics.totalPoints > 0 && ` • ${sprintMetrics.completedPoints}/${sprintMetrics.totalPoints} story points burned`}
-            </p>
-          </div>
-        </div>
 
-        {/* Progress & Quick Stats */}
-        <div className="w-full md:w-72 space-y-1.5">
-          <div className="flex items-center justify-between text-xs font-bold">
-            <span className="text-slate-600 dark:text-zinc-400">Velocity Progress</span>
-            <span className="text-purple-600 dark:text-purple-400 font-extrabold">
-              {sprintMetrics.progressPct}%
-            </span>
-          </div>
-          <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-purple-600 to-indigo-600 rounded-full transition-all duration-500"
-              style={{ width: `${sprintMetrics.progressPct}%` }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* QUICK FILTER PILLS & SWIMLANES */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pb-1">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0 no-scrollbar text-xs flex-1">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider pl-1 mr-1 flex items-center gap-1 shrink-0">
-            <Filter size={12} />
-            <span>Quick:</span>
-          </span>
-
-          {[
-            { id: 'all', label: 'All Tasks', count: quickFilterCounts.all },
-            { id: 'my', label: '👤 Only My Issues', count: quickFilterCounts.my },
-            { id: 'bugs', label: '🔴 Bugs Only', count: quickFilterCounts.bugs },
-            { id: 'features', label: '🟣 Features', count: quickFilterCounts.features },
-            { id: 'epics', label: '⚡ Epics', count: quickFilterCounts.epics },
-            { id: 'blocked', label: '⛔ Blocked', count: quickFilterCounts.blocked },
-            { id: 'urgent', label: '🔥 Urgent / High', count: quickFilterCounts.urgent },
-          ].map((f) => {
-            const isActive = quickFilter === f.id;
-            return (
+            {/* View Switcher: Board | Timeline | List | Backlog | Milestones */}
+            <div className="flex items-center p-0.5 bg-slate-100 dark:bg-zinc-800 rounded-xl border border-slate-200/70 dark:border-zinc-700/60 overflow-x-auto no-scrollbar">
               <button
-                key={f.id}
                 type="button"
-                onClick={() => {
-                  sounds.playClick();
-                  setQuickFilter(f.id);
-                }}
-                className={`px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5 transition shrink-0 cursor-pointer border ${
-                  isActive
-                    ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
-                    : 'bg-white dark:bg-zinc-900 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700'
+                onClick={() => handleSetViewMode('board')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  viewMode === 'board'
+                    ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
+                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
+                title="Kanban Board View"
               >
-                <span>{f.label}</span>
-                <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                <LayoutGrid size={13} />
+                <span>Board</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetViewMode('timeline')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  viewMode === 'timeline'
+                    ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
+                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="Timeline / Gantt View"
+              >
+                <CalendarRange size={13} />
+                <span>Timeline</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetViewMode('list')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  viewMode === 'list'
+                    ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
+                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="Linear List View"
+              >
+                <ListIcon size={13} />
+                <span>List</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetViewMode('backlog')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  viewMode === 'backlog'
+                    ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
+                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="Agile Product Backlog & Sprints"
+              >
+                <Layers size={13} />
+                <span>Backlog</span>
+                {backlogTasks.length > 0 && (
+                  <span className="w-4 h-4 rounded-full bg-purple-600 text-white text-[9px] flex items-center justify-center font-bold">
+                    {backlogTasks.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSetViewMode('milestones')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition cursor-pointer ${
+                  viewMode === 'milestones'
+                    ? 'bg-white dark:bg-zinc-700 text-purple-700 dark:text-purple-300 shadow-2xs'
+                    : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+                title="Project Milestones & Release Roadmaps"
+              >
+                <Target size={13} />
+                <span>Milestones</span>
+                {milestones.length > 0 && (
+                  <span className="w-4 h-4 rounded-full bg-indigo-600 text-white text-[9px] flex items-center justify-center font-bold">
+                    {milestones.length}
+                  </span>
+                )}
+              </button>
+            </div>
+          </div>
+
+          {/* Right: Compact Search & Action Controls */}
+          <div className="flex items-center gap-2 flex-wrap sm:flex-nowrap">
+            {/* Search */}
+            <div className="relative group flex-1 sm:flex-initial">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 group-focus-within:text-purple-600" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter tasks..."
+                className="w-full sm:w-48 md:w-56 focus:sm:w-64 h-9 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl pl-9 pr-7 text-xs text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500 transition-all"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch('')}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                >
+                  <X size={12} />
+                </button>
+              )}
+            </div>
+
+            {/* Templates Trigger */}
+            <button
+              type="button"
+              onClick={() => setShowTemplatesModal(true)}
+              className="h-9 px-3 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer"
+              title="Use Pre-built Project & Task Templates"
+            >
+              <Sparkles size={13} className="text-amber-500" />
+              <span className="hidden sm:inline">Templates</span>
+            </button>
+
+            {/* Export Trigger */}
+            <button
+              type="button"
+              onClick={() => setShowExportModal(true)}
+              className="h-9 px-3 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer"
+              title="Export Sprint Retrospective & Timesheets"
+            >
+              <Download size={13} className="text-indigo-500" />
+              <span className="hidden sm:inline">Export</span>
+            </button>
+
+            {/* Card Density Toggle */}
+            {viewMode === 'board' && (
+              <button
+                type="button"
+                onClick={toggleCardDensity}
+                className="h-9 px-2.5 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-800/70 dark:hover:bg-zinc-800 border border-slate-200 dark:border-zinc-700/80 rounded-xl text-xs font-bold text-slate-700 dark:text-zinc-300 transition flex items-center gap-1.5 shrink-0 cursor-pointer"
+                title={`Toggle Card Density: Currently ${cardDensity === 'comfortable' ? 'Comfortable' : 'Compact'}`}
+              >
+                <AlignJustify size={13} className={cardDensity === 'compact' ? 'rotate-90 text-purple-600 dark:text-purple-400' : ''} />
+                <span className="hidden md:inline capitalize">{cardDensity}</span>
+              </button>
+            )}
+
+            {/* Add Task Primary Button */}
+            <button
+              type="button"
+              onClick={() => {
+                setNewStatus('todo');
+                setShowCreateModal(true);
+              }}
+              className="h-9 px-3.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-xs transition flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Plus size={14} />
+              <span>New Task</span>
+            </button>
+          </div>
+        </div>
+
+        {/* ROW 2: Quick Filter Pills + Filter Dropdowns + Swimlanes */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 pt-1 border-t border-slate-100 dark:border-zinc-800/60">
+          {/* Quick Filters */}
+          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar text-xs">
+            {[
+              { id: 'all', label: 'All', count: quickFilterCounts.all },
+              { id: 'my', label: 'My Issues', count: quickFilterCounts.my },
+              { id: 'bugs', label: 'Bugs', count: quickFilterCounts.bugs },
+              { id: 'features', label: 'Features', count: quickFilterCounts.features },
+              { id: 'epics', label: 'Epics', count: quickFilterCounts.epics },
+              { id: 'blocked', label: 'Blocked', count: quickFilterCounts.blocked },
+              { id: 'urgent', label: 'Urgent', count: quickFilterCounts.urgent },
+            ].map((f) => {
+              const isActive = quickFilter === f.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    sounds.playClick();
+                    setQuickFilter(f.id);
+                  }}
+                  className={`px-2.5 py-1 rounded-lg font-bold flex items-center gap-1.5 transition shrink-0 cursor-pointer text-xs ${
                     isActive
-                      ? 'bg-purple-700 text-white'
-                      : 'bg-slate-100 dark:bg-zinc-800 text-slate-500 dark:text-zinc-400'
+                      ? 'bg-purple-600 text-white shadow-2xs'
+                      : 'bg-slate-100 hover:bg-slate-200/70 dark:bg-zinc-800/60 dark:hover:bg-zinc-800 text-slate-600 dark:text-zinc-400'
                   }`}
                 >
-                  {f.count}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Swimlanes Dropdown (Board view only) */}
-        {viewMode === 'board' && (
-          <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-auto">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-              <Rows size={12} />
-              <span>Swimlanes:</span>
-            </span>
-            <select
-              value={groupBy}
-              onChange={(e) => setGroupBy(e.target.value)}
-              className="h-8 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-xl px-2.5 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer hover:border-purple-300 dark:hover:border-purple-700 transition"
-            >
-              <option value="none">None</option>
-              <option value="assignee">By Assignee</option>
-              <option value="priority">By Priority</option>
-              <option value="issueType">By Issue Type</option>
-            </select>
+                  <span>{f.label}</span>
+                  <span
+                    className={`text-[9px] px-1.5 py-0.2 rounded-full font-bold ${
+                      isActive
+                        ? 'bg-purple-700 text-white'
+                        : 'bg-slate-200/80 dark:bg-zinc-700 text-slate-600 dark:text-zinc-300'
+                    }`}
+                  >
+                    {f.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
-        )}
+
+          {/* Right Filters & Swimlanes */}
+          <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+            {/* Member Filter */}
+            <select
+              value={selectedMemberFilter}
+              onChange={(e) => setSelectedMemberFilter(e.target.value)}
+              className="h-8 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-lg px-2 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer"
+            >
+              <option value="all">Assignee: All</option>
+              <option value="assigned_to_me">Assigned to Me</option>
+              <option value="unassigned">Unassigned</option>
+              {(activeTeam?.members || []).map((m) => (
+                <option key={m.email} value={m.email}>
+                  {m.name || m.email}
+                </option>
+              ))}
+            </select>
+
+            {/* Priority Filter */}
+            <select
+              value={priorityFilter}
+              onChange={(e) => setPriorityFilter(e.target.value)}
+              className="h-8 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-lg px-2 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer"
+            >
+              <option value="all">Priority: All</option>
+              <option value="urgent">Urgent</option>
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+
+            {/* Label Filter */}
+            {allLabels.length > 0 && (
+              <select
+                value={labelFilter}
+                onChange={(e) => setLabelFilter(e.target.value)}
+                className="h-8 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-lg px-2 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer"
+              >
+                <option value="all">Tag: All</option>
+                {allLabels.map((lbl) => (
+                  <option key={lbl} value={lbl}>
+                    #{lbl}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {/* Swimlanes (Board view only) */}
+            {viewMode === 'board' && (
+              <select
+                value={groupBy}
+                onChange={(e) => setGroupBy(e.target.value)}
+                className="h-8 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-lg px-2 text-xs font-semibold text-slate-700 dark:text-zinc-300 outline-none cursor-pointer"
+                title="Group by Swimlanes"
+              >
+                <option value="none">Swimlanes: None</option>
+                <option value="assignee">By Assignee</option>
+                <option value="priority">By Priority</option>
+                <option value="issueType">By Issue Type</option>
+              </select>
+            )}
+
+            {/* Custom Stage Trigger Button (opens modal cleanly without taking up a board column) */}
+            {viewMode === 'board' && (
+              <button
+                type="button"
+                onClick={() => setShowAddColumnModal(true)}
+                className="h-8 px-2.5 rounded-lg border border-dashed border-slate-300 dark:border-zinc-700 hover:border-purple-500 text-slate-600 dark:text-zinc-400 hover:text-purple-600 dark:hover:text-purple-400 text-xs font-bold transition cursor-pointer flex items-center gap-1"
+                title="Add Custom Board Stage / Column"
+              >
+                <Plus size={12} />
+                <span>Stage</span>
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
       {/* 3A. DEDICATED KANBAN BOARD (COLUMNS / SWIMLANES) */}
       {viewMode === 'board' && (
         groupBy === 'none' ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-4 items-start">
+          <div
+            className={`grid gap-4 xl:gap-5 items-start ${
+              boardColumns.length === 1
+                ? 'grid-cols-1 max-w-xl mx-auto'
+                : boardColumns.length === 2
+                ? 'grid-cols-1 md:grid-cols-2'
+                : boardColumns.length === 3
+                ? 'grid-cols-1 md:grid-cols-3'
+                : boardColumns.length === 4
+                ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4'
+                : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+            }`}
+          >
             {boardColumns.map((col) => {
               const colTasks = filteredTasks.filter((t) => t.status === col.id);
               const colPoints = colTasks.reduce((sum, t) => sum + (Number(t.storyPoints) || 0), 0);
@@ -2243,7 +2249,7 @@ export const TeamTodosView = () => {
                   key={col.id}
                   onDragOver={handleDragOver}
                   onDrop={(e) => handleDrop(e, col.id)}
-                  className="bg-slate-50/80 dark:bg-zinc-900/60 border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-3.5 space-y-3 min-h-[500px] flex flex-col transition-colors"
+                  className="bg-slate-100/70 dark:bg-zinc-900/50 border border-slate-200/80 dark:border-zinc-800/80 rounded-2xl p-3 sm:p-3.5 space-y-3 min-h-[calc(100vh-210px)] flex flex-col transition-colors shadow-2xs hover:border-slate-300 dark:hover:border-zinc-700/80"
                 >
                   {/* Column Header */}
                   <div className="flex items-center justify-between pb-2 border-b border-slate-200/60 dark:border-zinc-800 px-1">
@@ -2323,24 +2329,6 @@ export const TeamTodosView = () => {
                 </div>
               );
             })}
-
-            {/* Add Custom Workflow Column Button (Team Leads / Admins) */}
-            <div className="bg-slate-50/50 dark:bg-zinc-900/30 border border-dashed border-slate-300 dark:border-zinc-800 rounded-3xl p-4 flex flex-col items-center justify-center min-h-[220px] text-center space-y-2 hover:border-purple-400 dark:hover:border-purple-600 transition">
-              <div className="w-10 h-10 rounded-2xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 flex items-center justify-center text-slate-500 shadow-2xs">
-                <Plus size={18} />
-              </div>
-              <div>
-                <p className="font-bold text-xs text-slate-700 dark:text-zinc-300">Custom Stage</p>
-                <p className="text-[10px] text-slate-400 max-w-[160px]">Add QA, Staging, Blocked, or custom workflow columns</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAddColumnModal(true)}
-                className="px-3 py-1.5 rounded-xl bg-purple-50 dark:bg-purple-950/50 hover:bg-purple-100 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 text-xs font-bold transition cursor-pointer"
-              >
-                + Add Stage
-              </button>
-            </div>
           </div>
         ) : (
           /* SWIMLANES VIEW */
@@ -2392,7 +2380,19 @@ export const TeamTodosView = () => {
 
                   {/* Columns within Swimlane */}
                   {!isCollapsed && (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-5 gap-3 items-start">
+                    <div
+                      className={`grid gap-3 items-start ${
+                        boardColumns.length === 1
+                          ? 'grid-cols-1'
+                          : boardColumns.length === 2
+                          ? 'grid-cols-1 md:grid-cols-2'
+                          : boardColumns.length === 3
+                          ? 'grid-cols-1 md:grid-cols-3'
+                          : boardColumns.length === 4
+                          ? 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4'
+                          : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5'
+                      }`}
+                    >
                       {boardColumns.map((col) => {
                         const colTasks = groupTasks.filter((t) => t.status === col.id);
                         return (
