@@ -36,7 +36,6 @@ const PRESETS = [
   { label: 'Every Day', days: [1, 2, 3, 4, 5, 6, 0] },
 ];
 
-// Helper to format ISO week string (e.g. "2026-W47")
 const getISOWeekKey = (date) => {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
   const dayNum = d.getUTCDay() || 7;
@@ -52,12 +51,12 @@ export const HabitsPage = () => {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [editingHabit, setEditingHabit] = useState(null);
-  const [activeCadenceFilter, setActiveCadenceFilter] = useState('all'); // 'all' | 'daily' | 'custom' | 'weekly' | 'monthly'
+  const [activeCadenceFilter, setActiveCadenceFilter] = useState('all');
 
   // Form State
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
-  const [frequency, setFrequency] = useState('daily'); // 'daily' | 'custom' | 'weekly' | 'monthly'
+  const [frequency, setFrequency] = useState('daily');
   const [customDays, setCustomDays] = useState([1, 2, 3, 4, 5, 6, 0]);
   const [category, setCategory] = useState('Health');
   const [color, setColor] = useState('#10b981');
@@ -103,7 +102,7 @@ export const HabitsPage = () => {
         slots.push({
           key,
           label: d.toLocaleDateString('en-US', { month: 'short' }),
-          subLabel: isCurrent ? 'This Mo' : String(d.getFullYear()).slice(2),
+          subLabel: isCurrent ? 'Current' : String(d.getFullYear()).slice(2),
           isCurrent,
         });
       }
@@ -133,14 +132,16 @@ export const HabitsPage = () => {
     if (freq === 'custom') {
       const scheduledDays = Array.isArray(habit.customDays) && habit.customDays.length
         ? habit.customDays
-        : [1, 2, 3, 4, 5]; // fallback weekdays
+        : [1, 2, 3, 4, 5];
 
       const slots = [];
       const now = new Date();
       let cursor = new Date(now);
 
-      // Collect the most recent 7 scheduled instances of the selected days
-      while (slots.length < Math.min(7, Math.max(scheduledDays.length * 2, 4))) {
+      const targetCount = Math.min(7, Math.max(scheduledDays.length * 2, 4));
+      let iterations = 0;
+      while (slots.length < targetCount && iterations < 35) {
+        iterations++;
         const dayOfWeek = cursor.getDay();
         if (scheduledDays.includes(dayOfWeek)) {
           const dateStr = cursor.toISOString().slice(0, 10);
@@ -186,7 +187,7 @@ export const HabitsPage = () => {
       ? completed.filter((k) => k !== slotKey)
       : [...completed, slotKey];
 
-    // 1. INSTANT OPTIMISTIC STATE UPDATE (0ms delay)
+    // 1. Instant optimistic state update
     setHabits((prev) =>
       prev.map((h) => {
         if (h._id !== habitId) return h;
@@ -202,20 +203,20 @@ export const HabitsPage = () => {
       })
     );
 
-    // 2. Instant Feedback (sound + confetti on check)
+    // 2. Instant Feedback
     if (!wasCompleted) {
       sounds.playSuccess();
       confetti({
-        particleCount: 35,
+        particleCount: 30,
         spread: 50,
         origin: { y: 0.7 },
       });
-      toast('Habit accomplished! 🔥', 'success');
+      toast('Habit marked done! 🔥', 'success');
     } else {
       toast('Habit check-in removed', 'info');
     }
 
-    // 3. Background API Synchronization
+    // 3. Background API Sync
     api
       .toggleHabitDate(habitId, slotKey)
       .then((res) => {
@@ -226,11 +227,10 @@ export const HabitsPage = () => {
         }
       })
       .catch(() => {
-        // Rollback state if server fails
         setHabits((prev) =>
           prev.map((h) => (h._id === habitId ? habit : h))
         );
-        toast('Network sync failed, reverted habit state', 'error');
+        toast('Sync failed, reverted habit state', 'error');
       });
   };
 
@@ -342,13 +342,11 @@ export const HabitsPage = () => {
     }
   };
 
-  // Filter habits by cadence
   const filteredHabits = useMemo(() => {
     if (activeCadenceFilter === 'all') return habits;
     return habits.filter((h) => (h.frequency || 'daily') === activeCadenceFilter);
   }, [habits, activeCadenceFilter]);
 
-  // Overall statistics
   const totalStreakDays = habits.reduce((acc, h) => acc + (h.streak || 0), 0);
   const bestStreakEver = habits.reduce((acc, h) => Math.max(acc, h.bestStreak || 0), 0);
 
@@ -363,88 +361,85 @@ export const HabitsPage = () => {
       const names = DAY_OPTIONS.filter((o) => cDays.includes(o.day)).map((o) => o.label);
       return names.join(', ');
     }
-    return 'Daily (7 days)';
+    return 'Daily';
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-16">
-      {/* Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2.5">
-            <Flame className="text-amber-500 fill-amber-500" size={26} />
-            Habit Routines & Streaks
+    <div className="space-y-4 sm:space-y-6 max-w-6xl mx-auto pb-20 sm:pb-16 px-1 sm:px-0">
+      {/* Top Header - Mobile friendly with compact button */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <Flame className="text-amber-500 fill-amber-500 flex-shrink-0" size={24} />
+            <span className="truncate">Habit Routines</span>
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 dark:text-zinc-400 mt-1">
-            Build unshakeable momentum with daily, custom days, weekly, and monthly tracking.
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-zinc-400 mt-0.5 truncate">
+            Daily, custom days, weekly & monthly momentum
           </p>
         </div>
 
         <button
           onClick={handleOpenCreateModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold shadow-sm transition active:scale-95 self-start sm:self-auto"
+          className="inline-flex items-center gap-1.5 px-3 py-2 sm:px-4 sm:py-2.5 rounded-xl sm:rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs sm:text-sm font-semibold shadow-xs transition active:scale-95 flex-shrink-0"
         >
-          <Plus size={16} />
-          New Habit Routine
+          <Plus size={15} />
+          <span>New Habit</span>
         </button>
       </div>
 
-      {/* KPI Stats Overview */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
-        <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center font-bold">
-            <Flame size={20} />
+      {/* KPI Stats Overview - Mobile optimized compact 2x2 grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3.5">
+        <div className="p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs flex items-center gap-2.5">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center font-bold flex-shrink-0">
+            <Flame size={18} />
           </div>
-          <div>
-            <div className="text-lg font-bold text-slate-900 dark:text-white leading-none">
-              {totalStreakDays}
+          <div className="min-w-0">
+            <div className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-tight truncate">
+              {totalStreakDays}d
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">Active Streaks</div>
+            <div className="text-[10px] sm:text-[11px] text-slate-500 dark:text-zinc-400 truncate">Active Streaks</div>
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center font-bold">
-            <Trophy size={20} />
+        <div className="p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs flex items-center gap-2.5">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center font-bold flex-shrink-0">
+            <Trophy size={18} />
           </div>
-          <div>
-            <div className="text-lg font-bold text-slate-900 dark:text-white leading-none">
+          <div className="min-w-0">
+            <div className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-tight truncate">
               {bestStreakEver}d
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">All-Time Best</div>
+            <div className="text-[10px] sm:text-[11px] text-slate-500 dark:text-zinc-400 truncate">Best Record</div>
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center font-bold">
-            <CheckCircle2 size={20} />
+        <div className="p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs flex items-center gap-2.5">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center font-bold flex-shrink-0">
+            <CheckCircle2 size={18} />
           </div>
-          <div>
-            <div className="text-lg font-bold text-slate-900 dark:text-white leading-none">
+          <div className="min-w-0">
+            <div className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-tight truncate">
               {habits.length}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">Total Habits</div>
+            <div className="text-[10px] sm:text-[11px] text-slate-500 dark:text-zinc-400 truncate">Total Habits</div>
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-xs flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center font-bold">
-            <CalendarRange size={20} />
+        <div className="p-2.5 sm:p-4 rounded-xl sm:rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-2xs flex items-center gap-2.5">
+          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-lg sm:rounded-xl bg-purple-500/10 text-purple-500 flex items-center justify-center font-bold flex-shrink-0">
+            <CalendarRange size={18} />
           </div>
-          <div>
-            <div className="text-lg font-bold text-slate-900 dark:text-white leading-none">
+          <div className="min-w-0">
+            <div className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-tight truncate">
               {habits.filter((h) => (h.frequency || 'daily') !== 'daily').length}
             </div>
-            <div className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">Custom & Periodic</div>
+            <div className="text-[10px] sm:text-[11px] text-slate-500 dark:text-zinc-400 truncate">Custom/Weekly</div>
           </div>
         </div>
       </div>
 
-      {/* Cadence Filters */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-        <span className="text-[11px] font-semibold text-slate-400 dark:text-zinc-500 uppercase tracking-wider mr-1 flex items-center gap-1">
-          <Filter size={12} /> Filter:
-        </span>
+      {/* Cadence Filters - Edge-to-edge swipeable pill strip */}
+      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-2 px-2 sm:mx-0 sm:px-0 py-0.5 select-none">
         {[
           { id: 'all', label: `All (${habits.length})` },
           { id: 'daily', label: `Daily (${habits.filter((h) => (h.frequency || 'daily') === 'daily').length})` },
@@ -455,10 +450,10 @@ export const HabitsPage = () => {
           <button
             key={tab.id}
             onClick={() => setActiveCadenceFilter(tab.id)}
-            className={`px-3 py-1.5 rounded-xl font-medium transition whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-xl font-medium text-xs transition-all whitespace-nowrap flex-shrink-0 ${
               activeCadenceFilter === tab.id
-                ? 'bg-slate-900 dark:bg-white text-white dark:text-zinc-900 shadow-xs'
-                : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200/70 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700'
+                ? 'bg-slate-900 dark:bg-white text-white dark:text-zinc-900 shadow-xs scale-102 font-semibold'
+                : 'bg-white dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 border border-slate-200/70 dark:border-zinc-800 hover:border-slate-300'
             }`}
           >
             {tab.label}
@@ -468,26 +463,26 @@ export const HabitsPage = () => {
 
       {/* Habits List */}
       {loading ? (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {[1, 2, 3].map((n) => (
             <div
               key={n}
-              className="h-28 rounded-2xl bg-white/50 dark:bg-zinc-900/50 border border-slate-200 dark:border-zinc-800 animate-pulse"
+              className="h-24 sm:h-28 rounded-2xl bg-white/50 dark:bg-zinc-900/50 border border-slate-200 dark:border-zinc-800 animate-pulse"
             />
           ))}
         </div>
       ) : filteredHabits.length === 0 ? (
-        <div className="p-12 text-center rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-xs">
+        <div className="p-8 sm:p-12 text-center rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-xs">
           <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center mx-auto mb-3">
             <Flame size={24} />
           </div>
           <h3 className="font-bold text-slate-900 dark:text-white text-base">
-            No habits found in this view
+            No habits found
           </h3>
           <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1 max-w-sm mx-auto">
             {activeCadenceFilter === 'all'
               ? 'Start tracking your daily routines, custom weekly days, or monthly goals!'
-              : `You have no ${activeCadenceFilter} habits yet. Tap below to create one.`}
+              : `You have no ${activeCadenceFilter} habits yet.`}
           </p>
           <button
             onClick={handleOpenCreateModal}
@@ -497,7 +492,7 @@ export const HabitsPage = () => {
           </button>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3 sm:space-y-4">
           {filteredHabits.map((habit) => {
             const completedDates = habit.completedDates || [];
             const slots = getTrackingSlotsForHabit(habit);
@@ -506,67 +501,90 @@ export const HabitsPage = () => {
             return (
               <div
                 key={habit._id}
-                className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-xs transition hover:border-slate-300 dark:hover:border-zinc-700 flex flex-col lg:flex-row lg:items-center justify-between gap-5"
+                className="p-3.5 sm:p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/90 dark:border-zinc-800 shadow-2xs transition hover:border-slate-300 dark:hover:border-zinc-700 flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4"
               >
-                {/* Info Section */}
-                <div className="flex items-start gap-3.5 min-w-0 lg:w-5/12">
-                  <div
-                    className="w-11 h-11 rounded-2xl flex items-center justify-center font-bold text-white shadow-xs flex-shrink-0"
-                    style={{ backgroundColor: habit.color || '#10b981' }}
-                  >
-                    <Flame size={20} />
+                {/* Header & Info Section with Integrated Action Icons on Phone View */}
+                <div className="flex items-start justify-between gap-3 min-w-0 lg:w-5/12">
+                  <div className="flex items-start gap-3 min-w-0 flex-1">
+                    <div
+                      className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl flex items-center justify-center font-bold text-white shadow-xs flex-shrink-0"
+                      style={{ backgroundColor: habit.color || '#10b981' }}
+                    >
+                      <Flame size={18} />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">
+                          {habit.name}
+                        </h3>
+                        <span className="text-[9px] sm:text-[10px] px-1.5 py-0.5 rounded-md font-semibold bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 flex-shrink-0">
+                          {habit.frequency === 'custom'
+                            ? 'Custom'
+                            : habit.frequency === 'weekly'
+                            ? 'Weekly'
+                            : habit.frequency === 'monthly'
+                            ? 'Monthly'
+                            : 'Daily'}
+                        </span>
+                      </div>
+
+                      {habit.description && (
+                        <p className="text-[11px] sm:text-xs text-slate-500 dark:text-zinc-400 truncate mt-0.5">
+                          {habit.description}
+                        </p>
+                      )}
+
+                      <div className="flex items-center gap-1.5 mt-1 text-[10px] sm:text-[11px] flex-wrap">
+                        <span className="text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1 bg-amber-500/10 px-1.5 py-0.5 rounded">
+                          🔥 {habit.streak || 0}d
+                        </span>
+                        <span className="text-slate-400 dark:text-zinc-600">•</span>
+                        <span className="text-slate-500 dark:text-zinc-400">
+                          Best: {habit.bestStreak || 0}d
+                        </span>
+                        <span className="text-slate-400 dark:text-zinc-600">•</span>
+                        <span className="text-slate-500 dark:text-zinc-400 font-medium truncate max-w-[140px] sm:max-w-none">
+                          {cadenceLabel}
+                        </span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-bold text-slate-900 dark:text-white text-base truncate">
-                        {habit.name}
-                      </h3>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700 flex-shrink-0">
-                        {habit.frequency === 'custom'
-                          ? 'Custom Days'
-                          : habit.frequency === 'weekly'
-                          ? 'Weekly'
-                          : habit.frequency === 'monthly'
-                          ? 'Monthly'
-                          : 'Daily'}
-                      </span>
-                    </div>
 
-                    {habit.description && (
-                      <p className="text-xs text-slate-500 dark:text-zinc-400 truncate mt-0.5">
-                        {habit.description}
-                      </p>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-2 mt-2 text-[11px]">
-                      <span className="text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1 bg-amber-500/10 px-2 py-0.5 rounded-md">
-                        🔥 {habit.streak || 0} streak
-                      </span>
-                      <span className="text-slate-400 dark:text-zinc-600">•</span>
-                      <span className="text-slate-500 dark:text-zinc-400">
-                        Best: {habit.bestStreak || 0}d
-                      </span>
-                      <span className="text-slate-400 dark:text-zinc-600">•</span>
-                      <span className="text-slate-500 dark:text-zinc-400 font-medium">
-                        🗓️ {cadenceLabel}
-                      </span>
-                    </div>
+                  {/* Actions - Embedded neatly in card header */}
+                  <div className="flex items-center gap-1 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditModal(habit)}
+                      className="p-1.5 sm:p-2 rounded-lg sm:rounded-xl text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition"
+                      title="Edit habit routine"
+                    >
+                      <Pencil size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(habit._id)}
+                      className="p-1.5 sm:p-2 rounded-lg sm:rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition"
+                      title="Delete habit routine"
+                    >
+                      <Trash2 size={14} />
+                    </button>
                   </div>
                 </div>
 
-                {/* Scheduled Cadence Bubbles (ONLY Scheduled Days Appear!) */}
-                <div className="flex items-center justify-between sm:justify-center gap-2 sm:gap-3 flex-1 overflow-x-auto py-1">
+                {/* Scheduled Cadence Bubbles - Perfectly sized for phone screens */}
+                <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto no-scrollbar py-0.5 px-0.5 justify-start sm:justify-center w-full lg:w-auto border-t lg:border-t-0 pt-2.5 lg:pt-0 border-slate-100 dark:border-zinc-800/80">
                   {slots.map((slot, idx) => {
                     const isDone = completedDates.includes(slot.key);
 
                     return (
                       <div
                         key={slot.key || idx}
-                        className="flex flex-col items-center gap-1.5 flex-shrink-0"
+                        className="flex flex-col items-center gap-1 flex-shrink-0"
                       >
                         <div className="flex flex-col items-center leading-none">
                           <span
-                            className={`text-[10px] uppercase font-bold tracking-tight ${
+                            className={`text-[9px] sm:text-[10px] uppercase font-bold tracking-tight ${
                               slot.isCurrent
                                 ? 'text-indigo-600 dark:text-indigo-400'
                                 : 'text-slate-400 dark:text-zinc-500'
@@ -579,21 +597,21 @@ export const HabitsPage = () => {
                           </span>
                         </div>
 
-                        {/* Instant 0ms Tick Action Button */}
+                        {/* Instant 0ms Tick Action Button with responsive dimensions */}
                         <button
                           type="button"
                           onClick={() => handleToggleSlot(habit._id, slot.key)}
-                          className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center font-bold text-xs transition-all duration-150 select-none active:scale-90 ${
+                          className={`w-9 h-9 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl flex items-center justify-center font-bold text-xs transition-all duration-150 select-none active:scale-85 ${
                             isDone
-                              ? 'text-white shadow-md scale-105 ring-2 ring-offset-2 ring-offset-white dark:ring-offset-zinc-900 ring-emerald-500/30'
-                              : 'bg-slate-100/80 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 text-slate-300 dark:text-zinc-600 hover:border-slate-300 dark:hover:border-zinc-600 hover:text-slate-400'
+                              ? 'text-white shadow-xs scale-102 ring-2 ring-offset-2 ring-offset-white dark:ring-offset-zinc-900 ring-emerald-500/30'
+                              : 'bg-slate-100/90 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 text-slate-300 dark:text-zinc-600 hover:border-slate-300'
                           } ${slot.isCurrent && !isDone ? 'ring-2 ring-indigo-500/30 border-indigo-300 dark:border-indigo-700' : ''}`}
                           style={isDone ? { backgroundColor: habit.color || '#10b981' } : {}}
-                          title={`${slot.key} - Click to instantly mark complete`}
+                          title={`${slot.key} - Click to check off`}
                         >
                           {isDone ? (
                             <Check
-                              size={18}
+                              size={16}
                               strokeWidth={3}
                               className="animate-check-pop text-white"
                             />
@@ -607,49 +625,32 @@ export const HabitsPage = () => {
                     );
                   })}
                 </div>
-
-                {/* Card Action Controls */}
-                <div className="flex items-center justify-end gap-1.5 lg:w-20 self-end lg:self-center border-t lg:border-t-0 pt-3 lg:pt-0 border-slate-100 dark:border-zinc-800 w-full lg:w-auto">
-                  <button
-                    type="button"
-                    onClick={() => handleOpenEditModal(habit)}
-                    className="p-2 rounded-xl text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-zinc-800 transition"
-                    title="Edit habit routine & schedule"
-                  >
-                    <Pencil size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDelete(habit._id)}
-                    className="p-2 rounded-xl text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition"
-                    title="Delete habit routine"
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
               </div>
             );
           })}
         </div>
       )}
 
-      {/* Add / Edit Habit Modal */}
+      {/* Add / Edit Habit Modal - Native-like Bottom Sheet on Phones, Centered on Desktops */}
       {showModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fadeIn"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs animate-fadeIn"
           onClick={handleCloseModal}
         >
           <div
-            className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl overflow-y-auto max-h-[90vh]"
+            className="bg-white dark:bg-zinc-900 border-t sm:border border-slate-200 dark:border-zinc-800 rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-4 sm:p-6 shadow-2xl overflow-y-auto max-h-[88vh] sm:max-h-[90vh]"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between pb-3.5 border-b border-slate-100 dark:border-zinc-800">
+            {/* Mobile Grab Handle Bar */}
+            <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-zinc-700 mx-auto mb-3 sm:hidden" />
+
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
               <div>
                 <h3 className="font-bold text-slate-900 dark:text-white text-base">
                   {editingHabit ? 'Edit Habit Routine' : 'New Habit Routine'}
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-zinc-400 mt-0.5">
-                  Configure custom days of week, weekly cadence, or monthly check-ins.
+                  Configure daily, custom weekly days, or monthly cadences.
                 </p>
               </div>
               <button
@@ -661,7 +662,7 @@ export const HabitsPage = () => {
               </button>
             </div>
 
-            <form onSubmit={handleSubmitHabit} className="space-y-4 mt-4">
+            <form onSubmit={handleSubmitHabit} className="space-y-3.5 mt-3.5">
               {/* Habit Name */}
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
@@ -686,7 +687,7 @@ export const HabitsPage = () => {
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  placeholder="e.g. Build upper body strength, complete 20 pages"
+                  placeholder="e.g. Build strength, 20 pages a day"
                   className="w-full bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700 focus:border-indigo-500 rounded-xl px-3.5 py-2 text-xs text-slate-900 dark:text-zinc-100 outline-none"
                 />
               </div>
@@ -699,7 +700,7 @@ export const HabitsPage = () => {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
                     { id: 'daily', label: 'Daily', desc: 'All 7 days', icon: Calendar },
-                    { id: 'custom', label: 'Custom Days', desc: 'Specific weekdays', icon: CalendarDays },
+                    { id: 'custom', label: 'Custom Days', desc: 'Select days', icon: CalendarDays },
                     { id: 'weekly', label: 'Weekly', desc: 'Once a week', icon: CalendarRange },
                     { id: 'monthly', label: 'Monthly', desc: 'Once a month', icon: Clock },
                   ].map((cad) => {
@@ -710,14 +711,14 @@ export const HabitsPage = () => {
                         type="button"
                         key={cad.id}
                         onClick={() => setFrequency(cad.id)}
-                        className={`p-2.5 rounded-2xl border text-left flex flex-col justify-between transition ${
+                        className={`p-2.5 rounded-xl border text-left flex flex-col justify-between transition ${
                           isSelected
                             ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-500 text-indigo-700 dark:text-indigo-300 ring-1 ring-indigo-500'
-                            : 'bg-slate-50 dark:bg-zinc-800/60 border-slate-200 dark:border-zinc-700/80 text-slate-600 dark:text-zinc-400 hover:border-slate-300 dark:hover:border-zinc-600'
+                            : 'bg-slate-50 dark:bg-zinc-800/60 border-slate-200 dark:border-zinc-700/80 text-slate-600 dark:text-zinc-400'
                         }`}
                       >
                         <div className="flex items-center justify-between mb-1">
-                          <Icon size={16} className={isSelected ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'} />
+                          <Icon size={15} className={isSelected ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'} />
                           {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 dark:bg-indigo-400" />}
                         </div>
                         <div className="font-semibold text-xs text-slate-900 dark:text-white">{cad.label}</div>
@@ -730,10 +731,10 @@ export const HabitsPage = () => {
 
               {/* Custom Days Selector (Displayed when Custom Days is selected) */}
               {frequency === 'custom' && (
-                <div className="p-3.5 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/50 space-y-2.5">
-                  <div className="flex items-center justify-between">
+                <div className="p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-200 dark:border-indigo-900/50 space-y-2">
+                  <div className="flex items-center justify-between flex-wrap gap-1">
                     <span className="text-xs font-semibold text-slate-900 dark:text-white">
-                      Select Days of Week ({customDays.length} selected):
+                      Selected Days ({customDays.length}):
                     </span>
                     <div className="flex items-center gap-1 text-[10px]">
                       {PRESETS.map((p) => (
@@ -741,7 +742,7 @@ export const HabitsPage = () => {
                           key={p.label}
                           type="button"
                           onClick={() => applyPreset(p.days)}
-                          className="px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:bg-slate-100 transition"
+                          className="px-2 py-0.5 rounded-md bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:bg-slate-100 transition"
                         >
                           {p.label}
                         </button>
@@ -749,7 +750,7 @@ export const HabitsPage = () => {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-7 gap-1.5">
+                  <div className="grid grid-cols-7 gap-1">
                     {DAY_OPTIONS.map((d) => {
                       const isSelected = customDays.includes(d.day);
                       return (
@@ -757,14 +758,14 @@ export const HabitsPage = () => {
                           key={d.day}
                           type="button"
                           onClick={() => toggleDay(d.day)}
-                          className={`py-2 rounded-xl text-center font-bold text-xs transition active:scale-95 flex flex-col items-center gap-0.5 ${
+                          className={`py-1.5 rounded-lg text-center font-bold text-xs transition active:scale-95 flex flex-col items-center gap-0.5 ${
                             isSelected
-                              ? 'bg-indigo-600 text-white shadow-xs'
-                              : 'bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-500 dark:text-zinc-400 hover:border-slate-300'
+                              ? 'bg-indigo-600 text-white shadow-2xs'
+                              : 'bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-slate-500 dark:text-zinc-400'
                           }`}
                         >
-                          <span>{d.label}</span>
-                          <span className={`w-1.5 h-1.5 rounded-full ${isSelected ? 'bg-white' : 'bg-transparent'}`} />
+                          <span className="text-[11px]">{d.label}</span>
+                          <span className={`w-1 h-1 rounded-full ${isSelected ? 'bg-white' : 'bg-transparent'}`} />
                         </button>
                       );
                     })}
@@ -776,7 +777,7 @@ export const HabitsPage = () => {
               )}
 
               {/* Category & Color */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                     Category
@@ -799,7 +800,7 @@ export const HabitsPage = () => {
                   <label className="block text-xs font-semibold text-slate-700 dark:text-zinc-300 mb-1">
                     Color Accent
                   </label>
-                  <div className="flex items-center gap-2 mt-1.5">
+                  <div className="flex items-center gap-2 mt-1">
                     {['#10b981', '#06b6d4', '#6366f1', '#f59e0b', '#ec4899', '#8b5cf6'].map((c) => (
                       <button
                         type="button"
@@ -807,7 +808,7 @@ export const HabitsPage = () => {
                         onClick={() => setColor(c)}
                         style={{ backgroundColor: c }}
                         className={`w-6 h-6 rounded-full transition-transform ${
-                          color === c ? 'ring-2 ring-slate-900 dark:ring-white scale-125' : 'opacity-70 hover:opacity-100'
+                          color === c ? 'ring-2 ring-slate-900 dark:ring-white scale-120' : 'opacity-70 hover:opacity-100'
                         }`}
                       />
                     ))}
@@ -816,7 +817,7 @@ export const HabitsPage = () => {
               </div>
 
               {/* Modal Buttons */}
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-zinc-800">
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-zinc-800 pb-2 sm:pb-0">
                 <button
                   type="button"
                   onClick={handleCloseModal}
@@ -826,7 +827,7 @@ export const HabitsPage = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-sm transition active:scale-95"
+                  className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold shadow-xs transition active:scale-95"
                 >
                   {editingHabit ? 'Save Changes' : 'Create Routine'}
                 </button>
