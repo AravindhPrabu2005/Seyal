@@ -88,8 +88,8 @@ export const checkAndDispatchDueReminders = async () => {
         const remTime = new Date(rem.datetime).getTime();
         const diffMs = nowMs - remTime;
 
-        // Condition: Scheduled time has arrived (diffMs >= 0) within the last 15 minutes and not yet notified
-        if (diffMs >= 0 && diffMs < 15 * 60 * 1000 && !rem.notifiedAt) {
+        // Condition: Scheduled time has arrived (diffMs >= 0) within the last 24 hours and not yet notified
+        if (diffMs >= 0 && diffMs < 24 * 60 * 60 * 1000 && !rem.notifiedAt) {
           console.log(`[PushService] ⏰ Dispatching Push Alert for reminder: "${rem.title}" (User: ${rem.userId})`);
 
           // Mark notified first to prevent duplicate alerts

@@ -51,6 +51,18 @@ export async function registerPushSubscription() {
 
     // 2. Check for existing subscription or create new
     let subscription = await registration.pushManager.getSubscription();
+    if (subscription) {
+      try {
+        await api.subscribePush(subscription.toJSON());
+        console.log('[Push] Existing device push subscription refreshed on server.');
+        return true;
+      } catch (e) {
+        console.warn('[Push] Existing subscription refresh failed, renewing:', e.message);
+        await subscription.unsubscribe().catch(() => {});
+        subscription = null;
+      }
+    }
+
     if (!subscription) {
       subscription = await registration.pushManager.subscribe({
         userVisibleOnly: true,

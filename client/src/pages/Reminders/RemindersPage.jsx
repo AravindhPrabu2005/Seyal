@@ -22,12 +22,34 @@ import { api } from '../../api';
 import { useNotification } from '../../context/NotificationContext';
 import { sounds } from '../../utils/audio';
 
+// Local date helpers ensuring phone timezone matches without UTC shift
+export const toLocalDateString = (date = new Date()) => {
+  const d = new Date(date);
+  if (isNaN(d.getTime())) return '';
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
+
+export const toLocalDatetimeString = (date = new Date()) => {
+  const d = new Date(date);
+  if (isNaN(d.getTime())) return '';
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hours = String(d.getHours()).padStart(2, '0');
+  const minutes = String(d.getMinutes()).padStart(2, '0');
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+};
+
 export const RemindersPage = () => {
   const {
     toast,
     notificationPermission,
     requestBrowserPermission,
     testDeviceAlert,
+    scheduleReminderNotification,
     soundEnabled,
   } = useNotification();
 
@@ -45,6 +67,23 @@ export const RemindersPage = () => {
   const [priority, setPriority] = useState('medium');
   const [recurring, setRecurring] = useState('none');
   const [category, setCategory] = useState('General');
+
+  // Live ticking current time for the modal
+  const [currentModalTime, setCurrentModalTime] = useState(() =>
+    new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  );
+
+  useEffect(() => {
+    if (!showModal) return;
+    const updateTime = () => {
+      setCurrentModalTime(
+        new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      );
+    };
+    updateTime();
+    const interval = setInterval(updateTime, 1000);
+    return () => clearInterval(interval);
+  }, [showModal]);
 
   const fetchReminders = async () => {
     try {
@@ -65,10 +104,8 @@ export const RemindersPage = () => {
     sounds.playClick();
     setEditingReminder(null);
     resetForm();
-    // Default datetime to 1 hour from now
-    const inOneHour = new Date(Date.now() + 60 * 60 * 1000);
-    inOneHour.setMinutes(Math.ceil(inOneHour.getMinutes() / 5) * 5, 0, 0);
-    setDatetime(inOneHour.toISOString().slice(0, 16));
+    // Default scheduled time to exact current local time
+    setDatetime(toLocalDatetimeString(new Date()));
     setShowModal(true);
   };
 
@@ -77,7 +114,7 @@ export const RemindersPage = () => {
     setEditingReminder(rem);
     setTitle(rem.title || '');
     setNotes(rem.notes || '');
-    setDatetime(new Date(rem.datetime).toISOString().slice(0, 16));
+    setDatetime(toLocalDatetimeString(new Date(rem.datetime)));
     setPriority(rem.priority || 'medium');
     setRecurring(rem.recurring || 'none');
     setCategory(rem.category || 'General');
@@ -115,6 +152,9 @@ export const RemindersPage = () => {
           prev.map((r) => (r._id === editingReminder._id ? res.data : r))
         );
         toast('Reminder updated successfully! ⏰', 'success');
+        if (scheduleReminderNotification) {
+          scheduleReminderNotification(res.data);
+        }
       } else {
         const res = await api.createReminder({
           title: title.trim(),
@@ -126,6 +166,9 @@ export const RemindersPage = () => {
         });
         setReminders((prev) => [res.data, ...prev]);
         toast('Reminder scheduled! Device alert set ⏰', 'success');
+        if (scheduleReminderNotification) {
+          scheduleReminderNotification(res.data);
+        }
 
         // If notification permission not yet granted, prompt user to enable it
         if (notificationPermission !== 'granted') {
@@ -176,17 +219,28 @@ export const RemindersPage = () => {
       });
       setReminders((prev) => prev.map((r) => (r._id === rem._id ? res.data : r)));
       toast(`Snoozed for ${extraMinutes} minutes! ⏰`, 'info');
+      if (scheduleReminderNotification) {
+        scheduleReminderNotification(res.data);
+      }
     } catch (err) {
       toast('Failed to snooze reminder', 'error');
     }
   };
 
-  // Quick Preset setter for Modal
+  // Quick Preset setter for Modal (Calculates using user's exact local clock)
   const applyTimePreset = (type) => {
     sounds.playClick();
     const d = new Date();
-    if (type === '15m') {
+    if (type === 'now') {
+      // Current exact minute
+    } else if (type === '2m') {
+      d.setMinutes(d.getMinutes() + 2);
+    } else if (type === '5m') {
+      d.setMinutes(d.getMinutes() + 5);
+    } else if (type === '15m') {
       d.setMinutes(d.getMinutes() + 15);
+    } else if (type === '30m') {
+      d.setMinutes(d.getMinutes() + 30);
     } else if (type === '1h') {
       d.setHours(d.getHours() + 1);
     } else if (type === 'tonight') {
@@ -198,19 +252,62 @@ export const RemindersPage = () => {
       d.setDate(d.getDate() + 1);
       d.setHours(9, 0, 0, 0);
     }
-    setDatetime(d.toISOString().slice(0, 16));
+    setDatetime(toLocalDatetimeString(d));
+  };
+
+  // Real-time relative countdown calculation badge for the datetime picker
+  const renderTimeFeedback = () => {
+    if (!datetime) return null;
+    const target = new Date(datetime).getTime();
+    if (isNaN(target)) return null;
+
+    const diffMs = target - Date.now();
+    const targetDate = new Date(datetime);
+    const formattedTime = targetDate.toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const isToday = toLocalDateString(targetDate) === toLocalDateString(new Date());
+
+    if (diffMs <= 0) {
+      return (
+        <div className="mt-2 flex items-start gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 text-amber-800 dark:text-amber-300 text-xs">
+          <AlertTriangle size={15} className="shrink-0 text-amber-600 mt-0.5" />
+          <div className="min-w-0">
+            <span className="font-bold">Notice:</span> Selected time is right now or in the past ({formattedTime}). Tap <button type="button" onClick={() => applyTimePreset('2m')} className="underline font-bold text-amber-900 dark:text-amber-200 hover:opacity-80">+2 min</button> or adjust forward to ring an alert.
+          </div>
+        </div>
+      );
+    }
+
+    const totalMinutes = Math.round(diffMs / 60000);
+    let timeLabel = `${totalMinutes} min`;
+    if (totalMinutes >= 60) {
+      const h = Math.floor(totalMinutes / 60);
+      const m = totalMinutes % 60;
+      timeLabel = m > 0 ? `${h}h ${m}m` : `${h}h`;
+    }
+
+    return (
+      <div className="mt-2 flex items-center gap-2 p-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800/60 text-indigo-700 dark:text-indigo-300 text-xs font-semibold">
+        <Clock size={15} className="shrink-0 text-indigo-600 dark:text-indigo-400" />
+        <span>
+          ⏱️ Alert rings in <strong>{timeLabel}</strong> ({isToday ? 'Today' : targetDate.toLocaleDateString()} at {formattedTime})
+        </span>
+      </div>
+    );
   };
 
   // Filtering & Stats
   const now = new Date();
-  const todayStr = now.toISOString().slice(0, 10);
+  const todayStr = toLocalDateString(now);
 
   const stats = useMemo(() => {
     const total = reminders.length;
     const completed = reminders.filter((r) => r.isCompleted).length;
     const pending = reminders.filter((r) => !r.isCompleted);
     const today = pending.filter(
-      (r) => new Date(r.datetime).toISOString().slice(0, 10) === todayStr
+      (r) => toLocalDateString(new Date(r.datetime)) === todayStr
     ).length;
     const overdue = pending.filter((r) => new Date(r.datetime) < now).length;
     return { total, completed, pending: pending.length, today, overdue };
@@ -232,7 +329,7 @@ export const RemindersPage = () => {
       if (filter === 'all') return true;
 
       const rDate = new Date(r.datetime);
-      const rDateStr = rDate.toISOString().slice(0, 10);
+      const rDateStr = toLocalDateString(rDate);
 
       if (filter === 'today') return !r.isCompleted && rDateStr === todayStr;
       if (filter === 'upcoming') return !r.isCompleted && rDate >= now;
@@ -244,7 +341,7 @@ export const RemindersPage = () => {
   // Format date readable for phones
   const formatReminderTime = (dateObj, isOverdue) => {
     const d = new Date(dateObj);
-    const isToday = d.toISOString().slice(0, 10) === todayStr;
+    const isToday = toLocalDateString(d) === todayStr;
     const timeStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
     if (isOverdue) {
@@ -258,7 +355,7 @@ export const RemindersPage = () => {
 
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
-    if (d.toISOString().slice(0, 10) === tomorrow.toISOString().slice(0, 10)) {
+    if (toLocalDateString(d) === toLocalDateString(tomorrow)) {
       return `Tomorrow at ${timeStr}`;
     }
 
@@ -749,19 +846,31 @@ export const RemindersPage = () => {
 
               {/* Scheduled Time & Quick Presets */}
               <div>
-                <div className="flex items-center justify-between mb-1">
+                <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-xs font-bold text-slate-700 dark:text-zinc-300">
                     Scheduled Time *
                   </label>
-                  <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-semibold">
-                    Device will ring & vibrate
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-slate-500 dark:text-zinc-400">
+                      Current: <strong className="text-slate-800 dark:text-zinc-200">{currentModalTime}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => applyTimePreset('now')}
+                      className="px-2 py-0.5 rounded-md bg-indigo-50 dark:bg-indigo-950/60 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 text-[10px] font-bold transition active:scale-95 border border-indigo-200 dark:border-indigo-800"
+                    >
+                      Set to Now
+                    </button>
+                  </div>
                 </div>
 
                 {/* Quick Presets for fast mobile scheduling */}
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 mb-2 select-none">
                   {[
+                    { id: '2m', label: '+2 min (Test)' },
+                    { id: '5m', label: '+5 min' },
                     { id: '15m', label: '+15 min' },
+                    { id: '30m', label: '+30 min' },
                     { id: '1h', label: '+1 hour' },
                     { id: 'tonight', label: 'Tonight (8 PM)' },
                     { id: 'tomorrow_morning', label: 'Tomorrow (9 AM)' },
@@ -770,7 +879,7 @@ export const RemindersPage = () => {
                       key={p.id}
                       type="button"
                       onClick={() => applyTimePreset(p.id)}
-                      className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-slate-700 dark:text-zinc-300 text-[11px] font-semibold transition shrink-0 active:scale-95"
+                      className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-zinc-800 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 text-slate-700 dark:text-zinc-300 text-[11px] font-semibold transition shrink-0 active:scale-95 border border-slate-200/60 dark:border-zinc-700"
                     >
                       {p.label}
                     </button>
@@ -782,8 +891,10 @@ export const RemindersPage = () => {
                   required
                   value={datetime}
                   onChange={(e) => setDatetime(e.target.value)}
-                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 focus:border-indigo-500 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-900 dark:text-zinc-100 outline-none"
+                  className="w-full bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 focus:border-indigo-500 rounded-xl px-3 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-zinc-100 outline-none font-medium"
                 />
+
+                {renderTimeFeedback()}
               </div>
 
               {/* Priority & Repeat Options */}

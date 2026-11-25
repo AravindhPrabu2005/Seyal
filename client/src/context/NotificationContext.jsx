@@ -212,8 +212,8 @@ export const NotificationProvider = ({ children }) => {
             const diffMs = nowMs - remTimeMs;
             const remKey = `rem-${rem._id}-${remTime.toISOString().slice(0, 16)}`;
 
-            // Trigger when reminder is due (past or equal to scheduled time, within 5 minutes, and not completed)
-            if (!rem.isCompleted && diffMs >= 0 && diffMs < 300000 && !triggeredToday.has(remKey)) {
+            // Trigger when reminder is due (past or equal to scheduled time, within 15 minutes, and not completed)
+            if (!rem.isCompleted && diffMs >= 0 && diffMs < 15 * 60 * 1000 && !triggeredToday.has(remKey)) {
               triggeredToday.add(remKey);
               if (soundEnabled) {
                 sounds.playChime(0.85);
@@ -238,6 +238,51 @@ export const NotificationProvider = ({ children }) => {
     return () => clearInterval(interval);
   }, [soundEnabled]);
 
+  // Schedule proactive multi-layer notification for newly created or updated reminder
+  const scheduleReminderNotification = async (reminder) => {
+    if (!reminder || !reminder.datetime || reminder.isCompleted) return;
+    const remTime = new Date(reminder.datetime).getTime();
+    const diffMs = remTime - Date.now();
+
+    // 1. Android / Chromium ServiceWorker TimestampTrigger (triggers offline or when browser closed)
+    if ('serviceWorker' in navigator && 'Notification' in window && Notification.permission === 'granted') {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg && 'showNotification' in reg && 'TimestampTrigger' in window) {
+          await reg.showNotification(`⏰ Reminder: ${reminder.title}`, {
+            body: reminder.notes || 'Your scheduled reminder is due right now.',
+            icon: '/logo.png',
+            badge: '/favicon.svg',
+            vibrate: [250, 100, 250, 100, 250],
+            tag: `rem-trigger-${reminder._id}`,
+            showTrigger: new window.TimestampTrigger(remTime),
+            data: { id: reminder._id, url: '/reminders' },
+          });
+          console.log('[Notification] Local TimestampTrigger set for:', new Date(remTime).toLocaleTimeString());
+        }
+      } catch (e) {
+        // TimestampTrigger is an optional progressive enhancement
+      }
+    }
+
+    // 2. Active timer for foreground app (up to 24 hours)
+    if (diffMs > 0 && diffMs < 24 * 60 * 60 * 1000) {
+      setTimeout(() => {
+        if (soundEnabled) {
+          sounds.playChime(0.85);
+        }
+        sendDeviceNotification(
+          `⏰ Reminder: ${reminder.title}`,
+          reminder.notes || 'Your scheduled reminder is due right now.',
+          {
+            tag: `reminder-${reminder._id}`,
+            data: { id: reminder._id, url: '/reminders' },
+          }
+        );
+      }, diffMs);
+    }
+  };
+
   const dismissAlarm = () => {
     setActiveAlarmAlert(null);
   };
@@ -258,6 +303,7 @@ export const NotificationProvider = ({ children }) => {
         sendDeviceNotification,
         sendBrowserNotification,
         testDeviceAlert,
+        scheduleReminderNotification,
         activeAlarmAlert,
         dismissAlarm,
         snoozeAlarm,

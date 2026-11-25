@@ -1,6 +1,7 @@
 import express from 'express';
 import { reminderStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
+import { checkAndDispatchDueReminders } from '../services/pushService.js';
 
 const router = express.Router();
 router.use(requireAuth);
@@ -9,6 +10,7 @@ router.use(requireAuth);
 router.get('/', async (req, res) => {
   try {
     const reminders = await reminderStore.find({ userId: req.userId });
+    checkAndDispatchDueReminders().catch(() => {});
     return res.json({ success: true, count: reminders.length, data: reminders });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -32,7 +34,10 @@ router.post('/', async (req, res) => {
       category: category || 'General',
       recurring: recurring || 'none',
       isCompleted: false,
+      notifiedAt: null,
     });
+
+    checkAndDispatchDueReminders().catch(() => {});
 
     return res.status(201).json({ success: true, data: reminder });
   } catch (error) {
@@ -48,7 +53,14 @@ router.put('/:id', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Reminder not found' });
     }
 
-    const updated = await reminderStore.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const updateData = { ...req.body };
+    if (updateData.datetime) {
+      updateData.datetime = new Date(updateData.datetime);
+      updateData.notifiedAt = null; // Reset notifiedAt when scheduled time is changed
+    }
+
+    const updated = await reminderStore.findByIdAndUpdate(req.params.id, updateData, { new: true });
+    checkAndDispatchDueReminders().catch(() => {});
     return res.json({ success: true, data: updated });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
