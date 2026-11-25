@@ -39,6 +39,10 @@ const reminderSchema = new mongoose.Schema(
       enum: ['none', 'daily', 'weekly', 'monthly'],
       default: 'none',
     },
+    notifiedAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,

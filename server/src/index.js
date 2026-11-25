@@ -39,6 +39,7 @@ import {
   focusStore,
 } from './services/storeService.js';
 import { requireAuth } from './middleware/auth.js';
+import { startPushScheduler } from './services/pushService.js';
 
 dotenv.config();
 
@@ -320,6 +321,7 @@ const isServerless =
 if (isDirectRun && !isServerless) {
   app.listen(PORT, () => {
     console.log(`🚀 [Seyal Server] Running smoothly on http://localhost:${PORT}`);
+    startPushScheduler(15000);
   });
 }
 

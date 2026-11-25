@@ -11,6 +11,7 @@ import Coupon from '../models/Coupon.js';
 import DeletionFeedback from '../models/DeletionFeedback.js';
 import Notification from '../models/Notification.js';
 import Milestone from '../models/Milestone.js';
+import PushSubscription from '../models/PushSubscription.js';
 
 export const userStore = new CollectionStore('users', User);
 export const todoStore = new CollectionStore('todos', Todo);
@@ -24,3 +25,4 @@ export const couponStore = new CollectionStore('coupons', Coupon);
 export const deletionFeedbackStore = new CollectionStore('deletionFeedbacks', DeletionFeedback);
 export const notificationStore = new CollectionStore('notifications', Notification);
 export const milestoneStore = new CollectionStore('milestones', Milestone);
+export const pushSubscriptionStore = new CollectionStore('pushSubscriptions', PushSubscription);

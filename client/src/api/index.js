@@ -317,12 +317,16 @@ export const api = {
   updateMilestone: (teamId, id, body) => request(`/teams/${teamId}/milestones/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteMilestone: (teamId, id) => request(`/teams/${teamId}/milestones/${id}`, { method: 'DELETE' }),
 
-  // In-App Notification Center
+  // In-App Notification Center & Web Push
   getNotifications: () => request('/notifications'),
   markNotificationAsRead: (id) => request(`/notifications/${id}/read`, { method: 'PUT' }),
   markAllNotificationsAsRead: () => request('/notifications/read-all', { method: 'PUT' }),
   deleteNotification: (id) => request(`/notifications/${id}`, { method: 'DELETE' }),
   clearAllNotifications: () => request('/notifications/clear-all', { method: 'DELETE' }),
+  getVapidPublicKey: () => request('/notifications/vapid-public-key'),
+  subscribePush: (subscription) => request('/notifications/subscribe', { method: 'POST', body: JSON.stringify({ subscription }) }),
+  unsubscribePush: (endpoint) => request('/notifications/unsubscribe', { method: 'POST', body: JSON.stringify({ endpoint }) }),
+  testPush: () => request('/notifications/test-push', { method: 'POST' }),
 
   // Unified Global Search Index (Single Roundtrip)
   getSearchSnapshot: () => request('/search/snapshot'),

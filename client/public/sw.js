@@ -1,4 +1,4 @@
-const CACHE_NAME = 'seyal-v1.0.5';
+const CACHE_NAME = 'seyal-v1.0.6';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -26,6 +26,7 @@ self.addEventListener('activate', (event) => {
       return Promise.all(
         keys.map((key) => {
           if (key !== CACHE_NAME) {
+            console.log('[Seyal PWA SW] Deleting old cache:', key);
             return caches.delete(key);
           }
         })
@@ -54,7 +55,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML navigation requests: Always Network-First so PWA updates immediately!
+  // HTML navigation requests: Network-First, fallback to cached /index.html (always boots when closed/offline)
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)
@@ -65,30 +66,92 @@ self.addEventListener('fetch', (event) => {
           }
           return response;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(async () => {
+          const cached = await caches.match('/index.html');
+          if (cached) return cached;
+          return new Response('Seyal PWA is offline. Please reconnect.', {
+            headers: { 'Content-Type': 'text/plain' },
+          });
+        })
     );
     return;
   }
 
-  // Stale-While-Revalidate for other assets
+  // Static assets (CSS, JS, Images, Fonts): Cache-first with background revalidation
   event.respondWith(
     caches.match(event.request).then((cached) => {
-      const fetchPromise = fetch(event.request)
-        .then((response) => {
-          if (response && response.status === 200 && response.type === 'basic') {
-            const copy = response.clone();
+      if (cached) {
+        // Revalidate in background
+        fetch(event.request)
+          .then((networkResponse) => {
+            if (networkResponse && networkResponse.status === 200) {
+              const copy = networkResponse.clone();
+              caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+            }
+          })
+          .catch(() => {});
+        return cached;
+      }
+
+      return fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const copy = networkResponse.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
           }
-          return response;
+          return networkResponse;
         })
-        .catch(() => cached);
-
-      return cached || fetchPromise;
+        .catch(() => {
+          // Safe non-crashing fallback response
+          return new Response('', { status: 408, statusText: 'Offline' });
+        });
     })
   );
 });
 
-// Notification Click Event (PWA & Mobile Notification Handler)
+// ========================================================
+// WEB PUSH EVENT (Works even when PWA is completely closed!)
+// ========================================================
+self.addEventListener('push', (event) => {
+  let data = {
+    title: '⏰ Seyal Reminder',
+    body: 'You have a scheduled reminder alert.',
+    url: '/reminders',
+  };
+
+  if (event.data) {
+    try {
+      data = event.data.json();
+    } catch (err) {
+      try {
+        data = { title: '⏰ Seyal Reminder', body: event.data.text(), url: '/reminders' };
+      } catch (e) {}
+    }
+  }
+
+  const notificationOptions = {
+    body: data.body,
+    icon: data.icon || '/logo.png',
+    badge: '/favicon.svg',
+    vibrate: [250, 100, 250, 100, 250],
+    tag: data.tag || `reminder-${Date.now()}`,
+    renotify: true,
+    requireInteraction: true,
+    data: {
+      url: data.url || '/reminders',
+      ...data.data,
+    },
+  };
+
+  event.waitUntil(
+    self.registration.showNotification(
+      data.title || '⏰ Seyal Alert',
+      notificationOptions
+    )
+  );
+});
+
+// Notification Click Event (Brings user straight back to app)
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const urlToOpen = event.notification.data?.url || '/reminders';

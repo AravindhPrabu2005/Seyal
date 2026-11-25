@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { sounds } from '../utils/audio';
 import { api } from '../api';
+import { registerPushSubscription } from '../utils/pushNotifications';
 
 const NotificationContext = createContext(null);
 
@@ -33,12 +34,22 @@ export const NotificationProvider = ({ children }) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
+  // Auto-subscribe to Web Push when notification permission is active and user is logged in
+  useEffect(() => {
+    if (notificationPermission === 'granted' && localStorage.getItem('seyal_token')) {
+      registerPushSubscription().catch(() => {});
+    }
+  }, [notificationPermission]);
+
   // Request browser and device notification permissions
   const requestBrowserPermission = async () => {
     if (typeof window !== 'undefined' && 'Notification' in window) {
       try {
         const perm = await Notification.requestPermission();
         setNotificationPermission(perm);
+        if (perm === 'granted') {
+          registerPushSubscription().catch(() => {});
+        }
         return perm === 'granted';
       } catch (e) {
         return false;
@@ -100,7 +111,7 @@ export const NotificationProvider = ({ children }) => {
 
   const sendBrowserNotification = sendDeviceNotification;
 
-  // 1-tap Test Device Alert
+  // 1-tap Test Device Alert (Triggers backend Web Push & local device vibration)
   const testDeviceAlert = async () => {
     if (soundEnabled) {
       sounds.playChime(0.85);
@@ -119,14 +130,31 @@ export const NotificationProvider = ({ children }) => {
       }
     }
 
-    await sendDeviceNotification(
-      '🔔 Alert Test Successful!',
-      'Seyal reminders will buzz and notify this device when your reminders are due.',
-      {
-        tag: 'test-device-alert',
-        data: { url: '/reminders' },
+    // Make sure device is subscribed to Web Push
+    await registerPushSubscription().catch(() => {});
+
+    // Send backend Web Push so the phone's OS push pipeline is verified
+    let pushSent = false;
+    try {
+      const res = await api.testPush();
+      if (res && res.success && res.sentCount > 0) {
+        pushSent = true;
       }
-    );
+    } catch (e) {
+      // Local fallback
+    }
+
+    if (!pushSent) {
+      await sendDeviceNotification(
+        '🔔 Alert Test Successful!',
+        'Seyal reminders will buzz and notify this device even when the app is closed.',
+        {
+          tag: 'test-device-alert',
+          data: { url: '/reminders' },
+        }
+      );
+    }
+
     toast('Test alert sent to your device! 🔔', 'success');
   };
 

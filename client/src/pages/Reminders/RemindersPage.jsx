@@ -282,7 +282,7 @@ export const RemindersPage = () => {
                 Device Alerts Active
               </p>
               <p className="text-[10px] text-emerald-700 dark:text-emerald-400 truncate hidden xs:block">
-                Sound, vibration, and lock screen alerts enabled on this device.
+                Sound, vibration, and background alerts active (even when app is closed).
               </p>
             </div>
           </div>
@@ -310,7 +310,7 @@ export const RemindersPage = () => {
                 </span>
               </p>
               <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                Receive vibration, sound, and notification bar alerts on your phone when reminders are due.
+                Receive vibration, sound, and background alerts on this phone even when the PWA is closed.
               </p>
             </div>
           </div>
