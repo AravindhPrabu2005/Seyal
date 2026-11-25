@@ -957,7 +957,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
       {/* ======================================================== */}
       <main className="flex-1 flex flex-col min-w-0 space-y-3 sm:space-y-4">
         {/* MOBILE SMART LISTS & CUSTOM LISTS PILL STRIP */}
-        <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 select-none">
+        <div className="md:hidden flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-2 px-2 pb-1 pt-0.5 select-none">
           {SMART_VIEWS.map((item) => {
             const Icon = item.icon;
             const isCurrent = activeView === item.id;
@@ -1034,31 +1034,31 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
         </div>
 
         {/* Header Banner */}
-        <div className="p-4 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 transition-colors">
-          <div className="space-y-0.5 sm:space-y-1">
+        <div className="p-3.5 sm:p-6 rounded-2xl sm:rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-4 transition-colors">
+          <div className="space-y-0.5 sm:space-y-1 min-w-0">
             <div className="flex items-center gap-2">
-              <h1 className="text-xl sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2 sm:gap-2.5">
-                {activeView === 'my_day' && <Sun className="text-amber-500 fill-amber-500 shrink-0" size={22} />}
-                {activeView === 'important' && <Star className="text-amber-400 fill-amber-400 shrink-0" size={22} />}
-                {activeView === 'planned' && <CalendarIcon className="text-indigo-500 shrink-0" size={22} />}
-                {activeView === 'completed' && <CheckCircle2 className="text-emerald-500 shrink-0" size={22} />}
-                {activeView === 'all' && <Layers className="text-purple-500 shrink-0" size={22} />}
+              <h1 className="text-lg sm:text-3xl font-black text-slate-900 dark:text-white tracking-tight flex items-center gap-2 sm:gap-2.5">
+                {activeView === 'my_day' && <Sun className="text-amber-500 fill-amber-500 shrink-0" size={20} />}
+                {activeView === 'important' && <Star className="text-amber-400 fill-amber-400 shrink-0" size={20} />}
+                {activeView === 'planned' && <CalendarIcon className="text-indigo-500 shrink-0" size={20} />}
+                {activeView === 'completed' && <CheckCircle2 className="text-emerald-500 shrink-0" size={20} />}
+                {activeView === 'all' && <Layers className="text-purple-500 shrink-0" size={20} />}
                 <span className="truncate">{currentViewLabel}</span>
               </h1>
             </div>
             {activeView === 'my_day' ? (
-              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-300">
-                {todayFormatted} • Focus on today's highest priority goals
+              <p className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-300 truncate">
+                {todayFormatted} • Today's focus goals
               </p>
             ) : (
-              <p className="text-[11px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-300">
+              <p className="text-[10px] sm:text-xs font-semibold text-slate-500 dark:text-zinc-300">
                 {filteredTodos.filter((t) => t.completed).length} of {filteredTodos.length} completed
               </p>
             )}
           </div>
 
           {/* Quick Action Buttons Strip */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 sm:pb-0 shrink-0">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 sm:mx-0 sm:px-0 pb-0.5 sm:pb-0 shrink-0">
             {/* Morning Kickoff Plan My Day button */}
             <button
               type="button"
@@ -1106,20 +1106,20 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
         </div>
 
         {/* Dedicated Search & Filter Controls Bar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 p-1.5 sm:p-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-2xs">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 p-1.5 sm:p-2 bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl shadow-2xs">
           {/* Search Input - Full width, comfortable, never dashing */}
           <div className="relative flex-1 group">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-purple-600 transition" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 group-focus-within:text-purple-600 transition" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search tasks by title, note, or tag..."
-              className="w-full h-10 sm:h-11 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl pl-10 pr-24 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/15 transition"
+              className="w-full h-9 sm:h-10 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl pl-9 pr-20 sm:pr-24 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-400 outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/15 transition"
             />
             {search && (
-              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
-                <span className="text-[11px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 px-2 py-0.5 rounded-md border border-purple-200 dark:border-purple-800/60 hidden sm:inline-block">
+              <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                <span className="text-[10px] sm:text-[11px] font-bold text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/60 px-1.5 sm:px-2 py-0.5 rounded-md border border-purple-200 dark:border-purple-800/60 hidden sm:inline-block">
                   {filteredTodos.length} found
                 </span>
                 <button
@@ -1128,23 +1128,23 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                   className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-zinc-200 hover:bg-slate-200/60 dark:hover:bg-zinc-700 transition"
                   title="Clear search"
                 >
-                  <X size={14} />
+                  <X size={13} />
                 </button>
               </div>
             )}
           </div>
 
-          {/* Sort & Filter Controls */}
-          <div className="flex items-center gap-2 shrink-0">
+          {/* Sort & Filter Controls: 2-column 50/50 split on phones, inline on desktop */}
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-2 shrink-0">
             {/* Column Sorting Dropdown & Order Toggle */}
-            <div className="h-10 sm:h-11 flex items-center bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl px-1.5 shrink-0 shadow-2xs">
+            <div className="h-9 sm:h-10 flex items-center bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl px-1.5 shrink-0 shadow-2xs">
               <select
                 value={sortBy}
                 onChange={(e) => {
                   sounds.playClick();
                   setSortBy(e.target.value);
                 }}
-                className="bg-transparent text-xs font-semibold text-slate-700 dark:text-zinc-200 py-1 pl-1.5 pr-0.5 outline-none cursor-pointer"
+                className="bg-transparent text-xs font-semibold text-slate-700 dark:text-zinc-200 py-1 pl-1 pr-0.5 outline-none cursor-pointer w-full truncate"
                 title="Sort tasks"
               >
                 <option value="manual">Sort: Manual</option>
@@ -1161,7 +1161,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                     sounds.playClick();
                     setSortOrder((prev) => (prev === 'asc' ? 'desc' : 'asc'));
                   }}
-                  className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-500 dark:text-zinc-300 transition"
+                  className="p-1 rounded-lg hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-500 dark:text-zinc-300 transition shrink-0"
                   title={sortOrder === 'asc' ? 'Ascending' : 'Descending'}
                 >
                   <ArrowUpDown size={12} className={sortOrder === 'desc' ? 'rotate-180 transition-transform' : 'transition-transform'} />
@@ -1173,7 +1173,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
             <select
               value={selectedPriority}
               onChange={(e) => setSelectedPriority(e.target.value)}
-              className="h-10 sm:h-11 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl px-3 text-xs font-semibold text-slate-700 dark:text-zinc-200 outline-none cursor-pointer shrink-0 shadow-2xs"
+              className="h-9 sm:h-10 bg-slate-50 dark:bg-zinc-800/80 border border-slate-200 dark:border-zinc-700/80 rounded-xl px-2.5 sm:px-3 text-xs font-semibold text-slate-700 dark:text-zinc-200 outline-none cursor-pointer shrink-0 shadow-2xs w-full truncate"
             >
               <option value="All">Priority: All</option>
               <option value="urgent">Urgent</option>
@@ -1189,9 +1189,9 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
         {/* ======================================================== */}
         <form
           onSubmit={handleQuickAdd}
-          className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-3.5 shadow-sm space-y-2.5 transition-colors group focus-within:border-purple-400 dark:focus-within:border-purple-500 focus-within:shadow-md"
+          className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-2xl sm:rounded-3xl p-3 sm:p-3.5 shadow-sm space-y-2 transition-colors group focus-within:border-purple-400 dark:focus-within:border-purple-500 focus-within:shadow-md"
         >
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <button
               type="button"
               className="w-5 h-5 rounded-full border-2 border-slate-300 dark:border-zinc-700 flex items-center justify-center shrink-0 text-slate-400"
@@ -1203,8 +1203,8 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
               type="text"
               value={quickTitle}
               onChange={(e) => setQuickTitle(e.target.value)}
-              placeholder={`Add task (e.g. "Review design tomorrow at 3pm #urgent @work")...`}
-              className="flex-1 bg-transparent text-xs sm:text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-400 outline-none"
+              placeholder='Add a task (e.g. "Review design tomorrow #urgent @work")...'
+              className="flex-1 min-w-0 bg-transparent text-xs sm:text-sm font-medium text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-zinc-400 outline-none truncate"
             />
             {quickTitle.trim() && (
               <button
@@ -1234,21 +1234,21 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
             </div>
           )}
 
-          {/* Quick attribute badges */}
-          <div className="flex items-center gap-2 pt-1 border-t border-slate-100 dark:border-zinc-800/80 flex-wrap text-xs">
+          {/* Quick attribute badges - Horizontally scrollable strip on mobile phones */}
+          <div className="flex items-center gap-1.5 sm:gap-2 pt-1 border-t border-slate-100 dark:border-zinc-800/80 overflow-x-auto no-scrollbar -mx-1 px-1 sm:mx-0 sm:px-0 py-0.5 text-xs select-none">
             {/* Due Date Shortcut */}
             <input
               type="date"
               value={quickDueDate}
               onChange={(e) => setQuickDueDate(e.target.value)}
-              className="bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl px-2.5 py-1 text-[11px] text-slate-700 dark:text-zinc-200 outline-none cursor-pointer"
+              className="bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl px-2 py-1 text-[11px] text-slate-700 dark:text-zinc-200 outline-none cursor-pointer shrink-0"
             />
 
             {/* Quick My Day Button */}
             <button
               type="button"
               onClick={() => setQuickIsMyDay(!quickIsMyDay)}
-              className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 transition ${
+              className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 transition shrink-0 ${
                 quickIsMyDay
                   ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                   : 'bg-slate-50 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-100'
@@ -1262,7 +1262,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
             <button
               type="button"
               onClick={() => setQuickIsImportant(!quickIsImportant)}
-              className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 transition ${
+              className={`px-2.5 py-1 rounded-xl text-[11px] font-bold flex items-center gap-1 transition shrink-0 ${
                 quickIsImportant
                   ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
                   : 'bg-slate-50 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-100'
@@ -1276,7 +1276,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
             <select
               value={quickCategory}
               onChange={(e) => setQuickCategory(e.target.value)}
-              className="bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl px-2.5 py-1 text-[11px] text-slate-700 dark:text-zinc-200 outline-none cursor-pointer"
+              className="bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl px-2 py-1 text-[11px] text-slate-700 dark:text-zinc-200 outline-none cursor-pointer shrink-0"
             >
               {customLists.map((c) => (
                 <option key={c} value={c}>
@@ -1291,7 +1291,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
         {/* CONNECTED APP BRIDGE: HABITS IN MY DAY                  */}
         {/* ======================================================== */}
         {activeView === 'my_day' && habits.length > 0 && (
-          <div className="p-4 rounded-3xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40 space-y-2.5">
+          <div className="p-3 sm:p-4 rounded-2xl sm:rounded-3xl bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-900/40 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
                 <Flame size={14} className="fill-emerald-500 text-emerald-500" />
@@ -1315,7 +1315,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                   <div
                     key={h._id}
                     onClick={(e) => handleToggleHabitToday(h._id, e)}
-                    className={`p-2.5 rounded-2xl border flex items-center justify-between cursor-pointer transition select-none ${
+                    className={`p-2 sm:p-2.5 rounded-xl sm:rounded-2xl border flex items-center justify-between cursor-pointer transition select-none ${
                       isDoneToday
                         ? 'bg-emerald-100/70 dark:bg-emerald-900/40 border-emerald-300 dark:border-emerald-700'
                         : 'bg-white dark:bg-zinc-900 border-slate-200 dark:border-zinc-800 hover:border-emerald-400 shadow-2xs'
@@ -1323,7 +1323,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <div
-                        className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                        className={`w-5 h-5 sm:w-4 sm:h-4 rounded-full border-2 flex items-center justify-center shrink-0 active:scale-90 transition ${
                           isDoneToday
                             ? 'bg-emerald-600 border-emerald-600 text-white'
                             : 'border-slate-300 dark:border-zinc-600'
@@ -1393,7 +1393,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                     <div
                       key={todo._id}
                       onClick={() => setActiveTodoId(todo._id)}
-                      className={`group bg-white dark:bg-zinc-900 border rounded-2xl p-3 sm:p-3.5 transition-all shadow-xs cursor-pointer flex items-center gap-3 ${
+                      className={`group bg-white dark:bg-zinc-900 border rounded-2xl p-2.5 sm:p-3.5 transition-all shadow-xs cursor-pointer flex items-center gap-2.5 sm:gap-3 ${
                         isSelected
                           ? "border-purple-500 ring-2 ring-purple-500/20 shadow-md"
                           : "border-slate-200/90 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700"
@@ -1406,21 +1406,21 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                           e.stopPropagation();
                           handleToggleTodo(todo._id, todo.completed);
                         }}
-                        className="w-5 h-5 rounded-full border-2 border-slate-300 dark:border-zinc-600 hover:border-purple-600 flex items-center justify-center shrink-0 transition group-hover:scale-105"
+                        className="w-6 h-6 sm:w-5 sm:h-5 rounded-full border-2 border-slate-300 dark:border-zinc-600 hover:border-purple-600 active:scale-90 flex items-center justify-center shrink-0 transition"
                         title="Mark as completed"
                       >
-                        <Check size={11} className="text-transparent hover:text-purple-600" />
+                        <Check size={12} className="text-transparent hover:text-purple-600" />
                       </button>
 
                       {/* Task Title & Micro Badges */}
                       <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-semibold text-slate-900 dark:text-zinc-100 truncate">
+                        <div className="flex items-center gap-1.5 sm:gap-2">
+                          <span className="text-xs sm:text-sm font-semibold text-slate-900 dark:text-zinc-100 truncate">
                             {todo.title}
                           </span>
                           {todo.priority && todo.priority !== 'medium' && (
                             <span
-                              className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${
+                              className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded shrink-0 ${
                                 todo.priority === 'urgent'
                                   ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400'
                                   : todo.priority === 'high'
@@ -1434,7 +1434,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                         </div>
 
                         {/* Micro-badges metadata row */}
-                        <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-500 dark:text-zinc-400 flex-wrap">
+                        <div className="flex items-center gap-1.5 sm:gap-2 mt-1 text-[10px] sm:text-[11px] text-slate-500 dark:text-zinc-400 flex-wrap">
                           {/* Subtasks Interactive Button */}
                           {totalSteps > 0 ? (
                             <button
@@ -1451,7 +1451,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                               title="Toggle subtask checklist"
                             >
                               <CheckSquare size={11} />
-                              <span>{completedSteps} of {totalSteps} steps</span>
+                              <span>{completedSteps} of {totalSteps}</span>
                               <ChevronDown
                                 size={10}
                                 className={`transition-transform ${
@@ -1470,7 +1470,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                                   [todo._id]: true,
                                 }));
                               }}
-                              className="opacity-0 group-hover:opacity-100 transition flex items-center gap-0.5 font-bold text-[10px] text-slate-400 hover:text-purple-600 dark:hover:text-purple-400"
+                              className="opacity-70 sm:opacity-0 sm:group-hover:opacity-100 transition flex items-center gap-0.5 font-bold text-[10px] text-slate-400 hover:text-purple-600 dark:hover:text-purple-400"
                               title="Add subtask step"
                             >
                               <Plus size={10} />
@@ -1487,7 +1487,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
 
                           {/* Category */}
                           {todo.category && (
-                            <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 font-medium text-[10px]">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300 font-medium text-[9px] sm:text-[10px] truncate max-w-[90px] sm:max-w-none">
                               {todo.category}
                             </span>
                           )}
@@ -1501,7 +1501,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                                 sounds.playClick();
                                 navigate(`/notes?id=${todo.linkedNoteId}`);
                               }}
-                              className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 text-amber-700 dark:text-amber-300 font-medium text-[10px] flex items-center gap-1 transition"
+                              className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 text-amber-700 dark:text-amber-300 font-medium text-[9px] sm:text-[10px] flex items-center gap-1 transition"
                             >
                               <FileText size={10} />
                               <span>Note</span>
@@ -1510,7 +1510,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
 
                           {/* Focus Timer Minutes */}
                           {todo.focusMinutes > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-medium text-[10px] flex items-center gap-1">
+                            <span className="px-1.5 py-0.5 rounded bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 font-medium text-[9px] sm:text-[10px] flex items-center gap-1">
                               <Timer size={10} />
                               <span>{todo.focusMinutes}m</span>
                             </span>
@@ -1567,7 +1567,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                                   <button
                                     type="button"
                                     onClick={(e) => handleDeleteCardSubtask(todo._id, step.id, e)}
-                                    className="p-1 text-slate-400 hover:text-rose-500 opacity-0 group-hover/step:opacity-100 transition"
+                                    className="p-1 text-slate-400 hover:text-rose-500 opacity-60 sm:opacity-0 sm:group-hover/step:opacity-100 transition"
                                   >
                                     <X size={11} />
                                   </button>
@@ -1617,24 +1617,24 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                           e.stopPropagation();
                           handleToggleImportant(todo._id, todo.important);
                         }}
-                        className={`p-1.5 rounded-lg transition shrink-0 ${
+                        className={`p-1.5 rounded-lg transition shrink-0 active:scale-90 ${
                           todo.important
                             ? 'text-amber-500 hover:text-amber-600'
-                            : 'text-slate-300 dark:text-zinc-600 hover:text-amber-500 opacity-0 group-hover:opacity-100'
+                            : 'text-slate-300 dark:text-zinc-600 hover:text-amber-500 opacity-60 sm:opacity-0 sm:group-hover:opacity-100'
                         }`}
                         title={todo.important ? 'Remove importance' : 'Mark as important'}
                       >
                         <Star size={17} fill={todo.important ? 'currentColor' : 'none'} />
                       </button>
 
-                      {/* Delete button (hover) */}
+                      {/* Delete button */}
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleDeleteTodo(todo._id);
                         }}
-                        className="p-1.5 rounded-lg text-slate-300 dark:text-zinc-600 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-0 group-hover:opacity-100 transition shrink-0"
+                        className="p-1.5 rounded-lg text-slate-300 dark:text-zinc-600 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 transition shrink-0 active:scale-90"
                         title="Delete task"
                       >
                         <Trash2 size={15} />
@@ -1666,7 +1666,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                       <div
                         key={todo._id}
                         onClick={() => setActiveTodoId(todo._id)}
-                        className="group bg-slate-50/70 dark:bg-zinc-900/50 border border-slate-200/60 dark:border-zinc-800/60 rounded-2xl p-3 transition cursor-pointer flex items-center gap-3 opacity-70 hover:opacity-100"
+                        className="group bg-slate-50/70 dark:bg-zinc-900/50 border border-slate-200/60 dark:border-zinc-800/60 rounded-2xl p-2.5 sm:p-3 transition cursor-pointer flex items-center gap-2.5 sm:gap-3 opacity-70 hover:opacity-100"
                       >
                         <button
                           type="button"
@@ -1674,14 +1674,14 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                             e.stopPropagation();
                             handleToggleTodo(todo._id, todo.completed);
                           }}
-                          className="w-5 h-5 rounded-full bg-purple-600 border-2 border-purple-600 text-white flex items-center justify-center shrink-0 transition"
+                          className="w-6 h-6 sm:w-5 sm:h-5 rounded-full bg-purple-600 border-2 border-purple-600 text-white flex items-center justify-center shrink-0 active:scale-90 transition"
                           title="Mark as not completed"
                         >
-                          <Check size={11} strokeWidth={3} />
+                          <Check size={12} strokeWidth={3} />
                         </button>
 
                         <div className="flex-1 min-w-0">
-                          <span className="text-sm font-medium line-through text-slate-400 dark:text-zinc-500 truncate block">
+                          <span className="text-xs sm:text-sm font-medium line-through text-slate-400 dark:text-zinc-500 truncate block">
                             {todo.title}
                           </span>
                         </div>
@@ -1692,7 +1692,7 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
                             e.stopPropagation();
                             handleDeleteTodo(todo._id);
                           }}
-                          className="p-1.5 rounded-lg text-slate-300 dark:text-zinc-600 hover:text-rose-500 opacity-0 group-hover:opacity-100 transition shrink-0"
+                          className="p-1.5 rounded-lg text-slate-300 dark:text-zinc-600 hover:text-rose-500 opacity-60 sm:opacity-0 sm:group-hover:opacity-100 transition shrink-0 active:scale-90"
                           title="Delete task"
                         >
                           <Trash2 size={14} />
@@ -1708,18 +1708,21 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
       </main>
 
       {/* ======================================================== */}
-      {/* CENTER MODAL: MICROSOFT TO DO TASK INSPECTOR             */}
+      {/* BOTTOM SHEET / MODAL: MICROSOFT TO DO TASK INSPECTOR    */}
       {/* ======================================================== */}
       {activeTodo && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 md:p-6 bg-black/70 backdrop-blur-md animate-fadeIn"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6 bg-black/70 backdrop-blur-xs animate-fadeIn"
           onClick={() => setActiveTodoId(null)}
         >
           <div
-            className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl max-h-[90vh] p-5 sm:p-6 shadow-2xl flex flex-col justify-between overflow-y-auto space-y-5"
+            className="w-full max-w-lg bg-white dark:bg-zinc-900 border-t sm:border border-slate-200 dark:border-zinc-800 rounded-t-3xl sm:rounded-3xl max-h-[88vh] sm:max-h-[90vh] p-4 sm:p-6 shadow-2xl flex flex-col justify-between overflow-y-auto space-y-4 sm:space-y-5 animate-sheet-up sm:animate-none"
             onClick={(e) => e.stopPropagation()}
           >
-          <div className="space-y-5">
+            {/* Native Mobile Drag Handle Bar */}
+            <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-zinc-700 mx-auto -mt-1 mb-1 sm:hidden shrink-0" />
+
+            <div className="space-y-4 sm:space-y-5">
             {/* Drawer Header with Checkbox and Title */}
             <div className="flex items-start gap-3 border-b border-slate-100 dark:border-zinc-800 pb-4">
               <button
@@ -2057,13 +2060,16 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
       {/* ======================================================== */}
       {showNewListModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
           onClick={() => setShowNewListModal(false)}
         >
           <div
-            className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4"
+            className="w-full max-w-sm bg-white dark:bg-zinc-900 border-t sm:border border-slate-200 dark:border-zinc-800 rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 animate-sheet-up sm:animate-none"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Mobile Drag Indicator */}
+            <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-zinc-700 mx-auto -mt-1 mb-1 sm:hidden shrink-0" />
+
             <div className="flex items-center justify-between">
               <h3 className="font-bold text-sm text-slate-900 dark:text-white flex items-center gap-2">
                 <FolderPlus size={16} className="text-purple-600 dark:text-purple-400" />
@@ -2118,13 +2124,16 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
       {/* ======================================================== */}
       {showPlanMyDayModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
           onClick={() => setShowPlanMyDayModal(false)}
         >
           <div
-            className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col"
+            className="w-full max-w-lg bg-white dark:bg-zinc-900 border-t sm:border border-slate-200 dark:border-zinc-800 rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl space-y-4 max-h-[88vh] sm:max-h-[85vh] flex flex-col animate-sheet-up sm:animate-none"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Mobile Drag Indicator */}
+            <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-zinc-700 mx-auto -mt-1 mb-1 sm:hidden shrink-0" />
+
             {/* Modal Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
               <div className="flex items-center gap-2.5">
@@ -2246,13 +2255,16 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
       {/* ======================================================== */}
       {showEveningReviewModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
           onClick={() => setShowEveningReviewModal(false)}
         >
           <div
-            className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-5 max-h-[85vh] flex flex-col"
+            className="w-full max-w-lg bg-white dark:bg-zinc-900 border-t sm:border border-slate-200 dark:border-zinc-800 rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl space-y-4 sm:space-y-5 max-h-[88vh] sm:max-h-[85vh] flex flex-col animate-sheet-up sm:animate-none"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Mobile Drag Indicator */}
+            <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-zinc-700 mx-auto -mt-1 mb-1 sm:hidden shrink-0" />
+
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
               <div className="flex items-center gap-2.5">
@@ -2391,13 +2403,16 @@ ${(todo.subtasks || []).map((s) => `<p>[${s.completed ? 'x' : ' '}] ${s.text}</p
       {/* ======================================================== */}
       {showStandupModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in"
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in"
           onClick={() => setShowStandupModal(false)}
         >
           <div
-            className="w-full max-w-xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl p-6 shadow-2xl space-y-4 max-h-[85vh] flex flex-col"
+            className="w-full max-w-xl bg-white dark:bg-zinc-900 border-t sm:border border-slate-200 dark:border-zinc-800 rounded-t-3xl sm:rounded-3xl p-4 sm:p-6 shadow-2xl space-y-4 max-h-[88vh] sm:max-h-[85vh] flex flex-col animate-sheet-up sm:animate-none"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Mobile Drag Indicator */}
+            <div className="w-10 h-1 rounded-full bg-slate-300 dark:bg-zinc-700 mx-auto -mt-1 mb-1 sm:hidden shrink-0" />
+
             {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-zinc-800">
               <div className="flex items-center gap-2.5">
