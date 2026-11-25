@@ -87,3 +87,27 @@ self.addEventListener('fetch', (event) => {
     })
   );
 });
+
+// Notification Click Event (PWA & Mobile Notification Handler)
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const urlToOpen = event.notification.data?.url || '/reminders';
+
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if (client.url && client.url.includes(urlToOpen) && 'focus' in client) {
+          return client.focus();
+        }
+      }
+      if (clients.openWindow) {
+        return clients.openWindow(urlToOpen);
+      }
+    })
+  );
+});
+
+// Notification Close Event
+self.addEventListener('notificationclose', (event) => {
+  // Handled silently
+});

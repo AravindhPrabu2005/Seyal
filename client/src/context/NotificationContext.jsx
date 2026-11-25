@@ -8,6 +8,12 @@ export const NotificationProvider = ({ children }) => {
   const [toasts, setToasts] = useState([]);
   const [activeAlarmAlert, setActiveAlarmAlert] = useState(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [notificationPermission, setNotificationPermission] = useState(() => {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      return Notification.permission;
+    }
+    return 'unsupported';
+  });
 
   // Show Toast
   const toast = (message, type = 'info', duration = 3500) => {
@@ -27,26 +33,101 @@ export const NotificationProvider = ({ children }) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  // Request browser notification permissions
+  // Request browser and device notification permissions
   const requestBrowserPermission = async () => {
-    if ('Notification' in window && Notification.permission !== 'granted') {
-      const perm = await Notification.requestPermission();
-      return perm === 'granted';
-    }
-    return 'Notification' in window && Notification.permission === 'granted';
-  };
-
-  const sendBrowserNotification = (title, body) => {
-    if ('Notification' in window && Notification.permission === 'granted') {
+    if (typeof window !== 'undefined' && 'Notification' in window) {
       try {
-        new Notification(title, {
-          body,
-          icon: '/favicon.svg',
-        });
+        const perm = await Notification.requestPermission();
+        setNotificationPermission(perm);
+        return perm === 'granted';
       } catch (e) {
-        // ignore
+        return false;
       }
     }
+    return false;
+  };
+
+  // Universal device & browser notification (with Vibration & Service Worker on mobile)
+  const sendDeviceNotification = async (title, body, options = {}) => {
+    // 1. Tactile Device Vibration alert (Tactile feedback for phones)
+    if ('vibrate' in navigator) {
+      try {
+        navigator.vibrate([250, 100, 250, 100, 250]);
+      } catch (e) {}
+    }
+
+    if (!('Notification' in window) || Notification.permission !== 'granted') {
+      return false;
+    }
+
+    const notificationOptions = {
+      body,
+      icon: '/logo.png',
+      badge: '/favicon.svg',
+      vibrate: [250, 100, 250, 100, 250],
+      tag: options.tag || `seyal-alert-${Date.now()}`,
+      renotify: true,
+      requireInteraction: true,
+      data: {
+        url: options.url || '/reminders',
+        ...options.data,
+      },
+      ...options,
+    };
+
+    // 2. Modern Mobile PWA & Android Chrome: ServiceWorkerRegistration.showNotification (Mandatory)
+    if ('serviceWorker' in navigator) {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        if (reg && reg.showNotification) {
+          await reg.showNotification(title, notificationOptions);
+          return true;
+        }
+      } catch (err) {
+        console.warn('[Notification] SW showNotification error:', err);
+      }
+    }
+
+    // 3. Desktop window notification fallback
+    try {
+      new Notification(title, notificationOptions);
+      return true;
+    } catch (err) {
+      console.warn('[Notification] Window notification error:', err);
+      return false;
+    }
+  };
+
+  const sendBrowserNotification = sendDeviceNotification;
+
+  // 1-tap Test Device Alert
+  const testDeviceAlert = async () => {
+    if (soundEnabled) {
+      sounds.playChime(0.85);
+    }
+    if ('vibrate' in navigator) {
+      try {
+        navigator.vibrate([200, 100, 200]);
+      } catch (e) {}
+    }
+
+    if (notificationPermission !== 'granted') {
+      const granted = await requestBrowserPermission();
+      if (!granted) {
+        toast('Please allow notification permission to receive device alerts', 'error');
+        return;
+      }
+    }
+
+    await sendDeviceNotification(
+      '🔔 Alert Test Successful!',
+      'Seyal reminders will buzz and notify this device when your reminders are due.',
+      {
+        tag: 'test-device-alert',
+        data: { url: '/reminders' },
+      }
+    );
+    toast('Test alert sent to your device! 🔔', 'success');
   };
 
   // Periodic alarm & reminder check (every 10 seconds)
@@ -85,7 +166,10 @@ export const NotificationProvider = ({ children }) => {
                 time: alarm.time,
                 type: 'alarm',
               });
-              sendBrowserNotification(alarm.label || 'Alarm', `Time is ${alarm.time}`);
+              sendDeviceNotification(alarm.label || 'Alarm', `Time is ${alarm.time}`, {
+                tag: `alarm-${alarm._id}`,
+                data: { url: '/alarms' },
+              });
             }
           });
         }
@@ -95,16 +179,26 @@ export const NotificationProvider = ({ children }) => {
         if (remRes && remRes.data) {
           remRes.data.forEach((rem) => {
             const remTime = new Date(rem.datetime);
-            const remKey = `rem-${rem._id}-${currentTime}`;
-            const diffMs = Math.abs(now.getTime() - remTime.getTime());
-            // If reminder is within 1 minute and not completed
-            if (!rem.isCompleted && diffMs < 60000 && !triggeredToday.has(remKey)) {
+            const remTimeMs = remTime.getTime();
+            const nowMs = now.getTime();
+            const diffMs = nowMs - remTimeMs;
+            const remKey = `rem-${rem._id}-${remTime.toISOString().slice(0, 16)}`;
+
+            // Trigger when reminder is due (past or equal to scheduled time, within 5 minutes, and not completed)
+            if (!rem.isCompleted && diffMs >= 0 && diffMs < 300000 && !triggeredToday.has(remKey)) {
               triggeredToday.add(remKey);
               if (soundEnabled) {
-                sounds.playChime(0.7);
+                sounds.playChime(0.85);
               }
-              toast(`Reminder: ${rem.title}`, 'info', 7000);
-              sendBrowserNotification('Reminder: ' + rem.title, rem.notes || 'Scheduled reminder alert');
+              toast(`⏰ Reminder: ${rem.title}`, 'info', 8000);
+              sendDeviceNotification(
+                `⏰ Reminder: ${rem.title}`,
+                rem.notes || `Scheduled reminder is due right now.`,
+                {
+                  tag: `reminder-${rem._id}`,
+                  data: { id: rem._id, url: '/reminders' },
+                }
+              );
             }
           });
         }
@@ -131,7 +225,11 @@ export const NotificationProvider = ({ children }) => {
         toast,
         soundEnabled,
         setSoundEnabled,
+        notificationPermission,
         requestBrowserPermission,
+        sendDeviceNotification,
+        sendBrowserNotification,
+        testDeviceAlert,
         activeAlarmAlert,
         dismissAlarm,
         snoozeAlarm,

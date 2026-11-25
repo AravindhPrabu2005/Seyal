@@ -9,8 +9,8 @@ import { NotificationProvider } from './context/NotificationContext';
 import { ErrorBoundary } from './components/Common/ErrorBoundary';
 import './index.css';
 
-// Register Service Worker for PWA
-if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
+// Register Service Worker for PWA & Device Notifications
+if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('/sw.js')
