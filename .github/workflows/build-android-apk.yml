@@ -51,7 +51,7 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -Dorg.gradle.parallel=true -Dorg.gradle.caching=true -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -60,9 +60,24 @@ jobs:
           path: mobile/android/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
 
-      - name: Publish to Public Seyal-Releases Repo
+      - name: Publish Release to Seyal Repo
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main'
+        with:
+          tag_name: v2.0.0
+          name: "Seyal Android App v2.0.0"
+          body: "Official Android APK release for Seyal — Complete Native Productivity Suite with Live Dashboard, Tasks & Smart Lists, Team Workspaces & Kanban, Notes & Docs, Habits Tracker, Focus Deep Work Engine, Calendar Agenda, Alarms, Performance Analytics, and Notifications."
+          draft: false
+          prerelease: false
+          make_latest: true
+          files: mobile/android/app/build/outputs/apk/release/app-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Mirror Release to Public Seyal-Releases Repo (Optional)
+        uses: softprops/action-gh-release@v2
+        if: (startsWith(github.ref, 'refs/tags/') || github.ref == 'refs/heads/main') && env.HAS_RELEASES_PAT != ''
+        continue-on-error: true
         with:
           repository: AravindhPrabu2005/Seyal-Releases
           tag_name: v2.0.0
@@ -73,4 +88,5 @@ jobs:
           make_latest: true
           files: mobile/android/app/build/outputs/apk/release/app-release.apk
         env:
-          GITHUB_TOKEN: ${{ secrets.RELEASES_PAT || secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.RELEASES_PAT }}
+          HAS_RELEASES_PAT: ${{ secrets.RELEASES_PAT }}
