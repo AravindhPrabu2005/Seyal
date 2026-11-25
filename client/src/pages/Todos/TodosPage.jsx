@@ -228,20 +228,41 @@ export const TodosPage = () => {
   }, []);
 
   // Connected Habit Toggle from My Day
-  const handleToggleHabitToday = async (habitId, e) => {
+  const handleToggleHabitToday = (habitId, e) => {
     e?.stopPropagation();
     sounds.playClick();
     const todayStr = new Date().toISOString().slice(0, 10);
-    try {
-      const res = await api.toggleHabitDate(habitId, todayStr);
-      setHabits((prev) => prev.map((h) => (h._id === habitId ? res.data : h)));
+    const habit = habits.find((h) => h._id === habitId);
+    if (!habit) return;
+
+    const completed = habit.completedDates || [];
+    const wasCompleted = completed.includes(todayStr);
+    const updatedDates = wasCompleted
+      ? completed.filter((d) => d !== todayStr)
+      : [...completed, todayStr];
+
+    // Instant optimistic update
+    setHabits((prev) =>
+      prev.map((h) => (h._id === habitId ? { ...h, completedDates: updatedDates } : h))
+    );
+    if (!wasCompleted) {
       sounds.playSuccess();
       confetti({ particleCount: 35, spread: 60, origin: { y: 0.7 } });
       toast('Habit logged for today! 🌿', 'success');
-      window.dispatchEvent(new CustomEvent('seyal_dashboard_updated'));
-    } catch (err) {
-      toast('Failed to update habit', 'error');
     }
+
+    api
+      .toggleHabitDate(habitId, todayStr)
+      .then((res) => {
+        if (res?.data) {
+          setHabits((prev) => prev.map((h) => (h._id === habitId ? res.data : h)));
+          window.dispatchEvent(new CustomEvent('seyal_dashboard_updated'));
+        }
+      })
+      .catch(() => {
+        setHabits((prev) => prev.map((h) => (h._id === habitId ? habit : h)));
+        toast('Failed to update habit', 'error');
+      });
   };
 
   // Connected Note Creator from Task Drawer

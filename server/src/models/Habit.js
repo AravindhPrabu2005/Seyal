@@ -19,8 +19,12 @@ const habitSchema = new mongoose.Schema(
     },
     frequency: {
       type: String,
-      enum: ['daily', 'weekly'],
+      enum: ['daily', 'custom', 'weekly', 'monthly'],
       default: 'daily',
+    },
+    customDays: {
+      type: [Number], // 0 for Sun, 1 for Mon, ..., 6 for Sat
+      default: [0, 1, 2, 3, 4, 5, 6],
     },
     targetDaysPerWeek: {
       type: Number,

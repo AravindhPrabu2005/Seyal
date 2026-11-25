@@ -166,16 +166,35 @@ export const DashboardPage = () => {
     }
   };
 
-  const handleToggleHabit = async (id) => {
+  const handleToggleHabit = (id) => {
     sounds.playClick();
     const today = new Date().toISOString().slice(0, 10);
-    try {
-      const res = await api.toggleHabitDate(id, today);
-      setHabits((prev) => prev.map((h) => (h._id === id ? res.data : h)));
-      sounds.playComplete();
-    } catch (err) {
-      toast('Failed to update habit', 'error');
-    }
+    const habit = habits.find((h) => h._id === id);
+    if (!habit) return;
+
+    const completed = habit.completedDates || [];
+    const wasCompleted = completed.includes(today);
+    const updatedDates = wasCompleted
+      ? completed.filter((d) => d !== today)
+      : [...completed, today];
+
+    // Instant optimistic update
+    setHabits((prev) =>
+      prev.map((h) => (h._id === id ? { ...h, completedDates: updatedDates } : h))
+    );
+    if (!wasCompleted) sounds.playComplete();
+
+    api
+      .toggleHabitDate(id, today)
+      .then((res) => {
+        if (res?.data) {
+          setHabits((prev) => prev.map((h) => (h._id === id ? res.data : h)));
+        }
+      })
+      .catch(() => {
+        setHabits((prev) => prev.map((h) => (h._id === id ? habit : h)));
+        toast('Failed to update habit', 'error');
+      });
   };
 
   // Drag and drop handlers (AWS Dashboard Tile reordering)
