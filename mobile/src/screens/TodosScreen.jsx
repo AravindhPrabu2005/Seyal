@@ -11,13 +11,25 @@ import {
   Modal,
   Alert,
 } from 'react-native';
-import { api } from '../api';
+import {
+  SquareCheck,
+  Square,
+  Star,
+  Trash,
+  Plus,
+  Sun,
+  Clock,
+  CircleCheck,
+  Circle,
+  Tag,
+} from 'lucide-react-native';
+import { api, unpack } from '../api';
 import { colors } from '../theme/colors';
 
 const SMART_FILTERS = [
   { id: 'all', label: 'All Tasks' },
   { id: 'myDay', label: '☀️ My Day' },
-  { id: 'important', label: '⭐ Important' },
+  { id: 'important', label: '⭐ Starred' },
   { id: 'pending', label: '⏳ To Do' },
   { id: 'completed', label: '✅ Done' },
 ];
@@ -32,6 +44,7 @@ export default function TodosScreen() {
   const [modalVisible, setModalVisible] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newPriority, setNewPriority] = useState('medium');
+  const [isMyDay, setIsMyDay] = useState(false);
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
@@ -41,7 +54,7 @@ export default function TodosScreen() {
   const fetchTodos = async () => {
     try {
       const res = await api.getTodos();
-      setTodos(res?.todos || (Array.isArray(res) ? res : []));
+      setTodos(unpack(res));
     } catch (e) {
       console.warn('Fetch todos error', e);
     } finally {
@@ -51,14 +64,13 @@ export default function TodosScreen() {
   };
 
   const handleToggle = async (todo) => {
-    // Optimistic
     const updated = todos.map((t) =>
-      t._id === todo._id ? { ...t, completed: !t.completed, status: !t.completed ? 'completed' : 'todo' } : t
+      t._id === todo._id ? { ...t, completed: !t.completed } : t
     );
     setTodos(updated);
     try {
       await api.toggleTodo(todo._id);
-    } catch (e) {
+    } catch {
       fetchTodos();
     }
   };
@@ -70,7 +82,19 @@ export default function TodosScreen() {
     setTodos(updated);
     try {
       await api.toggleTodoStar(todo._id);
-    } catch (e) {
+    } catch {
+      fetchTodos();
+    }
+  };
+
+  const handleToggleMyDay = async (todo) => {
+    const updated = todos.map((t) =>
+      t._id === todo._id ? { ...t, isMyDay: !t.isMyDay } : t
+    );
+    setTodos(updated);
+    try {
+      await api.toggleTodoMyDay(todo._id);
+    } catch {
       fetchTodos();
     }
   };
@@ -100,11 +124,12 @@ export default function TodosScreen() {
       const res = await api.createTodo({
         title: newTitle.trim(),
         priority: newPriority,
-        dueDate: new Date().toISOString(),
+        myDay: isMyDay,
       });
-      const created = res?.todo || res;
+      const created = res?.data || res;
       setTodos([created, ...todos]);
       setNewTitle('');
+      setIsMyDay(false);
       setModalVisible(false);
     } catch (err) {
       Alert.alert('Error', err.message || 'Could not create task');
@@ -121,101 +146,126 @@ export default function TodosScreen() {
     return true;
   });
 
+  const counts = {
+    all: todos.length,
+    myDay: todos.filter((t) => t.isMyDay).length,
+    important: todos.filter((t) => t.isStarred).length,
+    pending: todos.filter((t) => !t.completed).length,
+    completed: todos.filter((t) => t.completed).length,
+  };
+
   const renderTodoItem = ({ item }) => {
-    const isCompleted = item.completed || item.status === 'completed';
+    const isDone = !!item.completed;
     return (
-      <View style={styles.todoCard}>
-        <TouchableOpacity
-          style={[styles.checkbox, isCompleted && styles.checkboxDone]}
-          onPress={() => handleToggle(item)}
-        >
-          {isCompleted && <Text style={styles.checkmark}>✓</Text>}
+      <View style={[styles.todoCard, isDone && styles.todoCardDone]}>
+        <TouchableOpacity style={styles.checkBtn} onPress={() => handleToggle(item)}>
+          {isDone ? (
+            <CircleCheck size={20} color="#10b981" />
+          ) : (
+            <Circle size={20} color={colors.textSubtle} />
+          )}
         </TouchableOpacity>
 
-        <View style={styles.todoInfo}>
-          <Text
-            style={[styles.todoTitle, isCompleted && styles.todoTitleDone]}
-            numberOfLines={2}
-          >
+        <View style={styles.todoBody}>
+          <Text style={[styles.todoTitle, isDone && styles.todoTitleDone]}>
             {item.title}
           </Text>
-          <View style={styles.badgeRow}>
-            <View
-              style={[
-                styles.priorityBadge,
-                item.priority === 'urgent' && styles.priorityUrgent,
-                item.priority === 'high' && styles.priorityHigh,
-                item.priority === 'low' && styles.priorityLow,
-              ]}
-            >
-              <Text style={styles.priorityText}>{item.priority || 'medium'}</Text>
-            </View>
-            {item.category ? (
-              <View style={styles.categoryBadge}>
-                <Text style={styles.categoryText}>{item.category}</Text>
+
+          <View style={styles.todoMetaRow}>
+            {item.priority === 'urgent' && (
+              <View style={[styles.priorityBadge, { backgroundColor: 'rgba(239, 68, 68, 0.15)' }]}>
+                <Text style={[styles.priorityText, { color: '#ef4444' }]}>URGENT</Text>
               </View>
-            ) : null}
+            )}
+            {item.priority === 'high' && (
+              <View style={[styles.priorityBadge, { backgroundColor: 'rgba(245, 158, 11, 0.15)' }]}>
+                <Text style={[styles.priorityText, { color: '#f59e0b' }]}>HIGH</Text>
+              </View>
+            )}
+            {item.priority === 'medium' && (
+              <View style={[styles.priorityBadge, { backgroundColor: 'rgba(99, 102, 241, 0.15)' }]}>
+                <Text style={[styles.priorityText, { color: '#818cf8' }]}>MEDIUM</Text>
+              </View>
+            )}
+            {item.isMyDay && (
+              <View style={[styles.priorityBadge, { backgroundColor: 'rgba(245, 158, 11, 0.12)' }]}>
+                <Text style={[styles.priorityText, { color: '#f59e0b' }]}>☀️ My Day</Text>
+              </View>
+            )}
+            {item.dueDate && (
+              <Text style={styles.dateText}>
+                📅 {new Date(item.dueDate).toLocaleDateString([], { month: 'short', day: 'numeric' })}
+              </Text>
+            )}
           </View>
         </View>
 
-        <TouchableOpacity
-          style={styles.starButton}
-          onPress={() => handleToggleStar(item)}
-        >
-          <Text style={[styles.starIcon, item.isStarred && styles.starActive]}>
-            {item.isStarred ? '★' : '☆'}
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.todoActions}>
+          <TouchableOpacity
+            style={styles.actionIconBtn}
+            onPress={() => handleToggleStar(item)}
+          >
+            <Star
+              size={18}
+              color={item.isStarred ? '#f59e0b' : colors.textSubtle}
+              fill={item.isStarred ? '#f59e0b' : 'transparent'}
+            />
+          </TouchableOpacity>
 
-        <TouchableOpacity
-          style={styles.deleteButton}
-          onPress={() => handleDelete(item._id)}
-        >
-          <Text style={styles.deleteIcon}>✕</Text>
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.actionIconBtn}
+            onPress={() => handleDelete(item._id)}
+          >
+            <Trash size={16} color={colors.textSubtle} />
+          </TouchableOpacity>
+        </View>
       </View>
     );
   };
 
   return (
     <View style={styles.container}>
-      {/* Header */}
+      {/* Top Header */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.screenTitle}>My Tasks</Text>
-          <Text style={styles.screenSubtitle}>
-            {filteredTodos.length} {filteredTodos.length === 1 ? 'task' : 'tasks'}
-          </Text>
+          <Text style={styles.headerSub}>PERSONAL WORKSPACE</Text>
+          <Text style={styles.headerTitle}>Tasks &amp; To-Do</Text>
         </View>
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={() => setModalVisible(true)}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.addButtonText}>+ New</Text>
+
+        <TouchableOpacity style={styles.addBtn} onPress={() => setModalVisible(true)}>
+          <Plus size={18} color="#fff" />
+          <Text style={styles.addBtnText}>New Task</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Smart Filters Pill Bar */}
+      {/* Smart Filters Bar */}
       <View style={styles.filtersWrapper}>
         <FlatList
           horizontal
           showsHorizontalScrollIndicator={false}
           data={SMART_FILTERS}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.filtersList}
+          contentContainerStyle={{ paddingHorizontal: 16 }}
           renderItem={({ item }) => {
             const active = activeFilter === item.id;
             return (
               <TouchableOpacity
-                style={[styles.filterPill, active && styles.filterPillActive]}
+                style={[styles.filterChip, active && styles.filterChipActive]}
                 onPress={() => setActiveFilter(item.id)}
               >
-                <Text
-                  style={[styles.filterPillText, active && styles.filterPillTextActive]}
-                >
+                <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
                   {item.label}
                 </Text>
+                <View
+                  style={[
+                    styles.filterBadge,
+                    active && { backgroundColor: 'rgba(255,255,255,0.2)' },
+                  ]}
+                >
+                  <Text style={[styles.filterBadgeText, active && { color: '#fff' }]}>
+                    {counts[item.id]}
+                  </Text>
+                </View>
               </TouchableOpacity>
             );
           }}
@@ -223,7 +273,7 @@ export default function TodosScreen() {
       </View>
 
       {/* Task List */}
-      {loading ? (
+      {loading && !refreshing ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
@@ -240,51 +290,55 @@ export default function TodosScreen() {
                 setRefreshing(true);
                 fetchTodos();
               }}
-              colors={[colors.primary]}
+              tintColor={colors.primary}
             />
           }
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyIcon}>🎉</Text>
-              <Text style={styles.emptyTitle}>All Caught Up!</Text>
+            <View style={styles.emptyCard}>
+              <SquareCheck size={36} color={colors.textSubtle} style={{ marginBottom: 12 }} />
+              <Text style={styles.emptyTitle}>No tasks found</Text>
               <Text style={styles.emptySubtitle}>
-                No tasks matching this filter. Tap "+ New" to add one.
+                {activeFilter === 'myDay'
+                  ? 'Add tasks to your day to stay focused on what matters today.'
+                  : activeFilter === 'important'
+                  ? 'Star high-priority tasks to review them here.'
+                  : 'Tap "+ New Task" above to add your first actionable item!'}
               </Text>
             </View>
           }
         />
       )}
 
-      {/* Create Modal */}
+      {/* CREATE TASK MODAL */}
       <Modal visible={modalVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Add New Task</Text>
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>Create New Task</Text>
 
             <TextInput
               style={styles.modalInput}
-              placeholder="What needs to get done?"
-              placeholderTextColor="#94a3b8"
+              placeholder="What do you need to do?"
+              placeholderTextColor={colors.textSubtle}
               value={newTitle}
               onChangeText={setNewTitle}
               autoFocus
             />
 
             <Text style={styles.modalLabel}>Priority</Text>
-            <View style={styles.prioritySelector}>
+            <View style={styles.priorityRow}>
               {['low', 'medium', 'high', 'urgent'].map((p) => (
                 <TouchableOpacity
                   key={p}
                   style={[
-                    styles.pOption,
-                    newPriority === p && styles.pOptionActive,
+                    styles.priorityBtn,
+                    newPriority === p && styles.priorityBtnActive,
                   ]}
                   onPress={() => setNewPriority(p)}
                 >
                   <Text
                     style={[
-                      styles.pOptionText,
-                      newPriority === p && styles.pOptionTextActive,
+                      styles.priorityBtnText,
+                      newPriority === p && styles.priorityBtnTextActive,
                     ]}
                   >
                     {p.toUpperCase()}
@@ -293,6 +347,16 @@ export default function TodosScreen() {
               ))}
             </View>
 
+            <TouchableOpacity
+              style={[styles.myDayToggle, isMyDay && styles.myDayToggleActive]}
+              onPress={() => setIsMyDay(!isMyDay)}
+            >
+              <Sun size={18} color={isMyDay ? '#f59e0b' : colors.textSubtle} />
+              <Text style={[styles.myDayText, isMyDay && { color: '#f59e0b' }]}>
+                Add to My Day (Daily Focus)
+              </Text>
+            </TouchableOpacity>
+
             <View style={styles.modalActions}>
               <TouchableOpacity
                 style={styles.cancelBtn}
@@ -300,13 +364,14 @@ export default function TodosScreen() {
               >
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
+
               <TouchableOpacity
-                style={[styles.saveBtn, creating && styles.disabled]}
+                style={[styles.saveBtn, creating && { opacity: 0.6 }]}
                 onPress={handleCreate}
                 disabled={creating}
               >
                 {creating ? (
-                  <ActivityIndicator color="#fff" size="small" />
+                  <ActivityIndicator size="small" color="#fff" />
                 ) : (
                   <Text style={styles.saveBtnText}>Add Task</Text>
                 )}
@@ -322,286 +387,286 @@ export default function TodosScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  screenTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  screenSubtitle: {
-    fontSize: 12,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  addButton: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 12,
-  },
-  addButtonText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  filtersWrapper: {
-    backgroundColor: '#ffffff',
-    paddingVertical: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
-  },
-  filtersList: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
-  filterPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-    backgroundColor: '#f1f5f9',
-    marginRight: 6,
-  },
-  filterPillActive: {
-    backgroundColor: colors.primary,
-  },
-  filterPillText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  filterPillTextActive: {
-    color: '#ffffff',
-    fontWeight: '700',
-  },
-  listContent: {
-    padding: 16,
-    paddingBottom: 100,
-  },
-  todoCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    padding: 14,
-    borderRadius: 16,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
-  },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
-    borderWidth: 2,
-    borderColor: '#cbd5e1',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  checkboxDone: {
-    backgroundColor: colors.success,
-    borderColor: colors.success,
-  },
-  checkmark: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: 'bold',
-  },
-  todoInfo: {
-    flex: 1,
-  },
-  todoTitle: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#1e293b',
-    lineHeight: 20,
-  },
-  todoTitleDone: {
-    textDecorationLine: 'line-through',
-    color: '#94a3b8',
-  },
-  badgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 6,
-  },
-  priorityBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-    backgroundColor: '#e0e7ff',
-  },
-  priorityUrgent: {
-    backgroundColor: '#fee2e2',
-  },
-  priorityHigh: {
-    backgroundColor: '#ffedd5',
-  },
-  priorityLow: {
-    backgroundColor: '#f1f5f9',
-  },
-  priorityText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#475569',
-    textTransform: 'uppercase',
-  },
-  categoryBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 6,
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  categoryText: {
-    fontSize: 10,
-    color: '#64748b',
-    fontWeight: '600',
-  },
-  starButton: {
-    padding: 8,
-  },
-  starIcon: {
-    fontSize: 20,
-    color: '#cbd5e1',
-  },
-  starActive: {
-    color: '#f59e0b',
-  },
-  deleteButton: {
-    padding: 8,
-  },
-  deleteIcon: {
-    fontSize: 14,
-    color: '#cbd5e1',
-    fontWeight: 'bold',
+    backgroundColor: colors.bg,
   },
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  emptyContainer: {
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 54,
+    paddingBottom: 14,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  headerSub: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.primaryLight,
+    letterSpacing: 0.8,
+  },
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: colors.text,
+    letterSpacing: -0.5,
+  },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 14,
+  },
+  addBtnText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  filtersWrapper: {
+    paddingVertical: 12,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  filterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.card,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 12,
+    marginRight: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  filterChipActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textMuted,
+  },
+  filterChipTextActive: {
+    color: '#ffffff',
+  },
+  filterBadge: {
+    backgroundColor: colors.border,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: 8,
+  },
+  filterBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.textSubtle,
+  },
+  listContent: {
+    padding: 16,
+    paddingBottom: 36,
+    gap: 10,
+  },
+  todoCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 12,
+  },
+  todoCardDone: {
+    opacity: 0.6,
+  },
+  checkBtn: {
+    padding: 2,
+  },
+  todoBody: {
+    flex: 1,
+  },
+  todoTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+    marginBottom: 4,
+  },
+  todoTitleDone: {
+    textDecorationLine: 'line-through',
+    color: colors.textMuted,
+  },
+  todoMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  priorityBadge: {
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  priorityText: {
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  dateText: {
+    fontSize: 11,
+    color: colors.textSubtle,
+    fontWeight: '600',
+  },
+  todoActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  actionIconBtn: {
+    padding: 6,
+  },
+  emptyCard: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    padding: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 60,
-  },
-  emptyIcon: {
-    fontSize: 48,
-    marginBottom: 12,
+    marginTop: 30,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#334155',
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 6,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: '#94a3b8',
-    marginTop: 6,
+    color: colors.textSubtle,
     textAlign: 'center',
-    maxWidth: 240,
+    lineHeight: 18,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.7)',
     justifyContent: 'flex-end',
   },
-  modalContent: {
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+  modalSheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     padding: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
+    color: colors.text,
     marginBottom: 16,
   },
   modalInput: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 12,
+    borderColor: colors.border,
+    borderRadius: 14,
     padding: 14,
-    fontSize: 15,
+    fontSize: 14,
+    color: colors.text,
+    fontWeight: '600',
     marginBottom: 16,
   },
   modalLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#475569',
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.textMuted,
     marginBottom: 8,
+    textTransform: 'uppercase',
   },
-  prioritySelector: {
+  priorityRow: {
     flexDirection: 'row',
     gap: 8,
-    marginBottom: 24,
+    marginBottom: 16,
   },
-  pOption: {
+  priorityBtn: {
     flex: 1,
     paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
-    borderRadius: 8,
-    backgroundColor: '#f1f5f9',
   },
-  pOptionActive: {
+  priorityBtnActive: {
     backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
-  pOptionText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#64748b',
+  priorityBtnText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.textMuted,
   },
-  pOptionTextActive: {
+  priorityBtnTextActive: {
     color: '#ffffff',
+  },
+  myDayToggle: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: 12,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 20,
+  },
+  myDayToggleActive: {
+    borderColor: '#f59e0b',
+    backgroundColor: 'rgba(245, 158, 11, 0.08)',
+  },
+  myDayText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textMuted,
   },
   modalActions: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
   },
   cancelBtn: {
     flex: 1,
     paddingVertical: 14,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
-    borderRadius: 12,
-    backgroundColor: '#f1f5f9',
   },
   cancelBtnText: {
-    fontWeight: '600',
-    color: '#64748b',
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textMuted,
   },
   saveBtn: {
     flex: 2,
     paddingVertical: 14,
-    alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: colors.primary,
+    alignItems: 'center',
   },
   saveBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
     color: '#ffffff',
-    fontWeight: '700',
-  },
-  disabled: {
-    opacity: 0.6,
   },
 });

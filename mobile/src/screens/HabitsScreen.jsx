@@ -11,12 +11,22 @@ import {
   Modal,
   Alert,
 } from 'react-native';
-import { api } from '../api';
+import {
+  Flame,
+  CircleCheck,
+  Circle,
+  Plus,
+  Trash,
+  ChevronLeft,
+  Calendar,
+  Sparkles,
+} from 'lucide-react-native';
+import { api, unpack } from '../api';
 import { colors } from '../theme/colors';
 
-const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const CATEGORIES = ['Health', 'Focus', 'Fitness', 'Learning', 'Mindset'];
 
-export default function HabitsScreen() {
+export default function HabitsScreen({ navigation }) {
   const [habits, setHabits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -24,7 +34,7 @@ export default function HabitsScreen() {
   // New habit modal
   const [modalVisible, setModalVisible] = useState(false);
   const [name, setName] = useState('');
-  const [category, setCategory] = useState('Health');
+  const [category, setCategory] = useState('Focus');
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
@@ -34,7 +44,7 @@ export default function HabitsScreen() {
   const fetchHabits = async () => {
     try {
       const res = await api.getHabits();
-      setHabits(res?.habits || (Array.isArray(res) ? res : []));
+      setHabits(unpack(res));
     } catch (e) {
       console.warn('Fetch habits error', e);
     } finally {
@@ -43,28 +53,47 @@ export default function HabitsScreen() {
     }
   };
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const todayStr = new Date().toISOString().slice(0, 10);
 
-  const handleCheckin = async (habit) => {
-    const isCompletedToday = (habit.completedDates || []).some((d) => d.startsWith(todayStr));
-    // Toggle optimistically
-    const updated = habits.map((h) => {
-      if (h._id === habit._id) {
-        const nextDates = isCompletedToday
-          ? (h.completedDates || []).filter((d) => !d.startsWith(todayStr))
-          : [...(h.completedDates || []), todayStr];
-        const nextStreak = isCompletedToday ? Math.max(0, (h.streak || 1) - 1) : (h.streak || 0) + 1;
-        return { ...h, completedDates: nextDates, streak: nextStreak };
-      }
-      return h;
-    });
-    setHabits(updated);
+  const handleToggleHabit = async (habit) => {
+    const completedDates = habit.completedDates || [];
+    const isDone = completedDates.includes(todayStr);
+
+    const nextDates = isDone
+      ? completedDates.filter((d) => d !== todayStr)
+      : [...completedDates, todayStr];
+
+    const nextStreak = isDone ? Math.max(0, (habit.streak || 1) - 1) : (habit.streak || 0) + 1;
+
+    setHabits(
+      habits.map((h) =>
+        h._id === habit._id ? { ...h, completedDates: nextDates, streak: nextStreak } : h
+      )
+    );
 
     try {
-      await api.checkinHabit(habit._id, todayStr);
-    } catch (e) {
+      await api.toggleHabitDate(habit._id, todayStr);
+    } catch {
       fetchHabits();
     }
+  };
+
+  const handleDelete = (id) => {
+    Alert.alert('Delete Habit', 'Are you sure you want to delete this habit routine?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          setHabits(habits.filter((h) => h._id !== id));
+          try {
+            await api.deleteHabit(id);
+          } catch {
+            fetchHabits();
+          }
+        },
+      },
+    ]);
   };
 
   const handleCreate = async () => {
@@ -76,63 +105,98 @@ export default function HabitsScreen() {
         category,
         frequency: 'daily',
       });
-      const created = res?.habit || res;
+      const created = res?.data || res;
       setHabits([created, ...habits]);
       setName('');
       setModalVisible(false);
-    } catch (err) {
-      Alert.alert('Error', err.message || 'Could not create habit');
+    } catch (e) {
+      Alert.alert('Error', e.message || 'Failed to create habit');
     } finally {
       setCreating(false);
     }
   };
 
-  const renderHabitCard = ({ item }) => {
-    const isDoneToday = (item.completedDates || []).some((d) => d.startsWith(todayStr));
+  // Last 7 days helper
+  const getLast7Days = () => {
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      days.push({
+        str: d.toISOString().slice(0, 10),
+        dayName: d.toLocaleDateString('en-US', { weekday: 'narrow' }),
+      });
+    }
+    return days;
+  };
+
+  const last7Days = getLast7Days();
+
+  const renderHabitItem = ({ item }) => {
+    const isDoneToday = (item.completedDates || []).includes(todayStr);
+
     return (
-      <View style={styles.card}>
+      <View style={styles.habitCard}>
         <View style={styles.cardHeader}>
-          <View style={styles.habitMeta}>
+          <View style={styles.cardHeaderLeft}>
+            <View style={styles.categoryPill}>
+              <Text style={styles.categoryText}>{item.category || 'General'}</Text>
+            </View>
             <Text style={styles.habitName}>{item.name}</Text>
-            <Text style={styles.categoryBadge}>{item.category || 'General'}</Text>
           </View>
 
-          <TouchableOpacity
-            style={[styles.checkBtn, isDoneToday && styles.checkBtnDone]}
-            onPress={() => handleCheckin(item)}
-            activeOpacity={0.8}
-          >
-            <Text style={[styles.checkBtnText, isDoneToday && styles.checkBtnTextDone]}>
-              {isDoneToday ? '✓ Done' : 'Check In'}
-            </Text>
-          </TouchableOpacity>
+          <View style={styles.streakBadge}>
+            <Flame size={14} color="#f59e0b" />
+            <Text style={styles.streakCount}>{item.streak || 0}d</Text>
+          </View>
         </View>
 
-        {/* Streak Bar */}
-        <View style={styles.streakRow}>
-          <Text style={styles.streakCount}>
-            🔥 {item.streak || 0} Day Streak
-          </Text>
-          <Text style={styles.bestStreak}>
-            Best: {item.longestStreak || item.streak || 0}
-          </Text>
-        </View>
-
-        {/* Mini 7-day indicators */}
-        <View style={styles.weekIndicators}>
-          {DAYS.map((day, idx) => {
+        {/* 7-Day Matrix */}
+        <View style={styles.daysMatrix}>
+          {last7Days.map((d) => {
+            const completed = (item.completedDates || []).includes(d.str);
+            const isToday = d.str === todayStr;
             return (
-              <View key={day} style={styles.dayCol}>
-                <Text style={styles.dayLabel}>{day[0]}</Text>
+              <View key={d.str} style={styles.dayCol}>
+                <Text style={[styles.dayLabel, isToday && { color: colors.primaryLight, fontWeight: '800' }]}>
+                  {d.dayName}
+                </Text>
                 <View
                   style={[
-                    styles.dayDot,
-                    idx === new Date().getDay() && isDoneToday && styles.dayDotActive,
+                    styles.dayIndicator,
+                    completed && styles.dayIndicatorDone,
+                    isToday && styles.dayIndicatorToday,
                   ]}
-                />
+                >
+                  {completed && <CircleCheck size={12} color="#10b981" />}
+                </View>
               </View>
             );
           })}
+        </View>
+
+        {/* Card Footer with Check-in Button */}
+        <View style={styles.cardFooter}>
+          <TouchableOpacity
+            style={[styles.checkinBtn, isDoneToday && styles.checkinBtnDone]}
+            onPress={() => handleToggleHabit(item)}
+          >
+            {isDoneToday ? (
+              <>
+                <CircleCheck size={16} color="#10b981" />
+                <Text style={styles.checkinTextDone}>Completed Today</Text>
+              </>
+            ) : (
+              <>
+                <Circle size={16} color={colors.textSubtle} />
+                <Text style={styles.checkinText}>Check in for Today</Text>
+              </>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.deleteBtn} onPress={() => handleDelete(item._id)}>
+            <Trash size={16} color={colors.textSubtle} />
+          </TouchableOpacity>
         </View>
       </View>
     );
@@ -140,20 +204,27 @@ export default function HabitsScreen() {
 
   return (
     <View style={styles.container}>
+      {/* Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.screenTitle}>Habit Streaks</Text>
-          <Text style={styles.screenSubtitle}>Daily rituals & accountability</Text>
+        <View style={styles.headerLeft}>
+          {navigation?.canGoBack() && (
+            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+              <ChevronLeft size={22} color={colors.text} />
+            </TouchableOpacity>
+          )}
+          <View>
+            <Text style={styles.headerSub}>ROUTINES &amp; DISCIPLINE</Text>
+            <Text style={styles.headerTitle}>Habit Tracker</Text>
+          </View>
         </View>
-        <TouchableOpacity
-          style={styles.addBtn}
-          onPress={() => setModalVisible(true)}
-        >
-          <Text style={styles.addBtnText}>+ Habit</Text>
+
+        <TouchableOpacity style={styles.addBtn} onPress={() => setModalVisible(true)}>
+          <Plus size={18} color="#fff" />
+          <Text style={styles.addBtnText}>New Habit</Text>
         </TouchableOpacity>
       </View>
 
-      {loading ? (
+      {loading && !refreshing ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
@@ -161,7 +232,7 @@ export default function HabitsScreen() {
         <FlatList
           data={habits}
           keyExtractor={(item) => item._id}
-          renderItem={renderHabitCard}
+          renderItem={renderHabitItem}
           contentContainerStyle={styles.listContent}
           refreshControl={
             <RefreshControl
@@ -170,31 +241,31 @@ export default function HabitsScreen() {
                 setRefreshing(true);
                 fetchHabits();
               }}
-              colors={[colors.primary]}
+              tintColor={colors.primary}
             />
           }
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyIcon}>🌱</Text>
-              <Text style={styles.emptyTitle}>Build Better Habits</Text>
+            <View style={styles.emptyCard}>
+              <Flame size={36} color="#f59e0b" style={{ marginBottom: 12 }} />
+              <Text style={styles.emptyTitle}>Build Positive Disciplines</Text>
               <Text style={styles.emptySubtitle}>
-                Add daily rituals like Reading, Meditation, Workout, or Coding.
+                Small daily disciplines repeated consistently lead to exponential achievement. Tap "+ New Habit" to begin!
               </Text>
             </View>
           }
         />
       )}
 
-      {/* Modal */}
+      {/* CREATE HABIT MODAL */}
       <Modal visible={modalVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>New Habit Ritual</Text>
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>Build New Habit</Text>
 
             <TextInput
               style={styles.modalInput}
-              placeholder="e.g. Read 20 mins, Drink 2L water"
-              placeholderTextColor="#94a3b8"
+              placeholder="e.g. 45m Deep Work, Drink 2L water, Morning Run"
+              placeholderTextColor={colors.textSubtle}
               value={name}
               onChangeText={setName}
               autoFocus
@@ -202,19 +273,19 @@ export default function HabitsScreen() {
 
             <Text style={styles.modalLabel}>Category</Text>
             <View style={styles.categoryRow}>
-              {['Health', 'Productivity', 'Mindset', 'Skill'].map((cat) => (
+              {CATEGORIES.map((cat) => (
                 <TouchableOpacity
                   key={cat}
                   style={[
-                    styles.catOption,
-                    category === cat && styles.catOptionActive,
+                    styles.catBtn,
+                    category === cat && styles.catBtnActive,
                   ]}
                   onPress={() => setCategory(cat)}
                 >
                   <Text
                     style={[
-                      styles.catText,
-                      category === cat && styles.catTextActive,
+                      styles.catBtnText,
+                      category === cat && styles.catBtnTextActive,
                     ]}
                   >
                     {cat}
@@ -228,14 +299,19 @@ export default function HabitsScreen() {
                 style={styles.cancelBtn}
                 onPress={() => setModalVisible(false)}
               >
-                <Text style={styles.cancelText}>Cancel</Text>
+                <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
+
               <TouchableOpacity
-                style={[styles.saveBtn, creating && styles.disabled]}
+                style={[styles.saveBtn, creating && { opacity: 0.6 }]}
                 onPress={handleCreate}
                 disabled={creating}
               >
-                <Text style={styles.saveText}>Save Habit</Text>
+                {creating ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.saveBtnText}>Save Routine</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -248,56 +324,68 @@ export default function HabitsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
+  },
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
-    backgroundColor: '#ffffff',
+    paddingHorizontal: 16,
+    paddingTop: 54,
+    paddingBottom: 16,
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    borderBottomColor: colors.border,
   },
-  screenTitle: {
-    fontSize: 22,
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  backBtn: {
+    padding: 4,
+  },
+  headerSub: {
+    fontSize: 10,
     fontWeight: '800',
-    color: '#0f172a',
+    color: colors.primaryLight,
+    letterSpacing: 0.8,
   },
-  screenSubtitle: {
-    fontSize: 12,
-    color: '#64748b',
-    marginTop: 2,
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: colors.text,
   },
   addBtn: {
-    backgroundColor: colors.success,
-    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 12,
+    borderRadius: 14,
   },
   addBtnText: {
     color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '800',
   },
   listContent: {
     padding: 16,
-    paddingBottom: 100,
+    paddingBottom: 40,
+    gap: 12,
   },
-  card: {
-    backgroundColor: '#ffffff',
-    borderRadius: 18,
+  habitCard: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
     padding: 16,
-    marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
+    borderColor: colors.border,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -305,198 +393,225 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
   },
-  habitMeta: {
+  cardHeaderLeft: {
     flex: 1,
-    marginRight: 12,
+    marginRight: 10,
+  },
+  categoryPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(99, 102, 241, 0.12)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    marginBottom: 4,
+  },
+  categoryText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.primaryLight,
   },
   habitName: {
     fontSize: 16,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginBottom: 4,
+    fontWeight: '800',
+    color: colors.text,
   },
-  categoryBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: '#f1f5f9',
-    color: '#475569',
-    fontSize: 11,
-    fontWeight: '600',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  checkBtn: {
-    borderWidth: 1.5,
-    borderColor: colors.success,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 12,
-  },
-  checkBtnDone: {
-    backgroundColor: colors.success,
-    borderColor: colors.success,
-  },
-  checkBtnText: {
-    color: colors.success,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  checkBtnTextDone: {
-    color: '#ffffff',
-  },
-  streakRow: {
+  streakBadge: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    marginBottom: 8,
+    gap: 4,
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.3)',
   },
   streakCount: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#ea580c',
-  },
-  bestStreak: {
     fontSize: 12,
-    color: '#94a3b8',
-    fontWeight: '500',
+    fontWeight: '900',
+    color: '#f59e0b',
   },
-  weekIndicators: {
+  daysMatrix: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    paddingTop: 4,
+    backgroundColor: colors.surface,
+    padding: 12,
+    borderRadius: 14,
+    marginBottom: 12,
   },
   dayCol: {
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   dayLabel: {
-    fontSize: 10,
-    color: '#94a3b8',
-    fontWeight: '600',
+    fontSize: 11,
+    fontWeight: '700',
+    color: colors.textSubtle,
   },
-  dayDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: '#f1f5f9',
+  dayIndicator: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  dayDotActive: {
-    backgroundColor: colors.success,
-    borderColor: colors.success,
-  },
-  center: {
-    flex: 1,
+    borderColor: colors.border,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  emptyContainer: {
+  dayIndicatorDone: {
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
+    borderColor: '#10b981',
+  },
+  dayIndicatorToday: {
+    borderWidth: 2,
+    borderColor: colors.primary,
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  checkinBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  checkinBtnDone: {
+    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    borderColor: 'rgba(16, 185, 129, 0.3)',
+  },
+  checkinText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: colors.textMuted,
+  },
+  checkinTextDone: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#10b981',
+  },
+  deleteBtn: {
+    padding: 8,
+  },
+  emptyCard: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    padding: 36,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 60,
-  },
-  emptyIcon: {
-    fontSize: 48,
-    marginBottom: 12,
+    marginTop: 30,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#334155',
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 6,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: '#94a3b8',
-    marginTop: 6,
+    color: colors.textSubtle,
     textAlign: 'center',
-    maxWidth: 240,
+    lineHeight: 18,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.7)',
     justifyContent: 'flex-end',
   },
-  modalContent: {
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+  modalSheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     padding: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
+    color: colors.text,
     marginBottom: 16,
   },
   modalInput: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 12,
+    borderColor: colors.border,
+    borderRadius: 14,
     padding: 14,
-    fontSize: 15,
+    fontSize: 14,
+    color: colors.text,
+    fontWeight: '600',
     marginBottom: 16,
   },
   modalLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#475569',
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.textMuted,
     marginBottom: 8,
+    textTransform: 'uppercase',
   },
   categoryRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 24,
+    marginBottom: 20,
   },
-  catOption: {
-    flex: 1,
+  catBtn: {
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    alignItems: 'center',
-    borderRadius: 8,
-    backgroundColor: '#f1f5f9',
+    borderRadius: 10,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  catOptionActive: {
-    backgroundColor: colors.success,
+  catBtnActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
-  catText: {
+  catBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#64748b',
+    color: colors.textMuted,
   },
-  catTextActive: {
+  catBtnTextActive: {
     color: '#ffffff',
   },
   modalActions: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
   },
   cancelBtn: {
     flex: 1,
     paddingVertical: 14,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
-    borderRadius: 12,
-    backgroundColor: '#f1f5f9',
   },
-  cancelText: {
-    fontWeight: '600',
-    color: '#64748b',
+  cancelBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textMuted,
   },
   saveBtn: {
     flex: 2,
     paddingVertical: 14,
+    borderRadius: 14,
+    backgroundColor: colors.primary,
     alignItems: 'center',
-    borderRadius: 12,
-    backgroundColor: colors.success,
   },
-  saveText: {
+  saveBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
     color: '#ffffff',
-    fontWeight: '700',
-  },
-  disabled: {
-    opacity: 0.6,
   },
 });

@@ -5,25 +5,37 @@ import {
   Text,
   FlatList,
   TouchableOpacity,
+  TextInput,
   Switch,
   ActivityIndicator,
   Modal,
-  TextInput,
   Alert,
+  RefreshControl,
 } from 'react-native';
-import { api } from '../api';
+import {
+  AlarmClock,
+  Bell,
+  Plus,
+  Trash,
+  ChevronLeft,
+  Clock,
+  CircleCheck,
+  Circle,
+} from 'lucide-react-native';
+import { api, unpack } from '../api';
 import { colors } from '../theme/colors';
 
-export default function AlarmsScreen() {
+export default function AlarmsScreen({ navigation }) {
   const [alarms, setAlarms] = useState([]);
   const [reminders, setReminders] = useState([]);
-  const [activeTab, setActiveTab] = useState('alarms');
+  const [activeTab, setActiveTab] = useState('alarms'); // 'alarms' | 'reminders'
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
 
   // Modal
   const [modalVisible, setModalVisible] = useState(false);
   const [time, setTime] = useState('07:00');
-  const [label, setLabel] = useState('');
+  const [title, setTitle] = useState('');
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
@@ -33,13 +45,14 @@ export default function AlarmsScreen() {
   const fetchData = async () => {
     try {
       const [alarmRes, reminderRes] = await Promise.all([
-        api.getAlarms().catch(() => ({ alarms: [] })),
-        api.getReminders().catch(() => ({ reminders: [] })),
+        api.getAlarms().catch(() => ({ data: [] })),
+        api.getReminders().catch(() => ({ data: [] })),
       ]);
-      setAlarms(alarmRes?.alarms || (Array.isArray(alarmRes) ? alarmRes : []));
-      setReminders(reminderRes?.reminders || (Array.isArray(reminderRes) ? reminderRes : []));
+      setAlarms(unpack(alarmRes));
+      setReminders(unpack(reminderRes));
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -67,28 +80,66 @@ export default function AlarmsScreen() {
     }
   };
 
+  const handleDeleteAlarm = (id) => {
+    Alert.alert('Delete Alarm', 'Are you sure you want to remove this alarm?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          setAlarms(alarms.filter((a) => a._id !== id));
+          try {
+            await api.deleteAlarm(id);
+          } catch {
+            fetchData();
+          }
+        },
+      },
+    ]);
+  };
+
+  const handleDeleteReminder = (id) => {
+    Alert.alert('Delete Reminder', 'Are you sure you want to remove this reminder?', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: async () => {
+          setReminders(reminders.filter((r) => r._id !== id));
+          try {
+            await api.deleteReminder(id);
+          } catch {
+            fetchData();
+          }
+        },
+      },
+    ]);
+  };
+
   const handleCreate = async () => {
     if (!time.trim()) return;
     setCreating(true);
     try {
       if (activeTab === 'alarms') {
         const res = await api.createAlarm({
-          time: time.trim(),
-          label: label.trim() || 'Wake up',
+          time,
+          label: title.trim() || 'Morning Alarm',
+          days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'],
           isEnabled: true,
-          days: ['mon', 'tue', 'wed', 'thu', 'fri'],
         });
-        const created = res?.alarm || res;
+        const created = res?.data || res;
         setAlarms([created, ...alarms]);
       } else {
         const res = await api.createReminder({
-          title: label.trim() || 'Reminder',
-          reminderTime: new Date().toISOString(),
+          title: title.trim() || 'Untitled Reminder',
+          time,
+          priority: 'medium',
         });
-        const created = res?.reminder || res;
+        const created = res?.data || res;
         setReminders([created, ...reminders]);
       }
-      setLabel('');
+      setTime('07:00');
+      setTitle('');
       setModalVisible(false);
     } catch (e) {
       Alert.alert('Error', e.message || 'Failed to save');
@@ -97,131 +148,164 @@ export default function AlarmsScreen() {
     }
   };
 
+  const renderAlarmCard = ({ item }) => (
+    <View style={styles.card}>
+      <View style={styles.cardLeft}>
+        <Text style={[styles.alarmTime, !item.isEnabled && { color: colors.textSubtle }]}>
+          {item.time}
+        </Text>
+        <Text style={styles.cardLabel}>{item.label || item.title || 'Alarm'}</Text>
+        <View style={styles.daysRow}>
+          {(item.days || ['Daily']).map((d) => (
+            <Text key={d} style={styles.dayText}>{d}</Text>
+          ))}
+        </View>
+      </View>
+
+      <View style={styles.cardRight}>
+        <Switch
+          value={!!item.isEnabled}
+          onValueChange={() => handleToggleAlarm(item)}
+          trackColor={{ false: colors.border, true: colors.primary }}
+          thumbColor="#ffffff"
+        />
+        <TouchableOpacity style={styles.trashBtn} onPress={() => handleDeleteAlarm(item._id)}>
+          <Trash size={16} color={colors.textSubtle} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
+  const renderReminderCard = ({ item }) => {
+    const isDone = !!item.completed;
+    return (
+      <View style={[styles.card, isDone && { opacity: 0.6 }]}>
+        <TouchableOpacity style={styles.checkBtn} onPress={() => handleToggleReminder(item)}>
+          {isDone ? (
+            <CircleCheck size={20} color="#10b981" />
+          ) : (
+            <Circle size={20} color={colors.textSubtle} />
+          )}
+        </TouchableOpacity>
+
+        <View style={styles.cardLeft}>
+          <Text style={[styles.cardTitle, isDone && styles.cardTitleDone]}>
+            {item.title}
+          </Text>
+          <Text style={styles.reminderTimeText}>⏰ {item.time || 'Today'}</Text>
+        </View>
+
+        <TouchableOpacity style={styles.trashBtn} onPress={() => handleDeleteReminder(item._id)}>
+          <Trash size={16} color={colors.textSubtle} />
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
   return (
     <View style={styles.container}>
+      {/* Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.screenTitle}>Time & Alerts</Text>
-          <Text style={styles.screenSubtitle}>Auditory alarms & scheduled alerts</Text>
+        <View style={styles.headerLeft}>
+          {navigation?.canGoBack() && (
+            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+              <ChevronLeft size={22} color={colors.text} />
+            </TouchableOpacity>
+          )}
+          <View>
+            <Text style={styles.headerSub}>TIMING &amp; REMINDERS</Text>
+            <Text style={styles.headerTitle}>Alarms &amp; Alerts</Text>
+          </View>
         </View>
-        <TouchableOpacity
-          style={styles.addBtn}
-          onPress={() => setModalVisible(true)}
-        >
-          <Text style={styles.addBtnText}>+ New</Text>
+
+        <TouchableOpacity style={styles.addBtn} onPress={() => setModalVisible(true)}>
+          <Plus size={18} color="#fff" />
+          <Text style={styles.addBtnText}>
+            {activeTab === 'alarms' ? 'Alarm' : 'Reminder'}
+          </Text>
         </TouchableOpacity>
       </View>
 
-      {/* Tabs */}
+      {/* Tabs Switcher */}
       <View style={styles.tabBar}>
         <TouchableOpacity
-          style={[styles.tab, activeTab === 'alarms' && styles.tabActive]}
+          style={[styles.tabBtn, activeTab === 'alarms' && styles.tabBtnActive]}
           onPress={() => setActiveTab('alarms')}
         >
+          <AlarmClock size={16} color={activeTab === 'alarms' ? '#fff' : colors.textMuted} />
           <Text style={[styles.tabText, activeTab === 'alarms' && styles.tabTextActive]}>
-            ⏰ Alarms ({alarms.length})
+            Alarms ({alarms.length})
           </Text>
         </TouchableOpacity>
+
         <TouchableOpacity
-          style={[styles.tab, activeTab === 'reminders' && styles.tabActive]}
+          style={[styles.tabBtn, activeTab === 'reminders' && styles.tabBtnActive]}
           onPress={() => setActiveTab('reminders')}
         >
+          <Bell size={16} color={activeTab === 'reminders' ? '#fff' : colors.textMuted} />
           <Text style={[styles.tabText, activeTab === 'reminders' && styles.tabTextActive]}>
-            🔔 Reminders ({reminders.length})
+            Reminders ({reminders.length})
           </Text>
         </TouchableOpacity>
       </View>
 
-      {loading ? (
+      {loading && !refreshing ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
-      ) : activeTab === 'alarms' ? (
-        <FlatList
-          data={alarms}
-          keyExtractor={(item) => item._id}
-          contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              <View>
-                <Text style={styles.alarmTime}>{item.time}</Text>
-                <Text style={styles.alarmLabel}>{item.label || 'Alarm'}</Text>
-              </View>
-              <Switch
-                value={item.isEnabled}
-                onValueChange={() => handleToggleAlarm(item)}
-                trackColor={{ false: '#cbd5e1', true: colors.primary }}
-              />
-            </View>
-          )}
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyIcon}>⏰</Text>
-              <Text style={styles.emptyTitle}>No Alarms Set</Text>
-              <Text style={styles.emptySubtitle}>Tap "+ New" to add a morning or study alarm.</Text>
-            </View>
-          }
-        />
       ) : (
         <FlatList
-          data={reminders}
+          data={activeTab === 'alarms' ? alarms : reminders}
           keyExtractor={(item) => item._id}
+          renderItem={activeTab === 'alarms' ? renderAlarmCard : renderReminderCard}
           contentContainerStyle={styles.listContent}
-          renderItem={({ item }) => (
-            <View style={styles.card}>
-              <View>
-                <Text style={[styles.alarmLabel, item.completed && styles.doneText]}>
-                  {item.title}
-                </Text>
-                <Text style={styles.subReminderDate}>
-                  {new Date(item.reminderTime || item.createdAt).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </Text>
-              </View>
-              <Switch
-                value={!item.completed}
-                onValueChange={() => handleToggleReminder(item)}
-                trackColor={{ false: '#cbd5e1', true: colors.primary }}
-              />
-            </View>
-          )}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={() => {
+                setRefreshing(true);
+                fetchData();
+              }}
+              tintColor={colors.primary}
+            />
+          }
           ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyIcon}>🔔</Text>
-              <Text style={styles.emptyTitle}>No Reminders</Text>
-              <Text style={styles.emptySubtitle}>Keep time-sensitive tasks on your radar.</Text>
+            <View style={styles.emptyCard}>
+              <Clock size={36} color={colors.textSubtle} style={{ marginBottom: 12 }} />
+              <Text style={styles.emptyTitle}>
+                No {activeTab === 'alarms' ? 'alarms' : 'reminders'} set
+              </Text>
+              <Text style={styles.emptySubtitle}>
+                Stay on track by scheduling wake-up alarms or timed reminders.
+              </Text>
             </View>
           }
         />
       )}
 
-      {/* Modal */}
+      {/* CREATE MODAL */}
       <Modal visible={modalVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
+          <View style={styles.modalSheet}>
             <Text style={styles.modalTitle}>
               {activeTab === 'alarms' ? 'Set New Alarm' : 'Set New Reminder'}
             </Text>
 
-            {activeTab === 'alarms' ? (
-              <TextInput
-                style={styles.modalInput}
-                placeholder="Time (e.g. 07:30)"
-                placeholderTextColor="#94a3b8"
-                value={time}
-                onChangeText={setTime}
-              />
-            ) : null}
+            <TextInput
+              style={styles.modalInput}
+              placeholder="Time (e.g. 07:30 or 14:00)"
+              placeholderTextColor={colors.textSubtle}
+              value={time}
+              onChangeText={setTime}
+              autoFocus
+            />
 
             <TextInput
               style={styles.modalInput}
-              placeholder="Label or task to remember"
-              placeholderTextColor="#94a3b8"
-              value={label}
-              onChangeText={setLabel}
-              autoFocus
+              placeholder={activeTab === 'alarms' ? 'Alarm Label (e.g. Wake Up)' : 'Reminder title...'}
+              placeholderTextColor={colors.textSubtle}
+              value={title}
+              onChangeText={setTitle}
             />
 
             <View style={styles.modalActions}>
@@ -229,14 +313,19 @@ export default function AlarmsScreen() {
                 style={styles.cancelBtn}
                 onPress={() => setModalVisible(false)}
               >
-                <Text style={styles.cancelText}>Cancel</Text>
+                <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
+
               <TouchableOpacity
-                style={[styles.saveBtn, creating && styles.disabled]}
+                style={[styles.saveBtn, creating && { opacity: 0.6 }]}
                 onPress={handleCreate}
                 disabled={creating}
               >
-                <Text style={styles.saveText}>Save</Text>
+                {creating ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.saveBtnText}>Save</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
@@ -249,183 +338,237 @@ export default function AlarmsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  screenTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  screenSubtitle: {
-    fontSize: 12,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  addBtn: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 12,
-  },
-  addBtnText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
-    margin: 16,
-    borderRadius: 12,
-    padding: 4,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: 8,
-    alignItems: 'center',
-    borderRadius: 9,
-  },
-  tabActive: {
-    backgroundColor: '#ffffff',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
-  },
-  tabText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#64748b',
-  },
-  tabTextActive: {
-    color: colors.primary,
-    fontWeight: '700',
-  },
-  listContent: {
-    padding: 16,
-    paddingTop: 0,
-    paddingBottom: 100,
-  },
-  card: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    padding: 18,
-    borderRadius: 16,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-  },
-  alarmTime: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  alarmLabel: {
-    fontSize: 13,
-    color: '#64748b',
-    marginTop: 2,
-    fontWeight: '600',
-  },
-  subReminderDate: {
-    fontSize: 11,
-    color: '#94a3b8',
-    marginTop: 2,
-  },
-  doneText: {
-    textDecorationLine: 'line-through',
-    color: '#cbd5e1',
+    backgroundColor: colors.bg,
   },
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  emptyContainer: {
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 54,
+    paddingBottom: 16,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  backBtn: {
+    padding: 4,
+  },
+  headerSub: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.primaryLight,
+    letterSpacing: 0.8,
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: colors.text,
+  },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 14,
+  },
+  addBtnText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  tabBar: {
+    flexDirection: 'row',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    gap: 10,
+  },
+  tabBtn: {
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 60,
+    gap: 8,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  emptyIcon: {
-    fontSize: 48,
-    marginBottom: 12,
+  tabBtnActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  tabText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textMuted,
+  },
+  tabTextActive: {
+    color: '#ffffff',
+  },
+  listContent: {
+    padding: 16,
+    paddingBottom: 40,
+    gap: 12,
+  },
+  card: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  cardLeft: {
+    flex: 1,
+  },
+  alarmTime: {
+    fontSize: 32,
+    fontWeight: '900',
+    color: colors.text,
+    letterSpacing: -1,
+  },
+  cardLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  cardTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
+    marginBottom: 4,
+  },
+  cardTitleDone: {
+    textDecorationLine: 'line-through',
+    color: colors.textMuted,
+  },
+  reminderTimeText: {
+    fontSize: 12,
+    color: '#0ea5e9',
+    fontWeight: '700',
+  },
+  daysRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 6,
+  },
+  dayText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.textSubtle,
+  },
+  cardRight: {
+    alignItems: 'flex-end',
+    gap: 12,
+  },
+  checkBtn: {
+    padding: 4,
+    marginRight: 10,
+  },
+  trashBtn: {
+    padding: 4,
+  },
+  emptyCard: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    padding: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 30,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#334155',
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 6,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: '#94a3b8',
-    marginTop: 6,
+    color: colors.textSubtle,
     textAlign: 'center',
+    lineHeight: 18,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: 'rgba(0,0,0,0.7)',
     justifyContent: 'flex-end',
   },
-  modalContent: {
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+  modalSheet: {
+    backgroundColor: colors.surface,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     padding: 24,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#0f172a',
+    color: colors.text,
     marginBottom: 16,
   },
   modalInput: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.card,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 12,
+    borderColor: colors.border,
+    borderRadius: 14,
     padding: 14,
-    fontSize: 15,
-    marginBottom: 16,
+    fontSize: 14,
+    color: colors.text,
+    fontWeight: '600',
+    marginBottom: 14,
   },
   modalActions: {
     flexDirection: 'row',
-    gap: 12,
+    gap: 10,
+    marginTop: 8,
   },
   cancelBtn: {
     flex: 1,
     paddingVertical: 14,
+    borderRadius: 14,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
     alignItems: 'center',
-    borderRadius: 12,
-    backgroundColor: '#f1f5f9',
   },
-  cancelText: {
-    fontWeight: '600',
-    color: '#64748b',
+  cancelBtnText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textMuted,
   },
   saveBtn: {
     flex: 2,
     paddingVertical: 14,
-    alignItems: 'center',
-    borderRadius: 12,
+    borderRadius: 14,
     backgroundColor: colors.primary,
+    alignItems: 'center',
   },
-  saveText: {
+  saveBtnText: {
+    fontSize: 14,
+    fontWeight: '800',
     color: '#ffffff',
-    fontWeight: '700',
-  },
-  disabled: {
-    opacity: 0.6,
   },
 });

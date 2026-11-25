@@ -7,10 +7,20 @@ import {
   ScrollView,
   Alert,
 } from 'react-native';
+import {
+  User,
+  ShieldCheck,
+  LogOut,
+  Cloud,
+  Database,
+  Smartphone,
+  ChevronLeft,
+  Sparkles,
+} from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
 
-export default function ProfileScreen() {
+export default function ProfileScreen({ navigation }) {
   const { user, logout } = useAuth();
 
   const handleLogout = () => {
@@ -21,149 +31,260 @@ export default function ProfileScreen() {
   };
 
   return (
-    <ScrollView style={styles.container}>
-      <View style={styles.header}>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
-            {(user?.name || user?.email || 'U')[0].toUpperCase()}
-          </Text>
-        </View>
-        <Text style={styles.name}>{user?.name || 'Seyal Member'}</Text>
-        <Text style={styles.email}>{user?.email}</Text>
-        <View style={styles.planBadge}>
-          <Text style={styles.planText}>
-            {(user?.plan || 'Free Personal').toUpperCase()} PLAN
-          </Text>
-        </View>
-      </View>
-
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>WORKSPACE & PLATFORM</Text>
-
-        <View style={styles.menuItem}>
-          <Text style={styles.menuLabel}>Cloud Sync Server</Text>
-          <Text style={styles.menuValue}>AWS Lambda (eu-north-1)</Text>
-        </View>
-
-        <View style={styles.menuItem}>
-          <Text style={styles.menuLabel}>Database Engine</Text>
-          <Text style={styles.menuValue}>MongoDB Atlas Enterprise</Text>
-        </View>
-
-        <View style={styles.menuItem}>
-          <Text style={styles.menuLabel}>Cross-Platform Build</Text>
-          <Text style={styles.menuValue}>React Native + Expo SDK 58</Text>
-        </View>
-
-        <View style={styles.menuItem}>
-          <Text style={styles.menuLabel}>App Version</Text>
-          <Text style={styles.menuValue}>v2.0.0 Native</Text>
+    <View style={styles.container}>
+      {/* Header */}
+      <View style={styles.topHeader}>
+        <View style={styles.headerLeft}>
+          {navigation?.canGoBack() && (
+            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
+              <ChevronLeft size={22} color={colors.text} />
+            </TouchableOpacity>
+          )}
+          <View>
+            <Text style={styles.headerSub}>ACCOUNT SETTINGS</Text>
+            <Text style={styles.headerTitle}>Profile &amp; Workspace</Text>
+          </View>
         </View>
       </View>
 
-      <View style={styles.section}>
-        <TouchableOpacity
-          style={styles.logoutBtn}
-          onPress={handleLogout}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.logoutText}>Sign Out of Seyal</Text>
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+      <ScrollView contentContainerStyle={styles.scrollBody}>
+        {/* User Card */}
+        <View style={styles.userHeroCard}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>
+              {(user?.name || user?.email || 'U')[0].toUpperCase()}
+            </Text>
+          </View>
+          <Text style={styles.name}>{user?.name || 'Seyal Member'}</Text>
+          <Text style={styles.email}>{user?.email}</Text>
+          <View style={styles.planBadge}>
+            <ShieldCheck size={14} color="#10b981" />
+            <Text style={styles.planText}>
+              {(user?.plan || 'PRO WORKSPACE').toUpperCase()} PLAN
+            </Text>
+          </View>
+        </View>
+
+        {/* Platform Info Section */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>CLOUD &amp; ARCHITECTURE</Text>
+
+          <View style={styles.infoCard}>
+            <View style={styles.menuItem}>
+              <View style={styles.menuIconBox}>
+                <Cloud size={16} color={colors.primaryLight} />
+              </View>
+              <View style={styles.menuText}>
+                <Text style={styles.menuLabel}>Compute Backend</Text>
+                <Text style={styles.menuValue}>AWS Lambda (eu-north-1)</Text>
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.menuItem}>
+              <View style={styles.menuIconBox}>
+                <Database size={16} color="#10b981" />
+              </View>
+              <View style={styles.menuText}>
+                <Text style={styles.menuLabel}>Database Cluster</Text>
+                <Text style={styles.menuValue}>MongoDB Atlas Enterprise</Text>
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.menuItem}>
+              <View style={styles.menuIconBox}>
+                <Smartphone size={16} color="#f59e0b" />
+              </View>
+              <View style={styles.menuText}>
+                <Text style={styles.menuLabel}>Client Framework</Text>
+                <Text style={styles.menuValue}>React Native + Expo SDK 58</Text>
+              </View>
+            </View>
+
+            <View style={styles.divider} />
+
+            <View style={styles.menuItem}>
+              <View style={styles.menuIconBox}>
+                <Sparkles size={16} color="#c084fc" />
+              </View>
+              <View style={styles.menuText}>
+                <Text style={styles.menuLabel}>Native Build Version</Text>
+                <Text style={styles.menuValue}>v2.0.0 Production</Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* Sign Out Button */}
+        <View style={styles.section}>
+          <TouchableOpacity
+            style={styles.logoutBtn}
+            onPress={handleLogout}
+            activeOpacity={0.8}
+          >
+            <LogOut size={18} color="#ef4444" />
+            <Text style={styles.logoutText}>Sign Out of Seyal</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.bg,
   },
-  header: {
-    backgroundColor: '#ffffff',
-    alignItems: 'center',
-    paddingVertical: 32,
+  topHeader: {
+    paddingHorizontal: 16,
+    paddingTop: 54,
+    paddingBottom: 16,
+    backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
+    borderBottomColor: colors.border,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  backBtn: {
+    padding: 4,
+  },
+  headerSub: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.primaryLight,
+    letterSpacing: 0.8,
+  },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: colors.text,
+  },
+  scrollBody: {
+    padding: 18,
+    paddingBottom: 40,
+  },
+  userHeroCard: {
+    backgroundColor: colors.card,
+    borderRadius: 24,
+    padding: 24,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 20,
   },
   avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
+    width: 72,
+    height: 72,
+    borderRadius: 26,
     backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
   },
   avatarText: {
-    fontSize: 32,
-    fontWeight: '800',
+    fontSize: 30,
+    fontWeight: '900',
     color: '#ffffff',
   },
   name: {
     fontSize: 20,
     fontWeight: '800',
-    color: '#0f172a',
+    color: colors.text,
+    marginBottom: 2,
   },
   email: {
     fontSize: 13,
-    color: '#64748b',
-    marginTop: 2,
+    color: colors.textMuted,
+    marginBottom: 12,
   },
   planBadge: {
-    marginTop: 10,
-    backgroundColor: '#dcfce7',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
     paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 20,
+    paddingVertical: 5,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.3)',
   },
   planText: {
-    color: '#15803d',
     fontSize: 11,
     fontWeight: '800',
+    color: '#10b981',
   },
   section: {
-    marginTop: 20,
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 20,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: '#e2e8f0',
+    marginBottom: 20,
   },
   sectionTitle: {
     fontSize: 11,
-    fontWeight: '700',
-    color: '#94a3b8',
-    letterSpacing: 0.5,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
+    fontWeight: '800',
+    color: colors.textSubtle,
+    letterSpacing: 0.8,
+    marginBottom: 10,
+  },
+  infoCard: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
+    paddingHorizontal: 16,
   },
   menuItem: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
     paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f8fafc',
+  },
+  menuIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginRight: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  menuText: {
+    flex: 1,
   },
   menuLabel: {
-    fontSize: 13,
-    color: '#334155',
+    fontSize: 12,
+    color: colors.textSubtle,
     fontWeight: '600',
   },
   menuValue: {
-    fontSize: 12,
-    color: '#64748b',
-    fontWeight: '500',
-  },
-  logoutBtn: {
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  logoutText: {
-    color: '#ef4444',
     fontSize: 14,
     fontWeight: '700',
+    color: colors.text,
+    marginTop: 2,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: colors.border,
+  },
+  logoutBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: colors.card,
+    borderRadius: 18,
+    paddingVertical: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.3)',
+  },
+  logoutText: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#ef4444',
   },
 });

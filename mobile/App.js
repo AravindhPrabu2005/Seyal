@@ -1,68 +1,96 @@
 import React from 'react';
-import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
-import { NavigationContainer } from '@react-navigation/native';
+import { View, StyleSheet, ActivityIndicator } from 'react-native';
+import { NavigationContainer, DarkTheme } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import {
+  LayoutDashboard,
+  SquareCheck,
+  Users,
+  FileText,
+  LayoutGrid,
+} from 'lucide-react-native';
 
 import { AuthProvider, useAuth } from './src/context/AuthContext';
-import AuthScreen from './src/screens/AuthScreen';
-import TodosScreen from './src/screens/TodosScreen';
-import NotesScreen from './src/screens/NotesScreen';
-import HabitsScreen from './src/screens/HabitsScreen';
-import FocusScreen from './src/screens/FocusScreen';
-import AlarmsScreen from './src/screens/AlarmsScreen';
-import ProfileScreen from './src/screens/ProfileScreen';
 import { colors } from './src/theme/colors';
 
+// Screens
+import AuthScreen from './src/screens/AuthScreen';
+import DashboardScreen from './src/screens/DashboardScreen';
+import TodosScreen from './src/screens/TodosScreen';
+import TeamsScreen from './src/screens/TeamsScreen';
+import NotesScreen from './src/screens/NotesScreen';
+import MoreScreen from './src/screens/MoreScreen';
+import HabitsScreen from './src/screens/HabitsScreen';
+import FocusScreen from './src/screens/FocusScreen';
+import CalendarScreen from './src/screens/CalendarScreen';
+import AlarmsScreen from './src/screens/AlarmsScreen';
+import AnalyticsScreen from './src/screens/AnalyticsScreen';
+import NotificationsScreen from './src/screens/NotificationsScreen';
+import ProfileScreen from './src/screens/ProfileScreen';
+
+const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-function TabIcon({ label, focused }) {
-  const icons = {
-    Tasks: '✓',
-    Docs: '📝',
-    Habits: '🔥',
-    Focus: '⏱️',
-    Alerts: '⏰',
-    Account: '👤',
-  };
-  return (
-    <View style={styles.tabIconBox}>
-      <Text style={[styles.tabIconChar, focused && styles.tabIconCharFocused]}>
-        {icons[label] || '•'}
-      </Text>
-    </View>
-  );
-}
+const SeyalNavigationTheme = {
+  ...DarkTheme,
+  colors: {
+    ...DarkTheme.colors,
+    background: colors.bg,
+    card: colors.surface,
+    text: colors.text,
+    border: colors.border,
+    primary: colors.primaryLight,
+  },
+};
 
 function MainTabs() {
   return (
     <Tab.Navigator
       screenOptions={({ route }) => ({
         headerShown: false,
-        tabBarIcon: ({ focused }) => <TabIcon label={route.name} focused={focused} />,
-        tabBarActiveTintColor: colors.primary,
-        tabBarInactiveTintColor: '#94a3b8',
+        tabBarActiveTintColor: colors.primaryLight,
+        tabBarInactiveTintColor: colors.textSubtle,
         tabBarStyle: {
-          backgroundColor: '#ffffff',
+          backgroundColor: colors.surface,
           borderTopWidth: 1,
-          borderTopColor: '#e2e8f0',
-          height: 64,
+          borderTopColor: colors.border,
+          height: 62,
           paddingBottom: 8,
           paddingTop: 8,
         },
         tabBarLabelStyle: {
           fontSize: 11,
-          fontWeight: '700',
+          fontWeight: '600',
+        },
+        tabBarIcon: ({ color, size, focused }) => {
+          const iconSize = 20;
+          if (route.name === 'Home') {
+            return <LayoutDashboard size={iconSize} color={color} strokeWidth={focused ? 2.4 : 1.8} />;
+          }
+          if (route.name === 'Tasks') {
+            return <SquareCheck size={iconSize} color={color} strokeWidth={focused ? 2.4 : 1.8} />;
+          }
+          if (route.name === 'Teams') {
+            return <Users size={iconSize} color={color} strokeWidth={focused ? 2.4 : 1.8} />;
+          }
+          if (route.name === 'Docs') {
+            return <FileText size={iconSize} color={color} strokeWidth={focused ? 2.4 : 1.8} />;
+          }
+          if (route.name === 'More') {
+            return <LayoutGrid size={iconSize} color={color} strokeWidth={focused ? 2.4 : 1.8} />;
+          }
+          return null;
         },
       })}
     >
+      <Tab.Screen name="Home" component={DashboardScreen} />
       <Tab.Screen name="Tasks" component={TodosScreen} />
+      <Tab.Screen name="Teams" component={TeamsScreen} />
       <Tab.Screen name="Docs" component={NotesScreen} />
-      <Tab.Screen name="Habits" component={HabitsScreen} />
-      <Tab.Screen name="Focus" component={FocusScreen} />
-      <Tab.Screen name="Alerts" component={AlarmsScreen} />
-      <Tab.Screen name="Account" component={ProfileScreen} />
+      <Tab.Screen name="More" component={MoreScreen} />
     </Tab.Navigator>
   );
 }
@@ -73,15 +101,34 @@ function AppNavigator() {
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <ActivityIndicator size="large" color={colors.primaryLight} />
       </View>
     );
   }
 
   return (
-    <NavigationContainer>
-      <StatusBar style="dark" />
-      {isAuthenticated ? <MainTabs /> : <AuthScreen />}
+    <NavigationContainer theme={SeyalNavigationTheme}>
+      <StatusBar style="light" />
+      {isAuthenticated ? (
+        <Stack.Navigator
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: colors.bg },
+            animation: 'slide_from_right',
+          }}
+        >
+          <Stack.Screen name="MainTabs" component={MainTabs} />
+          <Stack.Screen name="Habits" component={HabitsScreen} />
+          <Stack.Screen name="Focus" component={FocusScreen} />
+          <Stack.Screen name="Calendar" component={CalendarScreen} />
+          <Stack.Screen name="Alarms" component={AlarmsScreen} />
+          <Stack.Screen name="Analytics" component={AnalyticsScreen} />
+          <Stack.Screen name="Notifications" component={NotificationsScreen} />
+          <Stack.Screen name="Profile" component={ProfileScreen} />
+        </Stack.Navigator>
+      ) : (
+        <AuthScreen />
+      )}
     </NavigationContainer>
   );
 }
@@ -99,19 +146,8 @@ export default function App() {
 const styles = StyleSheet.create({
   center: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.bg,
     justifyContent: 'center',
     alignItems: 'center',
-  },
-  tabIconBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabIconChar: {
-    fontSize: 16,
-    opacity: 0.6,
-  },
-  tabIconCharFocused: {
-    opacity: 1,
   },
 });

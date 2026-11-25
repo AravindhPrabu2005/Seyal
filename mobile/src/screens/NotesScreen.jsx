@@ -11,7 +11,17 @@ import {
   Modal,
   Alert,
 } from 'react-native';
-import { api } from '../api';
+import {
+  FileText,
+  Pin,
+  Trash,
+  Plus,
+  Search,
+  X,
+  Share2,
+  Calendar,
+} from 'lucide-react-native';
+import { api, unpack } from '../api';
 import { colors } from '../theme/colors';
 
 export default function NotesScreen() {
@@ -20,11 +30,12 @@ export default function NotesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
 
-  // Note editor modal
+  // Editor modal
   const [editorVisible, setEditorVisible] = useState(false);
   const [editingNote, setEditingNote] = useState(null);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
+  const [category, setCategory] = useState('General');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -34,7 +45,7 @@ export default function NotesScreen() {
   const fetchNotes = async () => {
     try {
       const res = await api.getNotes();
-      setNotes(res?.notes || (Array.isArray(res) ? res : []));
+      setNotes(unpack(res));
     } catch (e) {
       console.warn('Fetch notes error', e);
     } finally {
@@ -48,10 +59,12 @@ export default function NotesScreen() {
       setEditingNote(note);
       setTitle(note.title || '');
       setContent(note.content || '');
+      setCategory(note.category || 'General');
     } else {
       setEditingNote(null);
       setTitle('');
       setContent('');
+      setCategory('General');
     }
     setEditorVisible(true);
   };
@@ -67,37 +80,41 @@ export default function NotesScreen() {
         const res = await api.updateNote(editingNote._id, {
           title: title.trim() || 'Untitled',
           content,
+          category,
         });
-        const updated = res?.note || res;
+        const updated = res?.data || res;
         setNotes(notes.map((n) => (n._id === editingNote._id ? updated : n)));
       } else {
         const res = await api.createNote({
           title: title.trim() || 'Untitled Note',
           content,
+          category,
         });
-        const created = res?.note || res;
+        const created = res?.data || res;
         setNotes([created, ...notes]);
       }
       setEditorVisible(false);
-    } catch (err) {
-      Alert.alert('Error', err.message || 'Could not save note');
+    } catch (e) {
+      Alert.alert('Error', e.message || 'Could not save note');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleTogglePin = async (id) => {
-    const updated = notes.map((n) => (n._id === id ? { ...n, isPinned: !n.isPinned } : n));
+  const handleTogglePin = async (note) => {
+    const updated = notes.map((n) =>
+      n._id === note._id ? { ...n, isPinned: !n.isPinned } : n
+    );
     setNotes(updated);
     try {
-      await api.togglePinNote(id);
+      await api.togglePinNote(note._id);
     } catch {
       fetchNotes();
     }
   };
 
-  const handleDeleteNote = (id) => {
-    Alert.alert('Delete Note', 'Are you sure you want to delete this note?', [
+  const handleDelete = (id) => {
+    Alert.alert('Delete Note', 'Are you sure you want to delete this document?', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Delete',
@@ -118,102 +135,115 @@ export default function NotesScreen() {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return (
-      (n.title && n.title.toLowerCase().includes(q)) ||
-      (n.content && n.content.toLowerCase().includes(q))
+      n.title?.toLowerCase().includes(q) ||
+      n.content?.toLowerCase().includes(q) ||
+      n.category?.toLowerCase().includes(q)
     );
   });
 
-  // Sort pinned first
-  const sortedNotes = [...filteredNotes].sort((a, b) => {
-    if (a.isPinned && !b.isPinned) return -1;
-    if (!a.isPinned && b.isPinned) return 1;
-    return new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0);
-  });
+  const pinnedNotes = filteredNotes.filter((n) => n.isPinned);
+  const otherNotes = filteredNotes.filter((n) => !n.isPinned);
 
-  const renderNoteCard = ({ item }) => {
-    return (
-      <TouchableOpacity
-        style={styles.card}
-        onPress={() => openEditor(item)}
-        activeOpacity={0.8}
-      >
-        <View style={styles.cardHeader}>
-          <Text style={styles.cardTitle} numberOfLines={1}>
-            {item.title || 'Untitled'}
-          </Text>
-          <TouchableOpacity
-            style={styles.pinButton}
-            onPress={() => handleTogglePin(item._id)}
-          >
-            <Text style={[styles.pinIcon, item.isPinned && styles.pinActive]}>
-              {item.isPinned ? '📌' : '📍'}
-            </Text>
-          </TouchableOpacity>
+  const renderNoteCard = (note) => (
+    <TouchableOpacity
+      key={note._id}
+      style={styles.noteCard}
+      onPress={() => openEditor(note)}
+      activeOpacity={0.7}
+    >
+      <View style={styles.cardHeader}>
+        <View style={styles.categoryPill}>
+          <Text style={styles.categoryText}>{note.category || 'Note'}</Text>
         </View>
 
-        <Text style={styles.cardSnippet} numberOfLines={3}>
-          {item.content ? item.content.replace(/<[^>]*>?/gm, '') : 'Empty document...'}
+        <View style={styles.cardActions}>
+          <TouchableOpacity
+            style={styles.actionBtn}
+            onPress={() => handleTogglePin(note)}
+          >
+            <Pin
+              size={16}
+              color={note.isPinned ? colors.primary : colors.textSubtle}
+              fill={note.isPinned ? colors.primary : 'transparent'}
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.actionBtn}
+            onPress={() => handleDelete(note._id)}
+          >
+            <Trash size={16} color={colors.textSubtle} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <Text style={styles.noteTitle} numberOfLines={2}>
+        {note.title || 'Untitled Note'}
+      </Text>
+
+      <Text style={styles.noteSnippet} numberOfLines={3}>
+        {note.content?.replace(/<[^>]*>?/gm, '') || 'No additional text'}
+      </Text>
+
+      <View style={styles.cardFooter}>
+        <Text style={styles.dateText}>
+          {new Date(note.updatedAt || Date.now()).toLocaleDateString([], {
+            month: 'short',
+            day: 'numeric',
+          })}
         </Text>
-
-        <View style={styles.cardFooter}>
-          <Text style={styles.dateText}>
-            {new Date(item.updatedAt || item.createdAt).toLocaleDateString([], {
-              month: 'short',
-              day: 'numeric',
-            })}
-          </Text>
-          <TouchableOpacity
-            style={styles.trashBtn}
-            onPress={() => handleDeleteNote(item._id)}
-          >
-            <Text style={styles.trashIcon}>🗑️</Text>
-          </TouchableOpacity>
-        </View>
-      </TouchableOpacity>
-    );
-  };
+        {note.isPublic && (
+          <View style={styles.publicBadge}>
+            <Share2 size={11} color="#10b981" />
+            <Text style={styles.publicBadgeText}>Public</Text>
+          </View>
+        )}
+      </View>
+    </TouchableOpacity>
+  );
 
   return (
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.screenTitle}>Docs & Notes</Text>
-          <Text style={styles.screenSubtitle}>{notes.length} documents</Text>
+          <Text style={styles.headerSub}>DOCS &amp; KNOWLEDGE</Text>
+          <Text style={styles.headerTitle}>Notes Workspace</Text>
         </View>
-        <TouchableOpacity
-          style={styles.newButton}
-          onPress={() => openEditor(null)}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.newButtonText}>+ New Doc</Text>
+
+        <TouchableOpacity style={styles.addBtn} onPress={() => openEditor()}>
+          <Plus size={18} color="#fff" />
+          <Text style={styles.addBtnText}>New Note</Text>
         </TouchableOpacity>
       </View>
 
       {/* Search Bar */}
       <View style={styles.searchWrapper}>
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search notes and docs..."
-          placeholderTextColor="#94a3b8"
-          value={search}
-          onChangeText={setSearch}
-        />
+        <View style={styles.searchBox}>
+          <Search size={16} color={colors.textSubtle} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search notes, documents, ideas..."
+            placeholderTextColor={colors.textSubtle}
+            value={search}
+            onChangeText={setSearch}
+          />
+          {search ? (
+            <TouchableOpacity onPress={() => setSearch('')}>
+              <X size={16} color={colors.textSubtle} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
 
-      {/* Grid List */}
-      {loading ? (
+      {loading && !refreshing ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
       ) : (
         <FlatList
-          data={sortedNotes}
-          keyExtractor={(item) => item._id}
-          renderItem={renderNoteCard}
-          contentContainerStyle={styles.listContent}
-          numColumns={2}
-          columnWrapperStyle={styles.columnWrapper}
+          data={[1]} // single scrollable container
+          keyExtractor={() => 'notes-list'}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -221,62 +251,98 @@ export default function NotesScreen() {
                 setRefreshing(true);
                 fetchNotes();
               }}
-              colors={[colors.primary]}
+              tintColor={colors.primary}
             />
           }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Text style={styles.emptyIcon}>📝</Text>
-              <Text style={styles.emptyTitle}>No Documents Yet</Text>
-              <Text style={styles.emptySubtitle}>
-                Create Notion-style documents, agendas, and shared notes.
-              </Text>
-            </View>
-          }
+          contentContainerStyle={styles.listContent}
+          renderItem={() => (
+            <>
+              {filteredNotes.length === 0 ? (
+                <View style={styles.emptyCard}>
+                  <FileText size={36} color={colors.textSubtle} style={{ marginBottom: 12 }} />
+                  <Text style={styles.emptyTitle}>No notes found</Text>
+                  <Text style={styles.emptySubtitle}>
+                    Capture meeting minutes, project briefs, and personal journals right here!
+                  </Text>
+                </View>
+              ) : (
+                <>
+                  {pinnedNotes.length > 0 && (
+                    <View style={styles.section}>
+                      <View style={styles.sectionHeader}>
+                        <Pin size={14} color={colors.primaryLight} />
+                        <Text style={styles.sectionHeaderText}>PINNED NOTES</Text>
+                      </View>
+                      <View style={styles.gridContainer}>
+                        {pinnedNotes.map((n) => renderNoteCard(n))}
+                      </View>
+                    </View>
+                  )}
+
+                  <View style={styles.section}>
+                    {pinnedNotes.length > 0 && (
+                      <View style={styles.sectionHeader}>
+                        <FileText size={14} color={colors.textSubtle} />
+                        <Text style={styles.sectionHeaderText}>ALL NOTES</Text>
+                      </View>
+                    )}
+                    <View style={styles.gridContainer}>
+                      {otherNotes.map((n) => renderNoteCard(n))}
+                    </View>
+                  </View>
+                </>
+              )}
+            </>
+          )}
         />
       )}
 
-      {/* Note Editor Modal */}
+      {/* FULL NOTE EDITOR MODAL */}
       <Modal visible={editorVisible} animationType="slide">
         <View style={styles.editorContainer}>
           <View style={styles.editorHeader}>
-            <TouchableOpacity
-              style={styles.backBtn}
-              onPress={() => setEditorVisible(false)}
-            >
-              <Text style={styles.backBtnText}>Close</Text>
+            <TouchableOpacity onPress={() => setEditorVisible(false)}>
+              <Text style={styles.editorCancel}>Cancel</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.saveDocBtn, saving && styles.disabled]}
-              onPress={handleSaveNote}
-              disabled={saving}
-            >
+            <Text style={styles.editorHeaderTitle}>
+              {editingNote ? 'Edit Document' : 'New Note'}
+            </Text>
+            <TouchableOpacity onPress={handleSaveNote} disabled={saving}>
               {saving ? (
-                <ActivityIndicator color="#fff" size="small" />
+                <ActivityIndicator size="small" color={colors.primary} />
               ) : (
-                <Text style={styles.saveDocBtnText}>Save</Text>
+                <Text style={styles.editorDone}>Save</Text>
               )}
             </TouchableOpacity>
           </View>
 
-          <TextInput
-            style={styles.titleInput}
-            placeholder="Document Title"
-            placeholderTextColor="#94a3b8"
-            value={title}
-            onChangeText={setTitle}
-            multiline
-          />
+          <View style={styles.editorBody}>
+            <TextInput
+              style={styles.editorTitleInput}
+              placeholder="Note title..."
+              placeholderTextColor={colors.textSubtle}
+              value={title}
+              onChangeText={setTitle}
+            />
 
-          <TextInput
-            style={styles.contentInput}
-            placeholder="Write your thoughts, plans, bullet points..."
-            placeholderTextColor="#94a3b8"
-            value={content}
-            onChangeText={setContent}
-            multiline
-            textAlignVertical="top"
-          />
+            <TextInput
+              style={styles.editorCategoryInput}
+              placeholder="Tag / Category (e.g. Design, Meeting, Personal)"
+              placeholderTextColor={colors.textSubtle}
+              value={category}
+              onChangeText={setCategory}
+            />
+
+            <TextInput
+              style={styles.editorContentInput}
+              placeholder="Write your note, thoughts, or markdown specs..."
+              placeholderTextColor={colors.textSubtle}
+              multiline
+              textAlignVertical="top"
+              value={content}
+              onChangeText={setContent}
+            />
+          </View>
         </View>
       </Modal>
     </View>
@@ -286,198 +352,246 @@ export default function NotesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8fafc',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
-  },
-  screenTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#0f172a',
-  },
-  screenSubtitle: {
-    fontSize: 12,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  newButton: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 12,
-  },
-  newButtonText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  searchWrapper: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e2e8f0',
-  },
-  searchInput: {
-    backgroundColor: '#f1f5f9',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    fontSize: 14,
-    color: '#0f172a',
-  },
-  listContent: {
-    padding: 12,
-    paddingBottom: 100,
-  },
-  columnWrapper: {
-    gap: 12,
-  },
-  card: {
-    flex: 1,
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.04,
-    shadowRadius: 3,
-  },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  cardTitle: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#0f172a',
-    marginRight: 6,
-  },
-  pinButton: {
-    padding: 2,
-  },
-  pinIcon: {
-    fontSize: 13,
-    opacity: 0.35,
-  },
-  pinActive: {
-    opacity: 1,
-  },
-  cardSnippet: {
-    fontSize: 12,
-    color: '#64748b',
-    lineHeight: 18,
-    minHeight: 54,
-  },
-  cardFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 10,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#f8fafc',
-  },
-  dateText: {
-    fontSize: 11,
-    color: '#94a3b8',
-    fontWeight: '500',
-  },
-  trashBtn: {
-    padding: 2,
-  },
-  trashIcon: {
-    fontSize: 12,
+    backgroundColor: colors.bg,
   },
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  emptyContainer: {
-    flex: 1,
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 60,
+    paddingHorizontal: 20,
+    paddingTop: 54,
+    paddingBottom: 14,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
-  emptyIcon: {
-    fontSize: 48,
+  headerSub: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.primaryLight,
+    letterSpacing: 0.8,
+  },
+  headerTitle: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: colors.text,
+    letterSpacing: -0.5,
+  },
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: colors.primary,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 14,
+  },
+  addBtnText: {
+    color: '#ffffff',
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  searchWrapper: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+  },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.card,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    height: 42,
+    borderWidth: 1,
+    borderColor: colors.border,
+    gap: 8,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    color: colors.text,
+    fontWeight: '600',
+  },
+  listContent: {
+    padding: 16,
+    paddingBottom: 40,
+  },
+  section: {
+    marginBottom: 20,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 10,
+  },
+  sectionHeaderText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: colors.textMuted,
+    letterSpacing: 0.8,
+  },
+  gridContainer: {
+    gap: 12,
+  },
+  noteCard: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 10,
+  },
+  categoryPill: {
+    backgroundColor: 'rgba(99, 102, 241, 0.12)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  categoryText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.primaryLight,
+  },
+  cardActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  actionBtn: {
+    padding: 4,
+  },
+  noteTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.text,
+    lineHeight: 22,
+    marginBottom: 6,
+  },
+  noteSnippet: {
+    fontSize: 13,
+    color: colors.textMuted,
+    lineHeight: 18,
     marginBottom: 12,
   },
+  cardFooter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    paddingTop: 10,
+  },
+  dateText: {
+    fontSize: 11,
+    color: colors.textSubtle,
+    fontWeight: '600',
+  },
+  publicBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  publicBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#10b981',
+  },
+  emptyCard: {
+    backgroundColor: colors.card,
+    borderRadius: 20,
+    padding: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 30,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
   emptyTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#334155',
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.text,
+    marginBottom: 6,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: '#94a3b8',
-    marginTop: 6,
+    color: colors.textSubtle,
     textAlign: 'center',
-    maxWidth: 240,
+    lineHeight: 18,
   },
   editorContainer: {
     flex: 1,
-    backgroundColor: '#ffffff',
-    padding: 20,
-    paddingTop: 50,
+    backgroundColor: colors.bg,
   },
   editorHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 20,
+    paddingHorizontal: 20,
+    paddingTop: 54,
+    paddingBottom: 16,
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
   },
-  backBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-  },
-  backBtnText: {
-    fontSize: 15,
-    color: '#64748b',
-    fontWeight: '600',
-  },
-  saveDocBtn: {
-    backgroundColor: colors.primary,
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-    borderRadius: 10,
-  },
-  saveDocBtnText: {
-    color: '#ffffff',
-    fontWeight: '700',
-    fontSize: 14,
-  },
-  titleInput: {
-    fontSize: 22,
+  editorHeaderTitle: {
+    fontSize: 16,
     fontWeight: '800',
-    color: '#0f172a',
-    marginBottom: 16,
-    lineHeight: 28,
+    color: colors.text,
   },
-  contentInput: {
+  editorCancel: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.textMuted,
+  },
+  editorDone: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: colors.primary,
+  },
+  editorBody: {
+    flex: 1,
+    padding: 20,
+  },
+  editorTitleInput: {
+    fontSize: 22,
+    fontWeight: '900',
+    color: colors.text,
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    marginBottom: 12,
+  },
+  editorCategoryInput: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: colors.primaryLight,
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.border,
+    marginBottom: 16,
+  },
+  editorContentInput: {
     flex: 1,
     fontSize: 15,
-    color: '#334155',
+    color: colors.text,
     lineHeight: 22,
-  },
-  disabled: {
-    opacity: 0.6,
   },
 });

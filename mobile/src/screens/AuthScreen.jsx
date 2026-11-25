@@ -59,7 +59,7 @@ export default function AuthScreen() {
             />
           </View>
           <Text style={styles.brandTitle}>Seyal</Text>
-          <Text style={styles.brandTagline}>Your Personal & Team Productivity OS</Text>
+          <Text style={styles.brandTagline}>Your Personal &amp; Team Productivity OS</Text>
         </View>
 
         {/* Card */}
@@ -87,8 +87,8 @@ export default function AuthScreen() {
               <Text style={styles.label}>Full Name</Text>
               <TextInput
                 style={styles.input}
-                placeholder="John Doe"
-                placeholderTextColor={colors.subtextLight}
+                placeholder="Aravindh Prabu"
+                placeholderTextColor={colors.textSubtle}
                 value={name}
                 onChangeText={setName}
                 autoCapitalize="words"
@@ -101,7 +101,7 @@ export default function AuthScreen() {
             <TextInput
               style={styles.input}
               placeholder="you@example.com"
-              placeholderTextColor={colors.subtextLight}
+              placeholderTextColor={colors.textSubtle}
               value={email}
               onChangeText={setEmail}
               keyboardType="email-address"
@@ -115,7 +115,7 @@ export default function AuthScreen() {
             <TextInput
               style={styles.input}
               placeholder="••••••••"
-              placeholderTextColor={colors.subtextLight}
+              placeholderTextColor={colors.textSubtle}
               value={password}
               onChangeText={setPassword}
               secureTextEntry
@@ -138,7 +138,7 @@ export default function AuthScreen() {
           </TouchableOpacity>
 
           <View style={styles.secureBadge}>
-            <Text style={styles.secureText}>🔒 End-to-end cloud sync with AWS & MongoDB Atlas</Text>
+            <Text style={styles.secureText}>🔒 End-to-end cloud sync with AWS &amp; MongoDB Atlas</Text>
           </View>
         </View>
       </ScrollView>
@@ -149,7 +149,7 @@ export default function AuthScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.bg,
   },
   scroll: {
     flexGrow: 1,
@@ -161,52 +161,46 @@ const styles = StyleSheet.create({
     marginBottom: 32,
   },
   logoCircle: {
-    width: 72,
-    height: 72,
-    borderRadius: 20,
-    backgroundColor: '#ffffff',
+    width: 76,
+    height: 76,
+    borderRadius: 24,
+    backgroundColor: colors.card,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 12,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   logoImg: {
-    width: 56,
-    height: 56,
+    width: 58,
+    height: 58,
   },
   brandTitle: {
-    fontSize: 28,
-    fontWeight: '800',
-    color: '#0f172a',
+    fontSize: 32,
+    fontWeight: '900',
+    color: colors.text,
     letterSpacing: -0.5,
   },
   brandTagline: {
     fontSize: 13,
-    color: '#64748b',
+    color: colors.textMuted,
     marginTop: 4,
   },
   card: {
-    backgroundColor: '#ffffff',
+    backgroundColor: colors.card,
     borderRadius: 24,
-    padding: 20,
+    padding: 22,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
+    borderColor: colors.border,
   },
   tabContainer: {
     flexDirection: 'row',
-    backgroundColor: '#f1f5f9',
+    backgroundColor: colors.surface,
     borderRadius: 14,
     padding: 4,
     marginBottom: 20,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
   tab: {
     flex: 1,
@@ -215,56 +209,51 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   tabActive: {
-    backgroundColor: '#ffffff',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 2,
+    backgroundColor: colors.primary,
   },
   tabText: {
     fontSize: 13,
-    fontWeight: '600',
-    color: '#64748b',
+    fontWeight: '700',
+    color: colors.textMuted,
   },
   tabTextActive: {
-    color: colors.primary,
-    fontWeight: '700',
+    color: '#ffffff',
+    fontWeight: '800',
   },
   inputGroup: {
     marginBottom: 16,
   },
   label: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#334155',
+    fontWeight: '700',
+    color: colors.textMuted,
     marginBottom: 6,
   },
   input: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: colors.border,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 14,
-    color: '#0f172a',
+    color: colors.text,
+    fontWeight: '600',
   },
   button: {
     backgroundColor: colors.primary,
     borderRadius: 14,
-    paddingVertical: 14,
+    paddingVertical: 15,
     alignItems: 'center',
     marginTop: 8,
-    elevation: 2,
   },
   buttonDisabled: {
     opacity: 0.7,
   },
   buttonText: {
     color: '#ffffff',
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: 15,
+    fontWeight: '800',
   },
   secureBadge: {
     marginTop: 18,
@@ -272,6 +261,7 @@ const styles = StyleSheet.create({
   },
   secureText: {
     fontSize: 11,
-    color: '#94a3b8',
+    color: colors.textSubtle,
+    fontWeight: '600',
   },
 });

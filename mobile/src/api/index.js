@@ -43,6 +43,15 @@ export const setStoredUser = async (user) => {
   } catch {}
 };
 
+/**
+ * Universal safe data unpacker for Seyal API responses ({ success: true, data: [...] })
+ */
+export const unpack = (res, fallback = []) => {
+  if (res?.data !== undefined) return res.data;
+  if (Array.isArray(res)) return res;
+  return fallback;
+};
+
 export async function request(endpoint, options = {}) {
   const token = await getStoredToken();
   const headers = {
@@ -67,11 +76,14 @@ export async function request(endpoint, options = {}) {
 }
 
 export const api = {
-  // Auth
+  // Auth & Identity
   register: (body) => request('/auth/register', { method: 'POST', body: JSON.stringify(body) }),
   login: (body) => request('/auth/login', { method: 'POST', body: JSON.stringify(body) }),
   getMe: () => request('/auth/me'),
   updateProfile: (body) => request('/auth/profile', { method: 'PUT', body: JSON.stringify(body) }),
+
+  // Dashboard Overview & Personal Analytics
+  getAnalytics: () => request('/analytics/overview'),
 
   // Todos & Smart Lists
   getTodos: () => request('/todos'),
@@ -82,7 +94,21 @@ export const api = {
   toggleTodoMyDay: (id) => request(`/todos/${id}/my-day`, { method: 'PATCH' }),
   deleteTodo: (id) => request(`/todos/${id}`, { method: 'DELETE' }),
 
-  // Notes
+  // Team Workspaces, Tasks & Kanban
+  getTeams: () => request('/teams'),
+  createTeam: (body) => request('/teams', { method: 'POST', body: JSON.stringify(body) }),
+  getTeam: (teamId) => request(`/teams/${teamId}`),
+  getTeamTasks: (teamId, params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/teams/${teamId}/tasks${query ? '?' + query : ''}`);
+  },
+  createTeamTask: (teamId, body) => request(`/teams/${teamId}/tasks`, { method: 'POST', body: JSON.stringify(body) }),
+  updateTeamTask: (teamId, taskId, body) => request(`/teams/${teamId}/tasks/${taskId}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteTeamTask: (teamId, taskId) => request(`/teams/${teamId}/tasks/${taskId}`, { method: 'DELETE' }),
+  getTeamAnalytics: (teamId) => request(`/teams/${teamId}/analytics`),
+  getMilestones: (teamId) => request(`/teams/${teamId}/milestones`),
+
+  // Notes & Docs
   getNotes: (params = {}) => {
     const query = new URLSearchParams(params).toString();
     return request(`/notes${query ? '?' + query : ''}`);
@@ -95,14 +121,29 @@ export const api = {
   // Habits
   getHabits: () => request('/habits'),
   createHabit: (body) => request('/habits', { method: 'POST', body: JSON.stringify(body) }),
+  updateHabit: (id, body) => request(`/habits/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  toggleHabitDate: (id, dateStr) => request(`/habits/${id}/toggle-date`, { method: 'PATCH', body: JSON.stringify({ date: dateStr }) }),
   checkinHabit: (id, dateStr) => request(`/habits/${id}/checkin`, { method: 'POST', body: JSON.stringify({ date: dateStr }) }),
   deleteHabit: (id) => request(`/habits/${id}`, { method: 'DELETE' }),
 
-  // Reminders
+  // Calendar & Events
+  getEvents: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/events${query ? '?' + query : ''}`);
+  },
+  createEvent: (body) => request('/events', { method: 'POST', body: JSON.stringify(body) }),
+  deleteEvent: (id) => request(`/events/${id}`, { method: 'DELETE' }),
+
+  // Reminders & Notifications
   getReminders: () => request('/reminders'),
   createReminder: (body) => request('/reminders', { method: 'POST', body: JSON.stringify(body) }),
   toggleReminder: (id) => request(`/reminders/${id}/toggle`, { method: 'PATCH' }),
   deleteReminder: (id) => request(`/reminders/${id}`, { method: 'DELETE' }),
+
+  getNotifications: () => request('/notifications'),
+  markNotificationAsRead: (id) => request(`/notifications/${id}/read`, { method: 'PUT' }),
+  markAllNotificationsAsRead: () => request('/notifications/read-all', { method: 'PUT' }),
+  deleteNotification: (id) => request(`/notifications/${id}`, { method: 'DELETE' }),
 
   // Alarms
   getAlarms: () => request('/alarms'),
@@ -110,10 +151,10 @@ export const api = {
   toggleAlarm: (id) => request(`/alarms/${id}/toggle`, { method: 'PATCH' }),
   deleteAlarm: (id) => request(`/alarms/${id}`, { method: 'DELETE' }),
 
-  // Focus Sessions
+  // Focus Deep Work Engine
   getFocusSessions: () => request('/focus'),
   logFocusSession: (body) => request('/focus', { method: 'POST', body: JSON.stringify(body) }),
 
-  // Teams & Organization
-  getTeams: () => request('/teams'),
+  // Global Search Snapshot
+  getSearchSnapshot: () => request('/search/snapshot'),
 };

@@ -67,7 +67,7 @@ jobs:
           repository: AravindhPrabu2005/Seyal-Releases
           tag_name: v2.0.0
           name: "Seyal Android App v2.0.0"
-          body: "Official Android APK release for Seyal — All-in-One Productivity Platform (Tasks, Notes, Habits, Focus, Alarms)."
+          body: "Official Android APK release for Seyal — Complete Native Productivity Suite with Live Dashboard, Tasks & Smart Lists, Team Workspaces & Kanban, Notes & Docs, Habits Tracker, Focus Deep Work Engine, Calendar Agenda, Alarms, Performance Analytics, and Notifications."
           draft: false
           prerelease: false
           make_latest: true
