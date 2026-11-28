@@ -8,6 +8,7 @@ import {
   Platform,
   Alert,
 } from 'react-native';
+import * as Haptics from 'expo-haptics';
 import {
   Timer,
   Play,
@@ -52,16 +53,19 @@ export default function FocusScreen({ navigation }) {
   }, [isRunning, timeLeft, activeMode]);
 
   const selectMode = (mode) => {
+    Haptics.selectionAsync().catch(() => {});
     setIsRunning(false);
     setActiveMode(mode.id);
     setTimeLeft(mode.duration);
   };
 
   const toggleTimer = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     setIsRunning(!isRunning);
   };
 
   const resetTimer = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     setIsRunning(false);
     const m = MODES.find((item) => item.id === activeMode);
     setTimeLeft(m ? m.duration : 25 * 60);

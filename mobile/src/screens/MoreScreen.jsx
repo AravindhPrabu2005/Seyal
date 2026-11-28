@@ -7,28 +7,48 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import {
-  Flame,
+  Bell,
+  FileText,
+  Users,
   Timer,
   Calendar,
   Clock,
   ChartBar,
-  Bell,
   User,
   ChevronRight,
   ShieldCheck,
-  Zap,
+  Flame,
+  Volume2,
 } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
+import { useNotification } from '../context/NotificationContext';
 
 const HUB_ITEMS = [
   {
-    id: 'Habits',
-    title: 'Daily Habit Routines',
-    subtitle: 'Track consistency, streaks & routines',
-    icon: Flame,
-    color: '#f59e0b',
-    bgColor: 'rgba(245, 158, 11, 0.15)',
+    id: 'Reminders',
+    title: 'Reminders & Alerts',
+    subtitle: 'Device alerts, scheduled times & quick snooze',
+    icon: Bell,
+    color: '#818cf8',
+    bgColor: 'rgba(99, 102, 241, 0.15)',
+  },
+  {
+    id: 'Docs',
+    title: 'Notes & Documents',
+    subtitle: 'Markdown notes, ideas & knowledge base',
+    icon: FileText,
+    color: '#06b6d4',
+    bgColor: 'rgba(6, 182, 212, 0.15)',
+  },
+  {
+    id: 'Teams',
+    title: 'Team Workspaces',
+    subtitle: 'Collaborative projects, tasks & milestones',
+    icon: Users,
+    color: '#a855f7',
+    bgColor: 'rgba(168, 85, 247, 0.15)',
   },
   {
     id: 'Focus',
@@ -48,11 +68,11 @@ const HUB_ITEMS = [
   },
   {
     id: 'Alarms',
-    title: 'Alarms & Reminders',
-    subtitle: 'Scheduled alarms and push reminders',
+    title: 'Alarms',
+    subtitle: 'Wake up alarms and routine triggers',
     icon: Clock,
-    color: '#8b5cf6',
-    bgColor: 'rgba(139, 92, 246, 0.15)',
+    color: '#f59e0b',
+    bgColor: 'rgba(245, 158, 11, 0.15)',
   },
   {
     id: 'Analytics',
@@ -82,10 +102,16 @@ const HUB_ITEMS = [
 
 export default function MoreScreen({ navigation }) {
   const { user } = useAuth();
+  const { triggerTestAlert, permissionGranted } = useNotification();
+
+  const handleNavigate = (routeId) => {
+    Haptics.selectionAsync().catch(() => {});
+    navigation.navigate(routeId);
+  };
 
   return (
     <View style={styles.container}>
-      {/* Header */}
+      {/* 1. Header */}
       <View style={styles.header}>
         <View>
           <Text style={styles.headerSub}>SEYAL PRODUCTIVITY SUITE</Text>
@@ -98,48 +124,58 @@ export default function MoreScreen({ navigation }) {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollBody}>
-        {/* User Card */}
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
+        {/* Device Alert Quick Test Pill */}
         <TouchableOpacity
-          style={styles.userCard}
-          onPress={() => navigation.navigate('Profile')}
+          style={styles.alertTestBanner}
+          onPress={() => triggerTestAlert()}
         >
-          <View style={styles.userAvatar}>
-            <Text style={styles.userAvatarText}>
-              {(user?.name || user?.email || 'U').charAt(0).toUpperCase()}
+          <View style={styles.alertTestIcon}>
+            <Volume2 size={18} color="#10b981" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.alertTestTitle}>Test Device Notifications</Text>
+            <Text style={styles.alertTestSub}>
+              {permissionGranted
+                ? 'Device alerts active. Tap to test vibration & tone.'
+                : 'Tap to configure notification permissions.'}
             </Text>
           </View>
-          <View style={styles.userInfo}>
-            <Text style={styles.userName}>{user?.name || 'Workspace User'}</Text>
-            <Text style={styles.userEmail}>{user?.email}</Text>
-          </View>
-          <ChevronRight size={18} color={colors.textSubtle} />
+          <ChevronRight size={16} color={colors.textMuted} />
         </TouchableOpacity>
 
-        {/* Modules List */}
-        <View style={styles.modulesSection}>
-          {HUB_ITEMS.map((item) => {
+        {/* Modules Grid / List */}
+        <View style={styles.itemsWrapper}>
+          {HUB_ITEMS.map((item, idx) => {
             const Icon = item.icon;
             return (
               <TouchableOpacity
                 key={item.id}
-                style={styles.moduleCard}
-                onPress={() => navigation.navigate(item.id)}
-                activeOpacity={0.7}
+                style={[
+                  styles.hubRow,
+                  idx !== HUB_ITEMS.length - 1 && styles.hubRowBorder,
+                ]}
+                onPress={() => handleNavigate(item.id)}
               >
-                <View style={[styles.moduleIconBox, { backgroundColor: item.bgColor }]}>
-                  <Icon size={22} color={item.color} />
+                <View style={[styles.iconWrap, { backgroundColor: item.bgColor }]}>
+                  <Icon size={20} color={item.color} />
                 </View>
 
-                <View style={styles.moduleText}>
-                  <Text style={styles.moduleTitle}>{item.title}</Text>
-                  <Text style={styles.moduleSub}>{item.subtitle}</Text>
+                <View style={styles.textWrap}>
+                  <Text style={styles.rowTitle}>{item.title}</Text>
+                  <Text style={styles.rowSubtitle}>{item.subtitle}</Text>
                 </View>
 
-                <ChevronRight size={18} color={colors.textSubtle} />
+                <ChevronRight size={16} color={colors.textSubtle} />
               </TouchableOpacity>
             );
           })}
+        </View>
+
+        {/* App Info Footer */}
+        <View style={styles.footer}>
+          <Text style={styles.footerVersion}>Seyal Mobile v1.0.0</Text>
+          <Text style={styles.footerSub}>Fully Synchronized with Seyal Cloud</Text>
         </View>
       </ScrollView>
     </View>
@@ -152,25 +188,22 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   header: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 12,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 54,
-    paddingBottom: 16,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    justifyContent: 'space-between',
   },
   headerSub: {
     fontSize: 10,
     fontWeight: '800',
-    color: colors.primaryLight,
+    color: '#818cf8',
     letterSpacing: 0.8,
   },
   headerTitle: {
-    fontSize: 22,
-    fontWeight: '900',
+    fontSize: 24,
+    fontWeight: '800',
     color: colors.text,
     letterSpacing: -0.5,
   },
@@ -179,89 +212,97 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     backgroundColor: 'rgba(16, 185, 129, 0.12)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.3)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
   },
   tierText: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '800',
     color: '#10b981',
   },
-  scrollBody: {
-    padding: 18,
-    paddingBottom: 40,
+  scroll: {
+    paddingHorizontal: 16,
+    paddingBottom: 32,
   },
-  userCard: {
+  alertTestBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 20,
-  },
-  userAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 16,
-    backgroundColor: colors.primary,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 14,
-  },
-  userAvatarText: {
-    color: '#fff',
-    fontSize: 18,
-    fontWeight: '900',
-  },
-  userInfo: {
-    flex: 1,
-  },
-  userName: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.text,
-    marginBottom: 2,
-  },
-  userEmail: {
-    fontSize: 12,
-    color: colors.textMuted,
-  },
-  modulesSection: {
     gap: 12,
-  },
-  moduleCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
+    padding: 14,
     borderRadius: 18,
-    padding: 16,
+    backgroundColor: '#18181b',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: 'rgba(16, 185, 129, 0.3)',
+    marginBottom: 14,
   },
-  moduleIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    justifyContent: 'center',
+  alertTestIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: 'rgba(16, 185, 129, 0.15)',
     alignItems: 'center',
-    marginRight: 14,
+    justifyContent: 'center',
   },
-  moduleText: {
-    flex: 1,
-  },
-  moduleTitle: {
-    fontSize: 15,
+  alertTestTitle: {
+    fontSize: 13,
     fontWeight: '700',
     color: colors.text,
-    marginBottom: 2,
   },
-  moduleSub: {
+  alertTestSub: {
     fontSize: 11,
+    color: colors.textMuted,
+    marginTop: 1,
+  },
+  itemsWrapper: {
+    backgroundColor: '#18181b',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#27272a',
+    overflow: 'hidden',
+  },
+  hubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    padding: 14,
+    gap: 14,
+  },
+  hubRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#222226',
+  },
+  iconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  textWrap: {
+    flex: 1,
+  },
+  rowTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  rowSubtitle: {
+    fontSize: 11,
+    color: colors.textMuted,
+    marginTop: 2,
+  },
+  footer: {
+    alignItems: 'center',
+    marginTop: 24,
+    gap: 4,
+  },
+  footerVersion: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: colors.textSubtle,
+  },
+  footerSub: {
+    fontSize: 10,
     color: colors.textSubtle,
   },
 });

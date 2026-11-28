@@ -8,22 +8,24 @@ import { StatusBar } from 'expo-status-bar';
 import {
   LayoutDashboard,
   SquareCheck,
-  Users,
-  FileText,
+  Flame,
+  Bell,
   LayoutGrid,
 } from 'lucide-react-native';
 
 import { AuthProvider, useAuth } from './src/context/AuthContext';
+import { NotificationProvider } from './src/context/NotificationContext';
 import { colors } from './src/theme/colors';
 
 // Screens
 import AuthScreen from './src/screens/AuthScreen';
 import DashboardScreen from './src/screens/DashboardScreen';
 import TodosScreen from './src/screens/TodosScreen';
-import TeamsScreen from './src/screens/TeamsScreen';
-import NotesScreen from './src/screens/NotesScreen';
-import MoreScreen from './src/screens/MoreScreen';
 import HabitsScreen from './src/screens/HabitsScreen';
+import RemindersScreen from './src/screens/RemindersScreen';
+import MoreScreen from './src/screens/MoreScreen';
+import NotesScreen from './src/screens/NotesScreen';
+import TeamsScreen from './src/screens/TeamsScreen';
 import FocusScreen from './src/screens/FocusScreen';
 import CalendarScreen from './src/screens/CalendarScreen';
 import AlarmsScreen from './src/screens/AlarmsScreen';
@@ -54,43 +56,44 @@ function MainTabs() {
         tabBarActiveTintColor: colors.primaryLight,
         tabBarInactiveTintColor: colors.textSubtle,
         tabBarStyle: {
-          backgroundColor: colors.surface,
+          backgroundColor: '#09090b',
           borderTopWidth: 1,
-          borderTopColor: colors.border,
-          height: 62,
-          paddingBottom: 8,
-          paddingTop: 8,
+          borderTopColor: '#27272a',
+          height: 60,
+          paddingBottom: 6,
+          paddingTop: 6,
         },
         tabBarLabelStyle: {
-          fontSize: 11,
+          fontSize: 10,
           fontWeight: '600',
+          marginTop: 1,
         },
-        tabBarIcon: ({ color, size, focused }) => {
-          const iconSize = 20;
-          if (route.name === 'Home') {
-            return <LayoutDashboard size={iconSize} color={color} strokeWidth={focused ? 2.4 : 1.8} />;
-          }
-          if (route.name === 'Tasks') {
-            return <SquareCheck size={iconSize} color={color} strokeWidth={focused ? 2.4 : 1.8} />;
-          }
-          if (route.name === 'Teams') {
-            return <Users size={iconSize} color={color} strokeWidth={focused ? 2.4 : 1.8} />;
-          }
-          if (route.name === 'Docs') {
-            return <FileText size={iconSize} color={color} strokeWidth={focused ? 2.4 : 1.8} />;
-          }
-          if (route.name === 'More') {
-            return <LayoutGrid size={iconSize} color={color} strokeWidth={focused ? 2.4 : 1.8} />;
-          }
-          return null;
+        tabBarIcon: ({ color, focused }) => {
+          const iconSize = 19;
+          let IconComponent = LayoutDashboard;
+          if (route.name === 'Home') IconComponent = LayoutDashboard;
+          else if (route.name === 'Tasks') IconComponent = SquareCheck;
+          else if (route.name === 'Habits') IconComponent = Flame;
+          else if (route.name === 'Reminders') IconComponent = Bell;
+          else if (route.name === 'Menu') IconComponent = LayoutGrid;
+
+          return (
+            <View style={[styles.tabIconWrap, focused && styles.tabIconWrapFocused]}>
+              <IconComponent
+                size={iconSize}
+                color={focused ? colors.primaryLight : color}
+                strokeWidth={focused ? 2.4 : 1.8}
+              />
+            </View>
+          );
         },
       })}
     >
       <Tab.Screen name="Home" component={DashboardScreen} />
       <Tab.Screen name="Tasks" component={TodosScreen} />
-      <Tab.Screen name="Teams" component={TeamsScreen} />
-      <Tab.Screen name="Docs" component={NotesScreen} />
-      <Tab.Screen name="More" component={MoreScreen} />
+      <Tab.Screen name="Habits" component={HabitsScreen} />
+      <Tab.Screen name="Reminders" component={RemindersScreen} />
+      <Tab.Screen name="Menu" component={MoreScreen} />
     </Tab.Navigator>
   );
 }
@@ -118,7 +121,11 @@ function AppNavigator() {
           }}
         >
           <Stack.Screen name="MainTabs" component={MainTabs} />
+          <Stack.Screen name="Reminders" component={RemindersScreen} />
           <Stack.Screen name="Habits" component={HabitsScreen} />
+          <Stack.Screen name="Tasks" component={TodosScreen} />
+          <Stack.Screen name="Docs" component={NotesScreen} />
+          <Stack.Screen name="Teams" component={TeamsScreen} />
           <Stack.Screen name="Focus" component={FocusScreen} />
           <Stack.Screen name="Calendar" component={CalendarScreen} />
           <Stack.Screen name="Alarms" component={AlarmsScreen} />
@@ -137,7 +144,9 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <AppNavigator />
+        <NotificationProvider>
+          <AppNavigator />
+        </NotificationProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );
@@ -149,5 +158,15 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  tabIconWrap: {
+    width: 44,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabIconWrapFocused: {
+    backgroundColor: 'rgba(99, 102, 241, 0.18)',
   },
 });

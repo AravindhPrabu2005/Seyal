@@ -27,13 +27,20 @@ import {
   Timer,
   FileText,
   Zap,
+  Volume2,
+  Check,
+  X,
 } from 'lucide-react-native';
+import * as Haptics from 'expo-haptics';
 import { api, unpack } from '../api';
 import { useAuth } from '../context/AuthContext';
 import { colors } from '../theme/colors';
+import { useNotification } from '../context/NotificationContext';
 
 export default function DashboardScreen({ navigation }) {
   const { user } = useAuth();
+  const { triggerTestAlert, permissionGranted, requestPermissions } = useNotification();
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -84,6 +91,7 @@ export default function DashboardScreen({ navigation }) {
   };
 
   const handleToggleTodo = async (todo) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const updated = todos.map((t) =>
       t._id === todo._id ? { ...t, completed: !t.completed } : t
     );
@@ -96,6 +104,7 @@ export default function DashboardScreen({ navigation }) {
   };
 
   const handleToggleHabit = async (habit) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     const todayStr = new Date().toISOString().slice(0, 10);
     const completedDates = habit.completedDates || [];
     const isDone = completedDates.includes(todayStr);
@@ -104,28 +113,37 @@ export default function DashboardScreen({ navigation }) {
       ? completedDates.filter((d) => d !== todayStr)
       : [...completedDates, todayStr];
 
-    setHabits(habits.map((h) => (h._id === habit._id ? { ...h, completedDates: nextDates } : h)));
+    const currentStreak = habit.streak || 0;
+    const nextStreak = isDone ? Math.max(0, currentStreak - 1) : currentStreak + 1;
+
+    setHabits(
+      habits.map((h) =>
+        h._id === habit._id ? { ...h, completedDates: nextDates, streak: nextStreak } : h
+      )
+    );
 
     try {
       await api.toggleHabitDate(habit._id, todayStr);
     } catch {
-      setHabits(habits);
+      loadDashboardData();
     }
   };
 
   const handleCreateQuickTask = async () => {
     if (!taskTitle.trim()) return;
     setCreatingTask(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
     try {
       const res = await api.createTodo({
         title: taskTitle.trim(),
         priority: taskPriority,
         myDay: true,
       });
-      const created = res?.data || res;
+      const created = unpack(res, res);
       setTodos([created, ...todos]);
       setTaskTitle('');
       setQuickTaskModal(false);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (e) {
       Alert.alert('Error', e.message || 'Failed to create task');
     } finally {
@@ -133,13 +151,21 @@ export default function DashboardScreen({ navigation }) {
     }
   };
 
-  const pendingTodos = todos.filter((t) => !t.completed).slice(0, 5);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+
+  // Find next upcoming reminder
+  const upcomingReminders = reminders
+    .filter((r) => !r.isCompleted && new Date(r.datetime) >= now)
+    .sort((a, b) => new Date(a.datetime) - new Date(b.datetime));
+  const nextReminder = upcomingReminders[0];
+
+  const pendingTodos = todos.filter((t) => !t.completed).slice(0, 4);
   const completedTodayCount = todos.filter((t) => t.completed).length;
   const score = analytics?.score || 85;
-  const todayStr = new Date().toISOString().slice(0, 10);
 
   const formattedDate = new Date().toLocaleDateString('en-US', {
-    weekday: 'short',
+    weekday: 'long',
     month: 'short',
     day: 'numeric',
   });
@@ -147,299 +173,305 @@ export default function DashboardScreen({ navigation }) {
   if (loading && !refreshing) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={colors.primary} />
+        <ActivityIndicator size="large" color={colors.primaryLight} />
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.dateText}>{formattedDate.toUpperCase()}</Text>
-          <Text style={styles.welcomeText}>
-            Hello, {user?.name?.split(' ')[0] || 'User'} 👋
-          </Text>
-        </View>
-
-        <View style={styles.headerRight}>
-          <TouchableOpacity
-            style={styles.notifBtn}
-            onPress={() => navigation.navigate('Notifications')}
-          >
-            <Bell size={20} color={colors.text} />
-            {unreadNotifs > 0 && (
-              <View style={styles.notifBadge}>
-                <Text style={styles.notifBadgeText}>
-                  {unreadNotifs > 9 ? '9+' : unreadNotifs}
-                </Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-      </View>
-
       <ScrollView
-        contentContainerStyle={styles.scrollBody}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.primaryLight}
+          />
         }
       >
-        {/* Productivity Score Hero Card */}
-        <View style={styles.heroCard}>
-          <View style={styles.heroTop}>
-            <View style={styles.scorePill}>
-              <Award size={16} color="#fbbf24" />
-              <Text style={styles.scorePillText}>Productivity Velocity</Text>
-            </View>
-            <Text style={styles.streakText}>🔥 Active</Text>
-          </View>
-
-          <View style={styles.scoreRow}>
-            <Text style={styles.scoreNumber}>{score}</Text>
-            <Text style={styles.scoreDenominator}>/ 100</Text>
-          </View>
-
-          <View style={styles.heroFooter}>
-            <Text style={styles.heroStats}>
-              {pendingTodos.length} in flight • {completedTodayCount} tasks delivered
+        {/* 1. TOP HEADER & GREETING */}
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.dateLabel}>{formattedDate.toUpperCase()}</Text>
+            <Text style={styles.welcomeTitle}>
+              Hello, {user?.name ? user.name.split(' ')[0] : 'Leader'} 👋
             </Text>
+          </View>
+
+          <View style={styles.headerIcons}>
             <TouchableOpacity
-              style={styles.analyticsLink}
-              onPress={() => navigation.navigate('Analytics')}
+              style={styles.notifBtn}
+              onPress={() => navigation.navigate('Notifications')}
             >
-              <Text style={styles.analyticsLinkText}>Telemetry</Text>
-              <ArrowRight size={14} color={colors.primaryLight} />
+              <Bell size={20} color={colors.text} />
+              {unreadNotifs > 0 && <View style={styles.notifBadge} />}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.avatarBtn}
+              onPress={() => navigation.navigate('Profile')}
+            >
+              <Text style={styles.avatarText}>
+                {user?.name ? user.name.charAt(0).toUpperCase() : 'S'}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* Quick Actions Row */}
-        <View style={styles.quickActionsRow}>
+        {/* 2. QUICK ACTION PILLS (PWA PARITY) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.quickActionsScroll}
+        >
           <TouchableOpacity
-            style={styles.quickActionBtn}
+            style={[styles.quickPill, styles.quickPillPrimary]}
             onPress={() => setQuickTaskModal(true)}
           >
-            <View style={[styles.actionIconBox, { backgroundColor: 'rgba(99, 102, 241, 0.2)' }]}>
-              <Plus size={18} color="#818cf8" />
-            </View>
-            <Text style={styles.actionLabel}>New Task</Text>
+            <Plus size={15} color="#ffffff" strokeWidth={2.4} />
+            <Text style={styles.quickPillPrimaryText}>+ Task</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.quickActionBtn}
-            onPress={() => navigation.navigate('Docs')}
+            style={styles.quickPill}
+            onPress={() => navigation.navigate('Reminders')}
           >
-            <View style={[styles.actionIconBox, { backgroundColor: 'rgba(168, 85, 247, 0.2)' }]}>
-              <FileText size={18} color="#c084fc" />
-            </View>
-            <Text style={styles.actionLabel}>Add Note</Text>
+            <Bell size={14} color="#818cf8" />
+            <Text style={styles.quickPillText}>Reminders</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.quickActionBtn}
+            style={styles.quickPill}
+            onPress={() => navigation.navigate('Habits')}
+          >
+            <Flame size={14} color="#f59e0b" />
+            <Text style={styles.quickPillText}>Habits</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.quickPill}
             onPress={() => navigation.navigate('Focus')}
           >
-            <View style={[styles.actionIconBox, { backgroundColor: 'rgba(16, 185, 129, 0.2)' }]}>
-              <Timer size={18} color="#34d399" />
-            </View>
-            <Text style={styles.actionLabel}>Deep Work</Text>
+            <Timer size={14} color="#10b981" />
+            <Text style={styles.quickPillText}>Deep Work</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.quickActionBtn}
-            onPress={() => navigation.navigate('Calendar')}
+            style={[styles.quickPill, { borderColor: 'rgba(16, 185, 129, 0.4)' }]}
+            onPress={() => triggerTestAlert()}
           >
-            <View style={[styles.actionIconBox, { backgroundColor: 'rgba(245, 158, 11, 0.2)' }]}>
-              <CalendarIcon size={18} color="#fbbf24" />
-            </View>
-            <Text style={styles.actionLabel}>Calendar</Text>
+            <Volume2 size={14} color="#10b981" />
+            <Text style={[styles.quickPillText, { color: '#10b981' }]}>Test Alert</Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
 
-        {/* Habits Today Check-in Row */}
-        <View style={styles.sectionHeader}>
-          <View style={styles.sectionTitleRow}>
-            <Flame size={18} color="#f59e0b" />
-            <Text style={styles.sectionTitle}>Habits Today</Text>
-          </View>
-          <TouchableOpacity onPress={() => navigation.navigate('Habits')}>
-            <Text style={styles.sectionLink}>View all</Text>
-          </TouchableOpacity>
-        </View>
-
-        {habits.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyText}>No habits created yet. Tap to start a daily routine!</Text>
-          </View>
-        ) : (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.habitsScroll}>
-            {habits.map((habit) => {
-              const isDone = (habit.completedDates || []).includes(todayStr);
-              return (
-                <TouchableOpacity
-                  key={habit._id}
-                  style={[styles.habitPill, isDone && styles.habitPillDone]}
-                  onPress={() => handleToggleHabit(habit)}
-                >
-                  <View style={[styles.habitCheck, isDone && styles.habitCheckDone]}>
-                    {isDone ? (
-                      <CircleCheck size={16} color="#10b981" />
-                    ) : (
-                      <Circle size={16} color={colors.textSubtle} />
-                    )}
-                  </View>
-                  <Text style={[styles.habitText, isDone && styles.habitTextDone]} numberOfLines={1}>
-                    {habit.name}
-                  </Text>
-                  <Text style={styles.habitStreak}>🔥 {habit.streak || 0}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        )}
-
-        {/* Actionable Tasks List */}
-        <View style={styles.sectionHeader}>
-          <View style={styles.sectionTitleRow}>
-            <SquareCheck size={18} color={colors.primaryLight} />
-            <Text style={styles.sectionTitle}>Actionable Tasks</Text>
-          </View>
-          <TouchableOpacity onPress={() => navigation.navigate('Tasks')}>
-            <Text style={styles.sectionLink}>View all ({todos.length})</Text>
-          </TouchableOpacity>
-        </View>
-
-        {pendingTodos.length === 0 ? (
-          <View style={styles.emptyCard}>
-            <CircleCheck size={24} color="#10b981" style={{ marginBottom: 6 }} />
-            <Text style={styles.emptyText}>All caught up! No pending tasks right now.</Text>
-          </View>
-        ) : (
-          <View style={styles.tasksList}>
-            {pendingTodos.map((todo) => (
-              <TouchableOpacity
-                key={todo._id}
-                style={styles.taskCard}
-                onPress={() => handleToggleTodo(todo)}
-              >
-                <TouchableOpacity
-                  style={styles.taskCheckbox}
-                  onPress={() => handleToggleTodo(todo)}
-                >
-                  <Circle size={18} color={colors.textSubtle} />
-                </TouchableOpacity>
-                <View style={styles.taskContent}>
-                  <Text style={styles.taskTitle} numberOfLines={1}>
-                    {todo.title}
-                  </Text>
-                  <View style={styles.taskMeta}>
-                    {todo.priority === 'urgent' && (
-                      <Text style={[styles.priorityPill, { color: '#f43f5e' }]}>● Urgent</Text>
-                    )}
-                    {todo.priority === 'high' && (
-                      <Text style={[styles.priorityPill, { color: '#fbbf24' }]}>● High</Text>
-                    )}
-                    {todo.dueDate && (
-                      <Text style={styles.dueDateText}>
-                        📅 {new Date(todo.dueDate).toLocaleDateString([], { month: 'short', day: 'numeric' })}
-                      </Text>
-                    )}
-                  </View>
-                </View>
-              </TouchableOpacity>
-            ))}
-          </View>
-        )}
-
-        {/* Reminders / Alarms Overview */}
-        {reminders.length > 0 && (
-          <>
-            <View style={styles.sectionHeader}>
-              <View style={styles.sectionTitleRow}>
-                <Clock size={18} color="#0ea5e9" />
-                <Text style={styles.sectionTitle}>Active Reminders</Text>
+        {/* 3. PRODUCTIVITY VELOCITY OVERVIEW CARD */}
+        <View style={styles.velocityCard}>
+          <View style={styles.velocityHeader}>
+            <View>
+              <Text style={styles.velocitySub}>TODAY'S PRODUCTIVITY SCORE</Text>
+              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 6 }}>
+                <Text style={styles.velocityScore}>{score}%</Text>
+                <Text style={styles.velocityGrade}>Optimal Flow</Text>
               </View>
-              <TouchableOpacity onPress={() => navigation.navigate('Alarms')}>
-                <Text style={styles.sectionLink}>View all</Text>
-              </TouchableOpacity>
             </View>
 
-            <View style={styles.remindersBox}>
-              {reminders.slice(0, 3).map((r) => (
-                <View key={r._id} style={styles.reminderRow}>
-                  <Text style={styles.reminderTitle} numberOfLines={1}>
-                    {r.title}
-                  </Text>
-                  <Text style={styles.reminderTime}>
-                    {r.time ? r.time : 'Scheduled'}
-                  </Text>
-                </View>
-              ))}
+            <View style={styles.velocityIconBox}>
+              <Zap size={22} color="#f59e0b" fill="#f59e0b" />
             </View>
-          </>
-        )}
+          </View>
+
+          <View style={styles.velocityMetricsRow}>
+            <View style={styles.metricItem}>
+              <Text style={styles.metricVal}>{completedTodayCount}</Text>
+              <Text style={styles.metricLbl}>Tasks Done</Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.metricItem}>
+              <Text style={[styles.metricVal, { color: '#f59e0b' }]}>
+                {habits.filter((h) => (h.completedDates || []).includes(todayStr)).length}
+              </Text>
+              <Text style={styles.metricLbl}>Habits Logged</Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.metricItem}>
+              <Text style={[styles.metricVal, { color: '#818cf8' }]}>
+                {upcomingReminders.length}
+              </Text>
+              <Text style={styles.metricLbl}>Due Alerts</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* 4. NEXT UPCOMING REMINDER (IF ANY) */}
+        {nextReminder ? (
+          <TouchableOpacity
+            style={styles.nextReminderCard}
+            onPress={() => navigation.navigate('Reminders')}
+          >
+            <View style={styles.nextReminderIcon}>
+              <Clock size={18} color="#818cf8" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={styles.nextReminderSub}>NEXT DEVICE ALERT</Text>
+                <View style={styles.livePulse} />
+              </View>
+              <Text style={styles.nextReminderTitle} numberOfLines={1}>
+                {nextReminder.title}
+              </Text>
+              <Text style={styles.nextReminderTime}>
+                Scheduled for {new Date(nextReminder.datetime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+              </Text>
+            </View>
+            <ArrowRight size={16} color={colors.textMuted} />
+          </TouchableOpacity>
+        ) : null}
+
+        {/* 5. TODAY'S HABITS CHECK-IN STRIP */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Flame size={17} color="#f59e0b" fill="#f59e0b" />
+              <Text style={styles.sectionTitle}>Daily Habit Routines</Text>
+            </View>
+            <TouchableOpacity onPress={() => navigation.navigate('Habits')}>
+              <Text style={styles.sectionLink}>View All ({habits.length})</Text>
+            </TouchableOpacity>
+          </View>
+
+          {habits.length === 0 ? (
+            <View style={styles.cardEmpty}>
+              <Text style={styles.cardEmptyText}>No habit routines configured yet.</Text>
+            </View>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.habitsStrip}>
+              {habits.map((h) => {
+                const isDone = (h.completedDates || []).includes(todayStr);
+                const habitColor = h.color || '#10b981';
+                return (
+                  <TouchableOpacity
+                    key={h._id}
+                    style={[
+                      styles.habitCard,
+                      isDone && { borderColor: habitColor, backgroundColor: `${habitColor}12` },
+                    ]}
+                    onPress={() => handleToggleHabit(h)}
+                  >
+                    <View style={styles.habitTop}>
+                      <View style={[styles.flamePill, { backgroundColor: 'rgba(245, 158, 11, 0.15)' }]}>
+                        <Flame size={12} color="#f59e0b" fill="#f59e0b" />
+                        <Text style={styles.flameText}>{h.streak || 0}</Text>
+                      </View>
+
+                      <View
+                        style={[
+                          styles.habitCheckbox,
+                          isDone && { backgroundColor: habitColor, borderColor: habitColor },
+                        ]}
+                      >
+                        {isDone ? <Check size={14} color="#ffffff" strokeWidth={3} /> : null}
+                      </View>
+                    </View>
+
+                    <Text style={[styles.habitTitle, isDone && { color: habitColor }]} numberOfLines={2}>
+                      {h.name}
+                    </Text>
+                    <Text style={styles.habitCat}>{h.category || 'Focus'}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          )}
+        </View>
+
+        {/* 6. TO-DO TASKS OVERVIEW */}
+        <View style={styles.section}>
+          <View style={styles.sectionHeader}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <SquareCheck size={17} color={colors.primaryLight} />
+              <Text style={styles.sectionTitle}>Focus Tasks</Text>
+            </View>
+            <TouchableOpacity onPress={() => navigation.navigate('Tasks')}>
+              <Text style={styles.sectionLink}>View All ({todos.length})</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.taskListCard}>
+            {pendingTodos.length === 0 ? (
+              <View style={styles.cardEmpty}>
+                <Text style={styles.cardEmptyText}>No pending tasks. You are all caught up!</Text>
+              </View>
+            ) : (
+              pendingTodos.map((todo, idx) => (
+                <View
+                  key={todo._id}
+                  style={[
+                    styles.taskRow,
+                    idx !== pendingTodos.length - 1 && styles.taskRowBorder,
+                  ]}
+                >
+                  <TouchableOpacity
+                    style={styles.taskCheckBtn}
+                    onPress={() => handleToggleTodo(todo)}
+                  >
+                    <Circle size={20} color={colors.textSubtle} strokeWidth={1.8} />
+                  </TouchableOpacity>
+
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.taskRowTitle} numberOfLines={1}>
+                      {todo.title}
+                    </Text>
+                    {todo.isMyDay && (
+                      <Text style={styles.myDayRowTag}>☀️ My Day</Text>
+                    )}
+                  </View>
+                </View>
+              ))
+            )}
+          </View>
+        </View>
       </ScrollView>
 
       {/* QUICK TASK MODAL */}
-      <Modal visible={quickTaskModal} animationType="slide" transparent>
+      <Modal
+        visible={quickTaskModal}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setQuickTaskModal(false)}
+      >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Create New Task</Text>
+          <View style={styles.modalContainer}>
+            <View style={styles.modalHandle} />
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Quick Task</Text>
+              <TouchableOpacity onPress={() => setQuickTaskModal(false)}>
+                <X size={20} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
 
             <TextInput
               style={styles.modalInput}
-              placeholder="What do you need to achieve?"
+              placeholder="What do you want to accomplish?"
               placeholderTextColor={colors.textSubtle}
               value={taskTitle}
               onChangeText={setTaskTitle}
               autoFocus
             />
 
-            <Text style={styles.modalLabel}>Priority Severity</Text>
-            <View style={styles.priorityRow}>
-              {['low', 'medium', 'high', 'urgent'].map((p) => (
-                <TouchableOpacity
-                  key={p}
-                  style={[
-                    styles.priorityBtn,
-                    taskPriority === p && styles.priorityBtnActive,
-                  ]}
-                  onPress={() => setTaskPriority(p)}
-                >
-                  <Text
-                    style={[
-                      styles.priorityBtnText,
-                      taskPriority === p && styles.priorityBtnTextActive,
-                    ]}
-                  >
-                    {p.toUpperCase()}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={styles.cancelBtn}
-                onPress={() => setQuickTaskModal(false)}
-              >
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.saveBtn, creatingTask && { opacity: 0.6 }]}
-                onPress={handleCreateQuickTask}
-                disabled={creatingTask}
-              >
-                {creatingTask ? (
-                  <ActivityIndicator size="small" color="#fff" />
-                ) : (
-                  <Text style={styles.saveBtnText}>Add Task</Text>
-                )}
-              </TouchableOpacity>
-            </View>
+            <TouchableOpacity
+              style={[styles.modalSubmitBtn, creatingTask && { opacity: 0.7 }]}
+              disabled={creatingTask}
+              onPress={handleCreateQuickTask}
+            >
+              {creatingTask ? (
+                <ActivityIndicator color="#ffffff" size="small" />
+              ) : (
+                <Text style={styles.modalSubmitText}>Add to Today's Tasks</Text>
+              )}
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
@@ -452,405 +484,377 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.bg,
   },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: colors.bg,
+  scrollContent: {
+    paddingBottom: 32,
   },
   header: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    paddingBottom: 12,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 54,
-    paddingBottom: 16,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    justifyContent: 'space-between',
   },
-  dateText: {
-    fontSize: 11,
+  dateLabel: {
+    fontSize: 10,
     fontWeight: '800',
-    color: colors.primaryLight,
+    color: '#818cf8',
     letterSpacing: 0.8,
   },
-  welcomeText: {
+  welcomeTitle: {
     fontSize: 22,
-    fontWeight: '900',
+    fontWeight: '800',
     color: colors.text,
     letterSpacing: -0.5,
   },
-  headerRight: {
+  headerIcons: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
   },
   notifBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    backgroundColor: colors.card,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#18181b',
     borderWidth: 1,
-    borderColor: colors.border,
-    justifyContent: 'center',
+    borderColor: '#27272a',
     alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
   },
   notifBadge: {
     position: 'absolute',
-    top: -4,
-    right: -4,
+    top: 7,
+    right: 7,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
     backgroundColor: '#ef4444',
-    borderRadius: 9,
-    minWidth: 18,
-    height: 18,
+  },
+  avatarBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
     justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: 4,
   },
-  notifBadgeText: {
-    color: '#fff',
-    fontSize: 9,
-    fontWeight: '900',
-  },
-  scrollBody: {
-    padding: 18,
-    paddingBottom: 36,
-  },
-  heroCard: {
-    backgroundColor: colors.card,
-    borderRadius: 24,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 20,
-  },
-  heroTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-  },
-  scorePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(251, 191, 36, 0.12)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 10,
-  },
-  scorePillText: {
-    color: '#fbbf24',
-    fontSize: 11,
+  avatarText: {
+    color: '#ffffff',
     fontWeight: '800',
-    textTransform: 'uppercase',
+    fontSize: 15,
   },
-  streakText: {
-    color: '#f59e0b',
+  quickActionsScroll: {
+    paddingHorizontal: 16,
+    gap: 8,
+    marginBottom: 14,
+  },
+  quickPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#18181b',
+    borderWidth: 1,
+    borderColor: '#27272a',
+  },
+  quickPillPrimary: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  quickPillPrimaryText: {
+    color: '#ffffff',
     fontSize: 12,
     fontWeight: '700',
   },
-  scoreRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 6,
-    marginBottom: 12,
-  },
-  scoreNumber: {
-    fontSize: 44,
-    fontWeight: '900',
+  quickPillText: {
     color: colors.text,
-    letterSpacing: -1,
-  },
-  scoreDenominator: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textSubtle,
-  },
-  heroFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    paddingTop: 12,
-  },
-  heroStats: {
     fontSize: 12,
     fontWeight: '600',
-    color: colors.textMuted,
   },
-  analyticsLink: {
+  velocityCard: {
+    marginHorizontal: 16,
+    marginBottom: 14,
+    backgroundColor: '#18181b',
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#27272a',
+    padding: 16,
+  },
+  velocityHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    justifyContent: 'space-between',
   },
-  analyticsLinkText: {
+  velocitySub: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: colors.textMuted,
+    letterSpacing: 0.6,
+  },
+  velocityScore: {
+    fontSize: 28,
+    fontWeight: '900',
+    color: colors.text,
+  },
+  velocityGrade: {
     fontSize: 12,
     fontWeight: '700',
-    color: colors.primaryLight,
+    color: '#10b981',
   },
-  quickActionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 24,
-  },
-  quickActionBtn: {
+  velocityIconBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: 'rgba(245, 158, 11, 0.12)',
     alignItems: 'center',
-    width: '23%',
-  },
-  actionIconBox: {
-    width: 52,
-    height: 52,
-    borderRadius: 18,
     justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 6,
-    borderWidth: 1,
-    borderColor: colors.border,
   },
-  actionLabel: {
-    fontSize: 11,
-    fontWeight: '700',
+  velocityMetricsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    marginTop: 14,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#222226',
+  },
+  metricItem: {
+    alignItems: 'center',
+  },
+  metricVal: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: colors.text,
+  },
+  metricLbl: {
+    fontSize: 10,
+    fontWeight: '600',
     color: colors.textMuted,
-    textAlign: 'center',
+    marginTop: 2,
+  },
+  metricDivider: {
+    width: 1,
+    height: 20,
+    backgroundColor: '#27272a',
+  },
+  nextReminderCard: {
+    marginHorizontal: 16,
+    marginBottom: 14,
+    padding: 14,
+    borderRadius: 18,
+    backgroundColor: '#18181b',
+    borderWidth: 1,
+    borderColor: 'rgba(99, 102, 241, 0.3)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  nextReminderIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: 'rgba(99, 102, 241, 0.15)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  nextReminderSub: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#818cf8',
+    letterSpacing: 0.6,
+  },
+  livePulse: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10b981',
+  },
+  nextReminderTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: colors.text,
+    marginTop: 1,
+  },
+  nextReminderTime: {
+    fontSize: 11,
+    color: colors.textMuted,
+    marginTop: 1,
+  },
+  section: {
+    marginTop: 4,
+    marginBottom: 16,
+    paddingHorizontal: 16,
   },
   sectionHeader: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
-    marginTop: 6,
-  },
-  sectionTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    marginBottom: 10,
   },
   sectionTitle: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: 15,
+    fontWeight: '700',
     color: colors.text,
   },
   sectionLink: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
     color: colors.primaryLight,
   },
-  habitsScroll: {
-    marginBottom: 22,
+  habitsStrip: {
+    gap: 10,
   },
-  habitPill: {
+  habitCard: {
+    width: 130,
+    backgroundColor: '#18181b',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#27272a',
+    padding: 12,
+    justifyContent: 'space-between',
+  },
+  habitTop: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 16,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    marginRight: 10,
-    gap: 8,
+    justifyContent: 'space-between',
+    marginBottom: 10,
   },
-  habitPillDone: {
-    borderColor: 'rgba(16, 185, 129, 0.4)',
-    backgroundColor: 'rgba(16, 185, 129, 0.08)',
-  },
-  habitCheck: {
-    justifyContent: 'center',
+  flamePill: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 2,
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 6,
   },
-  habitCheckDone: {},
-  habitText: {
-    fontSize: 13,
+  flameText: {
+    fontSize: 10,
     fontWeight: '700',
-    color: colors.text,
-    maxWidth: 140,
-  },
-  habitTextDone: {
-    color: colors.textMuted,
-    textDecorationLine: 'line-through',
-  },
-  habitStreak: {
-    fontSize: 11,
-    fontWeight: '800',
     color: '#f59e0b',
   },
-  tasksList: {
-    gap: 10,
-    marginBottom: 22,
-  },
-  taskCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.card,
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    gap: 12,
-  },
-  taskCheckbox: {
-    padding: 2,
-  },
-  taskContent: {
-    flex: 1,
-  },
-  taskTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: 4,
-  },
-  taskMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  priorityPill: {
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  dueDateText: {
-    fontSize: 11,
-    color: colors.textSubtle,
-    fontWeight: '600',
-  },
-  emptyCard: {
-    backgroundColor: colors.card,
-    borderRadius: 18,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: colors.border,
+  habitCheckbox: {
+    width: 22,
+    height: 22,
+    borderRadius: 7,
+    borderWidth: 1.5,
+    borderColor: '#3f3f46',
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 20,
   },
-  emptyText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textSubtle,
-    textAlign: 'center',
-  },
-  remindersBox: {
-    backgroundColor: colors.card,
-    borderRadius: 18,
-    padding: 14,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 20,
-    gap: 8,
-  },
-  reminderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 4,
-  },
-  reminderTitle: {
+  habitTitle: {
     fontSize: 13,
     fontWeight: '700',
     color: colors.text,
-    flex: 1,
-    marginRight: 10,
+    lineHeight: 17,
   },
-  reminderTime: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#0ea5e9',
+  habitCat: {
+    fontSize: 10,
+    color: colors.textSubtle,
+    marginTop: 4,
+  },
+  taskListCard: {
+    backgroundColor: '#18181b',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#27272a',
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+  },
+  taskRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 11,
+  },
+  taskRowBorder: {
+    borderBottomWidth: 1,
+    borderBottomColor: '#222226',
+  },
+  taskCheckBtn: {
+    padding: 2,
+  },
+  taskRowTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: colors.text,
+  },
+  myDayRowTag: {
+    fontSize: 10,
+    color: '#f59e0b',
+    fontWeight: '600',
+    marginTop: 2,
+  },
+  cardEmpty: {
+    padding: 18,
+    alignItems: 'center',
+    backgroundColor: '#18181b',
+    borderRadius: 16,
+  },
+  cardEmptyText: {
+    fontSize: 12,
+    color: colors.textSubtle,
+  },
+  center: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.7)',
     justifyContent: 'flex-end',
   },
-  modalSheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: colors.border,
+  modalContainer: {
+    backgroundColor: '#121215',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    borderTopWidth: 1,
+    borderColor: '#27272a',
+  },
+  modalHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: '#3f3f46',
+    alignSelf: 'center',
+    marginBottom: 14,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
   },
   modalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontSize: 16,
+    fontWeight: '700',
     color: colors.text,
-    marginBottom: 16,
   },
   modalInput: {
-    backgroundColor: colors.card,
+    backgroundColor: '#18181b',
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: '#27272a',
     borderRadius: 14,
-    padding: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     fontSize: 14,
     color: colors.text,
-    fontWeight: '600',
-    marginBottom: 16,
+    marginBottom: 14,
   },
-  modalLabel: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: colors.textMuted,
-    marginBottom: 8,
-    textTransform: 'uppercase',
-  },
-  priorityRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 20,
-  },
-  priorityBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-    alignItems: 'center',
-  },
-  priorityBtnActive: {
+  modalSubmitBtn: {
     backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  priorityBtnText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: colors.textMuted,
-  },
-  priorityBtnTextActive: {
-    color: '#ffffff',
-  },
-  modalActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  cancelBtn: {
-    flex: 1,
-    paddingVertical: 14,
     borderRadius: 14,
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
+    paddingVertical: 12,
     alignItems: 'center',
   },
-  cancelBtnText: {
+  modalSubmitText: {
+    color: '#ffffff',
     fontSize: 14,
     fontWeight: '700',
-    color: colors.textMuted,
-  },
-  saveBtn: {
-    flex: 2,
-    paddingVertical: 14,
-    borderRadius: 14,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-  },
-  saveBtnText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#ffffff',
   },
 });

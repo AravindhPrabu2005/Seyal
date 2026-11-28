@@ -137,6 +137,7 @@ export const api = {
   // Reminders & Notifications
   getReminders: () => request('/reminders'),
   createReminder: (body) => request('/reminders', { method: 'POST', body: JSON.stringify(body) }),
+  updateReminder: (id, body) => request(`/reminders/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   toggleReminder: (id) => request(`/reminders/${id}/toggle`, { method: 'PATCH' }),
   deleteReminder: (id) => request(`/reminders/${id}`, { method: 'DELETE' }),
 
