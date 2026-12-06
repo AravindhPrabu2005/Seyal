@@ -140,7 +140,7 @@ export function SidebarDrawer() {
               activeOpacity={0.7}
             >
               <Image
-                source={require('../../assets/icon.png')}
+                source={require('../../assets/logo.png')}
                 style={styles.logoImg}
                 resizeMode="contain"
               />
