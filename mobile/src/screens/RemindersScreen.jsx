@@ -12,6 +12,7 @@ import {
   Alert,
   ScrollView,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Bell,
   Plus,
@@ -21,28 +22,30 @@ import {
   Trash2,
   X,
   Volume2,
-  Calendar,
   AlertTriangle,
   RotateCcw,
-  Tag,
   Check,
+  ShieldAlert,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { api, unpack } from '../api';
-import { colors } from '../theme/colors';
+import { useTheme } from '../context/ThemeContext';
 import { useNotification } from '../context/NotificationContext';
+import { Topbar } from '../components/Topbar';
+import { parseLocalDatetime } from '../services/notificationService';
 
 const CATEGORIES = ['General', 'Work', 'Personal', 'Health', 'Finance', 'Urgent'];
 const PRIORITIES = [
-  { id: 'low', label: 'Low', color: '#94a3b8' },
+  { id: 'low', label: 'Low', color: '#64748b' },
   { id: 'medium', label: 'Medium', color: '#6366f1' },
   { id: 'high', label: 'High', color: '#f59e0b' },
   { id: 'urgent', label: 'Urgent', color: '#ef4444' },
 ];
 
 export const toLocalDateString = (date = new Date()) => {
-  const d = new Date(date);
-  if (isNaN(d.getTime())) return '';
+  const d = parseLocalDatetime(date) || new Date();
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
@@ -50,8 +53,7 @@ export const toLocalDateString = (date = new Date()) => {
 };
 
 export const toLocalDatetimeString = (date = new Date()) => {
-  const d = new Date(date);
-  if (isNaN(d.getTime())) return '';
+  const d = parseLocalDatetime(date) || new Date();
   const year = d.getFullYear();
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
@@ -61,9 +63,14 @@ export const toLocalDatetimeString = (date = new Date()) => {
 };
 
 export default function RemindersScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
+  const { palette, isDark } = useTheme();
   const {
     permissionGranted,
+    canAskAgain,
+    scheduledCount,
     requestPermissions,
+    openSettings,
     triggerTestAlert,
     scheduleReminderNotification,
     cancelReminderNotification,
@@ -109,7 +116,6 @@ export default function RemindersScreen({ navigation }) {
       const res = await api.getReminders();
       const list = unpack(res);
       setReminders(list);
-      // Synchronize active reminders with local OS notifications
       syncActiveReminders(list);
     } catch (e) {
       console.warn('Fetch reminders error', e);
@@ -126,7 +132,7 @@ export default function RemindersScreen({ navigation }) {
     setNotes('');
     setPriority('medium');
     setCategory('General');
-    // Default to current local time matching device clock
+    // Default to current local time
     setDatetime(toLocalDatetimeString(new Date()));
     setModalVisible(true);
   };
@@ -142,11 +148,20 @@ export default function RemindersScreen({ navigation }) {
     setModalVisible(true);
   };
 
+  const adjustDatetimeBy = ({ minutes = 0, hours = 0, days = 0 }) => {
+    Haptics.selectionAsync().catch(() => {});
+    const base = parseLocalDatetime(datetime) || new Date();
+    base.setDate(base.getDate() + days);
+    base.setHours(base.getHours() + hours);
+    base.setMinutes(base.getMinutes() + minutes);
+    setDatetime(toLocalDatetimeString(base));
+  };
+
   const applyTimePreset = (type) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     const d = new Date();
     if (type === 'now') {
-      // Current exact minute
+      // Exact current local minute
     } else if (type === '2m') {
       d.setMinutes(d.getMinutes() + 2);
     } else if (type === '5m') {
@@ -175,9 +190,15 @@ export default function RemindersScreen({ navigation }) {
       return;
     }
 
+    const parsedDate = parseLocalDatetime(datetime);
+    if (!parsedDate) {
+      Alert.alert('Invalid Date/Time', 'Please choose a valid time using the presets or steppers.');
+      return;
+    }
+
     setSaving(true);
     try {
-      const scheduledIso = new Date(datetime).toISOString();
+      const scheduledIso = parsedDate.toISOString();
 
       if (editingReminder) {
         const res = await api.updateReminder(editingReminder._id, {
@@ -191,7 +212,7 @@ export default function RemindersScreen({ navigation }) {
         setReminders((prev) =>
           prev.map((r) => (r._id === editingReminder._id ? updated : r))
         );
-        scheduleReminderNotification(updated);
+        await scheduleReminderNotification(updated);
       } else {
         const res = await api.createReminder({
           title: title.trim(),
@@ -202,12 +223,11 @@ export default function RemindersScreen({ navigation }) {
         });
         const created = unpack(res, res);
         setReminders((prev) => [created, ...prev]);
-        scheduleReminderNotification(created);
 
-        // Prompt for notification permission if not yet enabled
         if (!permissionGranted) {
-          requestPermissions();
+          await requestPermissions({ interactiveAlert: true });
         }
+        await scheduleReminderNotification(created);
       }
 
       setModalVisible(false);
@@ -251,7 +271,7 @@ export default function RemindersScreen({ navigation }) {
       });
       const updated = unpack(res, res);
       setReminders((prev) => prev.map((r) => (r._id === rem._id ? updated : r)));
-      scheduleReminderNotification(updated);
+      await scheduleReminderNotification(updated);
       Alert.alert('Snoozed', `Reminder snoozed for ${extraMinutes} minutes! ⏰`);
     } catch {
       fetchReminders();
@@ -278,7 +298,6 @@ export default function RemindersScreen({ navigation }) {
     ]);
   };
 
-  // Stats & Filtering
   const now = new Date();
   const todayStr = toLocalDateString(now);
 
@@ -291,7 +310,7 @@ export default function RemindersScreen({ navigation }) {
     ).length;
     const overdue = pending.filter((r) => new Date(r.datetime) < now).length;
     return { total, completed, pending: pending.length, today, overdue };
-  }, [reminders, todayStr, now]);
+  }, [reminders, todayStr]);
 
   const filteredReminders = useMemo(() => {
     return reminders.filter((r) => {
@@ -306,7 +325,7 @@ export default function RemindersScreen({ navigation }) {
       if (activeFilter === 'overdue') return !r.isCompleted && rDate < now;
       return true;
     });
-  }, [reminders, activeFilter, todayStr, now]);
+  }, [reminders, activeFilter, todayStr]);
 
   const formatReminderTime = (dateObj, isOverdue) => {
     const d = new Date(dateObj);
@@ -317,7 +336,7 @@ export default function RemindersScreen({ navigation }) {
       const diffMins = Math.round((Date.now() - d.getTime()) / (60 * 1000));
       const overdueText =
         diffMins < 60 ? `${diffMins}m ago` : `${Math.round(diffMins / 60)}h ago`;
-      return `Overdue by ${overdueText} (${isToday ? 'Today' : d.toLocaleDateString()} at ${timeStr})`;
+      return `Overdue ${overdueText} (${isToday ? 'Today' : d.toLocaleDateString()} at ${timeStr})`;
     }
 
     if (isToday) return `Today at ${timeStr}`;
@@ -335,12 +354,10 @@ export default function RemindersScreen({ navigation }) {
   };
 
   const renderTimeFeedback = () => {
-    if (!datetime) return null;
-    const target = new Date(datetime).getTime();
-    if (isNaN(target)) return null;
+    const targetDate = parseLocalDatetime(datetime);
+    if (!targetDate) return null;
 
-    const diffMs = target - Date.now();
-    const targetDate = new Date(datetime);
+    const diffMs = targetDate.getTime() - Date.now();
     const formattedTime = targetDate.toLocaleTimeString([], {
       hour: '2-digit',
       minute: '2-digit',
@@ -349,16 +366,24 @@ export default function RemindersScreen({ navigation }) {
 
     if (diffMs <= 0) {
       return (
-        <View style={styles.feedbackPast}>
-          <AlertTriangle size={14} color="#f59e0b" />
+        <View
+          style={[
+            styles.feedbackBox,
+            {
+              backgroundColor: isDark ? 'rgba(245, 158, 11, 0.14)' : '#fffbeb',
+              borderColor: isDark ? 'rgba(245, 158, 11, 0.35)' : '#fde68a',
+            },
+          ]}
+        >
+          <AlertTriangle size={14} color="#d97706" />
           <Text style={styles.feedbackPastText}>
-            Selected time is in the past ({formattedTime}). Tap +2 min or adjust forward.
+            Selected time is now/past ({formattedTime}). Tap +2m or +5m below.
           </Text>
         </View>
       );
     }
 
-    const totalMinutes = Math.round(diffMs / 60000);
+    const totalMinutes = Math.max(1, Math.round(diffMs / 60000));
     let timeLabel = `${totalMinutes} min`;
     if (totalMinutes >= 60) {
       const h = Math.floor(totalMinutes / 60);
@@ -367,60 +392,130 @@ export default function RemindersScreen({ navigation }) {
     }
 
     return (
-      <View style={styles.feedbackFuture}>
-        <Clock size={14} color="#818cf8" />
-        <Text style={styles.feedbackFutureText}>
-          ⏱️ Alert rings in {timeLabel} ({isToday ? 'Today' : targetDate.toLocaleDateString()} at {formattedTime})
+      <View
+        style={[
+          styles.feedbackBox,
+          {
+            backgroundColor: palette.primaryMuted,
+            borderColor: palette.primaryBorder,
+          },
+        ]}
+      >
+        <Clock size={14} color={palette.primary} />
+        <Text style={[styles.feedbackFutureText, { color: palette.primary }]}>
+          ⏱️ Rings in {timeLabel} ({isToday ? 'Today' : targetDate.toLocaleDateString()} at {formattedTime})
         </Text>
       </View>
     );
   };
 
+  const selectedParsed = parseLocalDatetime(datetime) || new Date();
+
   return (
-    <View style={styles.container}>
-      {/* 1. TOP HEADER */}
+    <View style={[styles.container, { backgroundColor: palette.bg }]}>
+      <Topbar
+        title="Reminders"
+        showBack={navigation?.canGoBack?.()}
+        onBack={() => navigation.goBack()}
+      />
+
+      {/* HEADER */}
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerSubtitle}>NOTIFICATIONS & ALERTS</Text>
-          <Text style={styles.headerTitle}>Reminders</Text>
+          <Text style={[styles.headerSubtitle, { color: palette.primary }]}>
+            NOTIFICATIONS &amp; ALERTS
+          </Text>
+          <Text style={[styles.headerTitle, { color: palette.text }]}>Reminders</Text>
         </View>
 
-        <TouchableOpacity style={styles.addButton} onPress={openCreateModal}>
-          <Plus size={18} color="#ffffff" strokeWidth={2.4} />
+        <TouchableOpacity
+          style={[styles.addButton, { backgroundColor: palette.primary }]}
+          onPress={openCreateModal}
+        >
+          <Plus size={17} color="#ffffff" strokeWidth={2.4} />
           <Text style={styles.addButtonText}>New</Text>
         </TouchableOpacity>
       </View>
 
-      {/* 2. DEVICE ALERTS BANNER (PWA PARITY) */}
-      <View style={styles.deviceAlertsBanner}>
-        <View style={styles.deviceAlertsLeft}>
-          <View style={[styles.pulseDot, { backgroundColor: permissionGranted ? '#10b981' : '#f59e0b' }]} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.deviceAlertsTitle}>
-              {permissionGranted ? 'Device Alerts Active' : 'Enable Device Alerts'}
-            </Text>
-            <Text style={styles.deviceAlertsSub}>
-              {permissionGranted
-                ? 'Sound, vibration & background alerts active on this phone'
-                : 'Allow notifications to ring when app is closed'}
-            </Text>
+      {/* DEVICE NOTIFICATION STATUS & TEST BANNER */}
+      <View
+        style={[
+          styles.deviceAlertsBanner,
+          {
+            backgroundColor: palette.surface,
+            borderColor: permissionGranted ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.45)',
+          },
+        ]}
+      >
+        <View style={styles.deviceAlertsTop}>
+          <View style={styles.deviceAlertsLeft}>
+            {permissionGranted ? (
+              <View style={[styles.pulseDot, { backgroundColor: '#10b981' }]} />
+            ) : (
+              <ShieldAlert size={16} color="#f59e0b" />
+            )}
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.deviceAlertsTitle, { color: palette.text }]}>
+                {permissionGranted
+                  ? `Device Alerts Active (${scheduledCount} scheduled)`
+                  : 'Notification Permission Needed'}
+              </Text>
+              <Text style={[styles.deviceAlertsSub, { color: palette.textMuted }]}>
+                {permissionGranted
+                  ? 'Sound, vibration & closed-app reminders active'
+                  : 'Allow permissions so alerts ring on this phone'}
+              </Text>
+            </View>
           </View>
         </View>
 
-        <TouchableOpacity
-          style={[styles.testAlertBtn, { backgroundColor: permissionGranted ? 'rgba(16, 185, 129, 0.2)' : 'rgba(99, 102, 241, 0.2)' }]}
-          onPress={() => triggerTestAlert()}
-        >
-          <Volume2 size={13} color={permissionGranted ? '#10b981' : '#818cf8'} />
-          <Text style={[styles.testAlertBtnText, { color: permissionGranted ? '#10b981' : '#818cf8' }]}>
-            Test Alert
-          </Text>
-        </TouchableOpacity>
+        <View style={styles.bannerBtnRow}>
+          {!permissionGranted ? (
+            <TouchableOpacity
+              style={[styles.bannerActionBtn, { backgroundColor: '#f59e0b' }]}
+              onPress={() => requestPermissions({ interactiveAlert: true })}
+            >
+              <Text style={styles.bannerActionTextWhite}>Allow Notifications</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          {!permissionGranted && !canAskAgain ? (
+            <TouchableOpacity
+              style={[
+                styles.bannerActionBtn,
+                { backgroundColor: palette.surfaceAlt, borderWidth: 1, borderColor: palette.border },
+              ]}
+              onPress={() => openSettings()}
+            >
+              <Text style={[styles.bannerActionText, { color: palette.text }]}>Open Settings</Text>
+            </TouchableOpacity>
+          ) : null}
+
+          <TouchableOpacity
+            style={[styles.bannerActionBtn, { backgroundColor: 'rgba(16, 185, 129, 0.14)' }]}
+            onPress={() => triggerTestAlert(0)}
+          >
+            <Volume2 size={13} color="#10b981" />
+            <Text style={[styles.bannerActionText, { color: '#10b981' }]}>Test Now</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.bannerActionBtn, { backgroundColor: palette.primaryMuted }]}
+            onPress={() => triggerTestAlert(5)}
+          >
+            <Clock size={13} color={palette.primary} />
+            <Text style={[styles.bannerActionText, { color: palette.primary }]}>Test in 5s</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
-      {/* 3. FILTER TABS */}
+      {/* FILTER CHIPS */}
       <View style={styles.filterTabsContainer}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterScroll}
+        >
           {[
             { id: 'all', label: `All (${stats.total})` },
             { id: 'today', label: `Today (${stats.today})` },
@@ -436,9 +531,20 @@ export default function RemindersScreen({ navigation }) {
                   Haptics.selectionAsync().catch(() => {});
                   setActiveFilter(tab.id);
                 }}
-                style={[styles.filterChip, active && styles.filterChipActive]}
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor: active ? palette.primary : palette.surface,
+                    borderColor: active ? palette.primary : palette.border,
+                  },
+                ]}
               >
-                <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    { color: active ? '#ffffff' : palette.textMuted },
+                  ]}
+                >
                   {tab.label}
                 </Text>
               </TouchableOpacity>
@@ -447,16 +553,19 @@ export default function RemindersScreen({ navigation }) {
         </ScrollView>
       </View>
 
-      {/* 4. REMINDERS LIST */}
+      {/* REMINDERS LIST */}
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primaryLight} />
+          <ActivityIndicator size="large" color={palette.primary} />
         </View>
       ) : (
         <FlatList
           data={filteredReminders}
           keyExtractor={(item) => item._id}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: Math.max(insets.bottom, 20) + 24 },
+          ]}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -464,14 +573,16 @@ export default function RemindersScreen({ navigation }) {
                 setRefreshing(true);
                 fetchReminders();
               }}
-              tintColor={colors.primaryLight}
+              tintColor={palette.primary}
             />
           }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Bell size={42} color={colors.textSubtle} strokeWidth={1.5} />
-              <Text style={styles.emptyTitle}>No Reminders Found</Text>
-              <Text style={styles.emptySub}>Tap "+ New" above to schedule an alert for this device.</Text>
+              <Bell size={40} color={palette.textSubtle} strokeWidth={1.5} />
+              <Text style={[styles.emptyTitle, { color: palette.text }]}>No Reminders Found</Text>
+              <Text style={[styles.emptySub, { color: palette.textMuted }]}>
+                Tap "+ New" above to schedule a reminder alert for this phone.
+              </Text>
             </View>
           }
           renderItem={({ item }) => {
@@ -479,29 +590,45 @@ export default function RemindersScreen({ navigation }) {
             const prioInfo = PRIORITIES.find((p) => p.id === item.priority) || PRIORITIES[1];
 
             return (
-              <View style={[styles.card, item.isCompleted && styles.cardCompleted]}>
+              <View
+                style={[
+                  styles.card,
+                  { backgroundColor: palette.card, borderColor: palette.border },
+                  item.isCompleted && { opacity: 0.6 },
+                ]}
+              >
                 <View style={styles.cardHeader}>
                   <TouchableOpacity
                     style={styles.checkboxTouchable}
                     onPress={() => handleToggle(item)}
                   >
                     {item.isCompleted ? (
-                      <CircleCheck size={22} color={colors.success} strokeWidth={2.4} />
+                      <CircleCheck size={22} color={palette.success} strokeWidth={2.4} />
                     ) : (
-                      <Circle size={22} color={colors.textSubtle} strokeWidth={1.8} />
+                      <Circle size={22} color={palette.textSubtle} strokeWidth={1.8} />
                     )}
                   </TouchableOpacity>
 
                   <View style={styles.cardTitleBlock}>
                     <Text
-                      style={[styles.cardTitle, item.isCompleted && styles.cardTitleCompleted]}
+                      style={[
+                        styles.cardTitle,
+                        { color: palette.text },
+                        item.isCompleted && {
+                          textDecorationLine: 'line-through',
+                          color: palette.textSubtle,
+                        },
+                      ]}
                       numberOfLines={2}
                     >
                       {item.title}
                     </Text>
 
                     {item.notes ? (
-                      <Text style={styles.cardNotes} numberOfLines={2}>
+                      <Text
+                        style={[styles.cardNotes, { color: palette.textMuted }]}
+                        numberOfLines={2}
+                      >
                         {item.notes}
                       </Text>
                     ) : null}
@@ -511,54 +638,64 @@ export default function RemindersScreen({ navigation }) {
                     style={styles.deleteBtn}
                     onPress={() => handleDelete(item._id)}
                   >
-                    <Trash2 size={16} color={colors.textSubtle} />
+                    <Trash2 size={16} color={palette.textSubtle} />
                   </TouchableOpacity>
                 </View>
 
-                {/* Footer Pills & Relative Time */}
-                <View style={styles.cardFooter}>
+                <View style={[styles.cardFooter, { borderTopColor: palette.border }]}>
                   <View style={styles.badgesRow}>
-                    <View style={[styles.badgePill, { backgroundColor: 'rgba(99, 102, 241, 0.12)' }]}>
-                      <Text style={[styles.badgeText, { color: '#818cf8' }]}>{item.category || 'General'}</Text>
+                    <View style={[styles.badgePill, { backgroundColor: palette.primaryMuted }]}>
+                      <Text style={[styles.badgeText, { color: palette.primary }]}>
+                        {item.category || 'General'}
+                      </Text>
                     </View>
 
-                    <View style={[styles.badgePill, { backgroundColor: `${prioInfo.color}22` }]}>
+                    <View style={[styles.badgePill, { backgroundColor: `${prioInfo.color}20` }]}>
                       <Text style={[styles.badgeText, { color: prioInfo.color }]}>
                         {prioInfo.label}
                       </Text>
                     </View>
                   </View>
 
-                  <Text style={[styles.timeLabel, isOverdue && styles.timeLabelOverdue]}>
+                  <Text
+                    style={[
+                      styles.timeLabel,
+                      { color: isOverdue ? '#ef4444' : palette.primary },
+                    ]}
+                  >
                     {formatReminderTime(item.datetime, isOverdue)}
                   </Text>
                 </View>
 
-                {/* Quick Snooze Actions */}
                 {!item.isCompleted && (
-                  <View style={styles.snoozeRow}>
-                    <Text style={styles.snoozeLabel}>Quick Snooze:</Text>
+                  <View style={[styles.snoozeRow, { borderTopColor: palette.border }]}>
+                    <Text style={[styles.snoozeLabel, { color: palette.textSubtle }]}>
+                      Snooze:
+                    </Text>
                     <TouchableOpacity
-                      style={styles.snoozeBtn}
+                      style={[styles.snoozeBtn, { backgroundColor: palette.surfaceAlt }]}
                       onPress={() => handleQuickSnooze(item, 15)}
                     >
-                      <RotateCcw size={11} color={colors.textMuted} />
-                      <Text style={styles.snoozeBtnText}>+15m</Text>
+                      <RotateCcw size={11} color={palette.textMuted} />
+                      <Text style={[styles.snoozeBtnText, { color: palette.textMuted }]}>+15m</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      style={styles.snoozeBtn}
+                      style={[styles.snoozeBtn, { backgroundColor: palette.surfaceAlt }]}
                       onPress={() => handleQuickSnooze(item, 60)}
                     >
-                      <RotateCcw size={11} color={colors.textMuted} />
-                      <Text style={styles.snoozeBtnText}>+1h</Text>
+                      <RotateCcw size={11} color={palette.textMuted} />
+                      <Text style={[styles.snoozeBtnText, { color: palette.textMuted }]}>+1h</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
-                      style={[styles.snoozeBtn, { marginLeft: 'auto' }]}
+                      style={[
+                        styles.snoozeBtn,
+                        { marginLeft: 'auto', backgroundColor: palette.primaryMuted },
+                      ]}
                       onPress={() => openEditModal(item)}
                     >
-                      <Text style={[styles.snoozeBtnText, { color: colors.primaryLight }]}>Edit</Text>
+                      <Text style={[styles.snoozeBtnText, { color: palette.primary }]}>Edit</Text>
                     </TouchableOpacity>
                   </View>
                 )}
@@ -568,59 +705,151 @@ export default function RemindersScreen({ navigation }) {
         />
       )}
 
-      {/* 5. CREATE & EDIT MODAL (BOTTOM SHEET STYLE) */}
+      {/* CREATE & EDIT MODAL */}
       <Modal
         visible={modalVisible}
         animationType="slide"
-        transparent={true}
+        transparent
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            {/* Handle Bar */}
-            <View style={styles.modalHandle} />
+        <View style={[styles.modalOverlay, { backgroundColor: palette.backdrop }]}>
+          <View
+            style={[
+              styles.modalContainer,
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+                paddingBottom: Math.max(insets.bottom, 20) + 10,
+              },
+            ]}
+          >
+            <View style={[styles.modalHandle, { backgroundColor: palette.borderLight }]} />
 
-            <View style={styles.modalHeader}>
+            <View style={[styles.modalHeader, { borderBottomColor: palette.border }]}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={styles.modalIconWrap}>
-                  <Bell size={18} color="#818cf8" />
+                <View style={[styles.modalIconWrap, { backgroundColor: palette.primaryMuted }]}>
+                  <Bell size={18} color={palette.primary} />
                 </View>
-                <Text style={styles.modalTitle}>
-                  {editingReminder ? 'Edit Reminder Alert' : 'Create Reminder Alert'}
+                <Text style={[styles.modalTitle, { color: palette.text }]}>
+                  {editingReminder ? 'Edit Reminder' : 'Create Reminder'}
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.modalCloseBtn}>
-                <X size={20} color={colors.textMuted} />
+                <X size={20} color={palette.textMuted} />
               </TouchableOpacity>
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScroll}>
-              {/* Reminder Title */}
-              <Text style={styles.inputLabel}>Reminder Title *</Text>
+              <Text style={[styles.inputLabel, { color: palette.textMuted }]}>Reminder Title *</Text>
               <TextInput
-                style={styles.textInput}
+                style={[
+                  styles.textInput,
+                  {
+                    backgroundColor: palette.inputBg,
+                    borderColor: palette.border,
+                    color: palette.text,
+                  },
+                ]}
                 placeholder="e.g. Call client, Take vitamins, Submit report"
-                placeholderTextColor={colors.textSubtle}
+                placeholderTextColor={palette.textSubtle}
                 value={title}
                 onChangeText={setTitle}
               />
 
-              {/* Scheduled Time Section */}
+              {/* Scheduled Time Header + Live Clock */}
               <View style={styles.timeSectionHeader}>
-                <Text style={styles.inputLabel}>Scheduled Time *</Text>
+                <Text style={[styles.inputLabel, { color: palette.textMuted, marginBottom: 0 }]}>
+                  Scheduled Time *
+                </Text>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={styles.currentTimeBadge}>Current: {currentModalTime}</Text>
+                  <Text style={[styles.currentTimeBadge, { color: palette.textMuted }]}>
+                    Now: {currentModalTime}
+                  </Text>
                   <TouchableOpacity
-                    style={styles.nowBtn}
+                    style={[
+                      styles.nowBtn,
+                      { backgroundColor: palette.primaryMuted, borderColor: palette.primaryBorder },
+                    ]}
                     onPress={() => applyTimePreset('now')}
                   >
-                    <Text style={styles.nowBtnText}>Set to Now</Text>
+                    <Text style={[styles.nowBtnText, { color: palette.primary }]}>Set Now</Text>
                   </TouchableOpacity>
                 </View>
               </View>
 
-              {/* Quick Preset Buttons */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.presetScroll}>
+              {/* Visual Mobile Time Stepper Card */}
+              <View
+                style={[
+                  styles.timeStepperCard,
+                  { backgroundColor: palette.inputBg, borderColor: palette.border },
+                ]}
+              >
+                <View style={styles.stepperCol}>
+                  <TouchableOpacity
+                    style={[styles.stepBtn, { backgroundColor: palette.surface }]}
+                    onPress={() => adjustDatetimeBy({ days: 1 })}
+                  >
+                    <ChevronUp size={16} color={palette.primary} />
+                  </TouchableOpacity>
+                  <Text style={[styles.stepValue, { color: palette.text }]}>
+                    {selectedParsed.toLocaleDateString([], { month: 'short', day: 'numeric' })}
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.stepBtn, { backgroundColor: palette.surface }]}
+                    onPress={() => adjustDatetimeBy({ days: -1 })}
+                  >
+                    <ChevronDown size={16} color={palette.primary} />
+                  </TouchableOpacity>
+                  <Text style={[styles.stepLabel, { color: palette.textSubtle }]}>DAY</Text>
+                </View>
+
+                <View style={styles.stepperCol}>
+                  <TouchableOpacity
+                    style={[styles.stepBtn, { backgroundColor: palette.surface }]}
+                    onPress={() => adjustDatetimeBy({ hours: 1 })}
+                  >
+                    <ChevronUp size={16} color={palette.primary} />
+                  </TouchableOpacity>
+                  <Text style={[styles.stepValue, { color: palette.text }]}>
+                    {String(selectedParsed.getHours()).padStart(2, '0')}
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.stepBtn, { backgroundColor: palette.surface }]}
+                    onPress={() => adjustDatetimeBy({ hours: -1 })}
+                  >
+                    <ChevronDown size={16} color={palette.primary} />
+                  </TouchableOpacity>
+                  <Text style={[styles.stepLabel, { color: palette.textSubtle }]}>HOUR</Text>
+                </View>
+
+                <Text style={[styles.timeColon, { color: palette.text }]}>:</Text>
+
+                <View style={styles.stepperCol}>
+                  <TouchableOpacity
+                    style={[styles.stepBtn, { backgroundColor: palette.surface }]}
+                    onPress={() => adjustDatetimeBy({ minutes: 1 })}
+                  >
+                    <ChevronUp size={16} color={palette.primary} />
+                  </TouchableOpacity>
+                  <Text style={[styles.stepValue, { color: palette.text }]}>
+                    {String(selectedParsed.getMinutes()).padStart(2, '0')}
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.stepBtn, { backgroundColor: palette.surface }]}
+                    onPress={() => adjustDatetimeBy({ minutes: -1 })}
+                  >
+                    <ChevronDown size={16} color={palette.primary} />
+                  </TouchableOpacity>
+                  <Text style={[styles.stepLabel, { color: palette.textSubtle }]}>MIN</Text>
+                </View>
+              </View>
+
+              {/* Quick Presets */}
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.presetScroll}
+              >
                 {[
                   { id: '2m', label: '+2 min (Test)' },
                   { id: '5m', label: '+5 min' },
@@ -632,26 +861,25 @@ export default function RemindersScreen({ navigation }) {
                 ].map((p) => (
                   <TouchableOpacity
                     key={p.id}
-                    style={styles.presetChip}
+                    style={[
+                      styles.presetChip,
+                      { backgroundColor: palette.inputBg, borderColor: palette.border },
+                    ]}
                     onPress={() => applyTimePreset(p.id)}
                   >
-                    <Text style={styles.presetChipText}>{p.label}</Text>
+                    <Text style={[styles.presetChipText, { color: palette.textSecondary }]}>
+                      {p.label}
+                    </Text>
                   </TouchableOpacity>
                 ))}
               </ScrollView>
 
-              <TextInput
-                style={styles.textInput}
-                placeholder="YYYY-MM-DDTHH:mm"
-                placeholderTextColor={colors.textSubtle}
-                value={datetime}
-                onChangeText={setDatetime}
-              />
-
               {renderTimeFeedback()}
 
-              {/* Priority Selector */}
-              <Text style={[styles.inputLabel, { marginTop: 14 }]}>Priority</Text>
+              {/* Priority */}
+              <Text style={[styles.inputLabel, { color: palette.textMuted, marginTop: 14 }]}>
+                Priority
+              </Text>
               <View style={styles.selectorRow}>
                 {PRIORITIES.map((p) => {
                   const isSelected = priority === p.id;
@@ -660,14 +888,22 @@ export default function RemindersScreen({ navigation }) {
                       key={p.id}
                       style={[
                         styles.selectorChip,
-                        isSelected && { borderColor: p.color, backgroundColor: `${p.color}18` },
+                        {
+                          backgroundColor: isSelected ? `${p.color}18` : palette.inputBg,
+                          borderColor: isSelected ? p.color : palette.border,
+                        },
                       ]}
                       onPress={() => {
                         Haptics.selectionAsync().catch(() => {});
                         setPriority(p.id);
                       }}
                     >
-                      <Text style={[styles.selectorChipText, isSelected && { color: p.color, fontWeight: '700' }]}>
+                      <Text
+                        style={[
+                          styles.selectorChipText,
+                          { color: isSelected ? p.color : palette.textMuted },
+                        ]}
+                      >
                         {p.label}
                       </Text>
                     </TouchableOpacity>
@@ -675,9 +911,15 @@ export default function RemindersScreen({ navigation }) {
                 })}
               </View>
 
-              {/* Category Selector */}
-              <Text style={[styles.inputLabel, { marginTop: 14 }]}>Category</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
+              {/* Category */}
+              <Text style={[styles.inputLabel, { color: palette.textMuted, marginTop: 14 }]}>
+                Category
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.categoryScroll}
+              >
                 {CATEGORIES.map((cat) => {
                   const isSelected = category === cat;
                   return (
@@ -685,14 +927,22 @@ export default function RemindersScreen({ navigation }) {
                       key={cat}
                       style={[
                         styles.catChip,
-                        isSelected && styles.catChipSelected,
+                        {
+                          backgroundColor: isSelected ? palette.primaryMuted : palette.inputBg,
+                          borderColor: isSelected ? palette.primary : palette.border,
+                        },
                       ]}
                       onPress={() => {
                         Haptics.selectionAsync().catch(() => {});
                         setCategory(cat);
                       }}
                     >
-                      <Text style={[styles.catChipText, isSelected && styles.catChipTextSelected]}>
+                      <Text
+                        style={[
+                          styles.catChipText,
+                          { color: isSelected ? palette.primary : palette.textMuted },
+                        ]}
+                      >
                         {cat}
                       </Text>
                     </TouchableOpacity>
@@ -701,20 +951,34 @@ export default function RemindersScreen({ navigation }) {
               </ScrollView>
 
               {/* Notes */}
-              <Text style={[styles.inputLabel, { marginTop: 14 }]}>Notes (Optional)</Text>
+              <Text style={[styles.inputLabel, { color: palette.textMuted, marginTop: 14 }]}>
+                Notes (Optional)
+              </Text>
               <TextInput
-                style={[styles.textInput, { height: 70, textAlignVertical: 'top' }]}
-                placeholder="Additional context or details for this reminder..."
-                placeholderTextColor={colors.textSubtle}
+                style={[
+                  styles.textInput,
+                  {
+                    height: 68,
+                    textAlignVertical: 'top',
+                    backgroundColor: palette.inputBg,
+                    borderColor: palette.border,
+                    color: palette.text,
+                  },
+                ]}
+                placeholder="Additional context or details..."
+                placeholderTextColor={palette.textSubtle}
                 multiline
                 numberOfLines={3}
                 value={notes}
                 onChangeText={setNotes}
               />
 
-              {/* Save Button */}
               <TouchableOpacity
-                style={[styles.saveButton, saving && { opacity: 0.7 }]}
+                style={[
+                  styles.saveButton,
+                  { backgroundColor: palette.primary },
+                  saving && { opacity: 0.7 },
+                ]}
                 disabled={saving}
                 onPress={handleSaveReminder}
               >
@@ -740,11 +1004,10 @@ export default function RemindersScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.bg,
   },
   header: {
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 12,
     paddingBottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
@@ -753,41 +1016,38 @@ const styles = StyleSheet.create({
   headerSubtitle: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#818cf8',
     letterSpacing: 0.8,
   },
   headerTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: colors.text,
+    fontSize: 22,
+    fontWeight: '900',
     letterSpacing: -0.5,
   },
   addButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
     paddingVertical: 8,
-    borderRadius: 14,
+    borderRadius: 12,
   },
   addButtonText: {
     color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '800',
   },
   deviceAlertsBanner: {
     marginHorizontal: 16,
     marginBottom: 10,
     padding: 12,
-    backgroundColor: '#18181b',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#27272a',
+    gap: 10,
+  },
+  deviceAlertsTop: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
   },
   deviceAlertsLeft: {
     flexDirection: 'row',
@@ -802,25 +1062,33 @@ const styles = StyleSheet.create({
   },
   deviceAlertsTitle: {
     fontSize: 13,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '800',
   },
   deviceAlertsSub: {
-    fontSize: 10,
-    color: colors.textMuted,
+    fontSize: 11,
     marginTop: 1,
   },
-  testAlertBtn: {
+  bannerBtnRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  bannerActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     borderRadius: 10,
   },
-  testAlertBtnText: {
+  bannerActionText: {
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '800',
+  },
+  bannerActionTextWhite: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#ffffff',
   },
   filterTabsContainer: {
     marginBottom: 8,
@@ -832,38 +1100,21 @@ const styles = StyleSheet.create({
   filterChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 12,
-    backgroundColor: '#18181b',
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: '#27272a',
-  },
-  filterChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
   },
   filterChipText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  filterChipTextActive: {
-    color: '#ffffff',
     fontWeight: '700',
   },
   listContent: {
     paddingHorizontal: 16,
-    paddingBottom: 32,
     gap: 10,
   },
   card: {
-    backgroundColor: '#18181b',
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#27272a',
     padding: 14,
-  },
-  cardCompleted: {
-    opacity: 0.6,
   },
   cardHeader: {
     flexDirection: 'row',
@@ -879,16 +1130,10 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: colors.text,
     lineHeight: 20,
-  },
-  cardTitleCompleted: {
-    textDecorationLine: 'line-through',
-    color: colors.textSubtle,
   },
   cardNotes: {
     fontSize: 12,
-    color: colors.textMuted,
     marginTop: 4,
     lineHeight: 16,
   },
@@ -902,7 +1147,6 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#222226',
   },
   badgesRow: {
     flexDirection: 'row',
@@ -916,16 +1160,12 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: 10,
-    fontWeight: '700',
+    fontWeight: '800',
     textTransform: 'uppercase',
   },
   timeLabel: {
     fontSize: 11,
-    fontWeight: '600',
-    color: '#818cf8',
-  },
-  timeLabelOverdue: {
-    color: '#ef4444',
+    fontWeight: '700',
   },
   snoozeRow: {
     flexDirection: 'row',
@@ -934,26 +1174,22 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#222226',
   },
   snoozeLabel: {
     fontSize: 11,
-    color: colors.textSubtle,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   snoozeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
     borderRadius: 8,
-    backgroundColor: '#202024',
   },
   snoozeBtnText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: colors.textMuted,
+    fontSize: 11,
+    fontWeight: '700',
   },
   center: {
     flex: 1,
@@ -968,156 +1204,159 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '800',
   },
   emptySub: {
     fontSize: 12,
-    color: colors.textSubtle,
     textAlign: 'center',
     maxWidth: 240,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
     justifyContent: 'flex-end',
   },
   modalContainer: {
-    backgroundColor: '#121215',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
     borderTopWidth: 1,
-    borderColor: '#27272a',
-    maxHeight: '88%',
-    paddingHorizontal: 20,
-    paddingBottom: 32,
+    maxHeight: '90%',
+    paddingHorizontal: 18,
   },
   modalHandle: {
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#3f3f46',
     alignSelf: 'center',
     marginTop: 10,
-    marginBottom: 12,
+    marginBottom: 10,
   },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 14,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#222226',
   },
   modalIconWrap: {
     width: 32,
     height: 32,
     borderRadius: 10,
-    backgroundColor: 'rgba(99, 102, 241, 0.15)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalTitle: {
     fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
+    fontWeight: '800',
   },
   modalCloseBtn: {
     padding: 4,
   },
   modalScroll: {
     paddingTop: 14,
-    paddingBottom: 24,
+    paddingBottom: 20,
   },
   inputLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: colors.textMuted,
     marginBottom: 6,
   },
   textInput: {
-    backgroundColor: '#18181b',
     borderWidth: 1,
-    borderColor: '#27272a',
-    borderRadius: 14,
-    paddingHorizontal: 14,
+    borderRadius: 12,
+    paddingHorizontal: 13,
     paddingVertical: 10,
     fontSize: 13,
-    color: colors.text,
   },
   timeSectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     marginTop: 14,
-    marginBottom: 6,
+    marginBottom: 8,
   },
   currentTimeBadge: {
     fontSize: 11,
-    color: colors.textMuted,
+    fontWeight: '600',
   },
   nowBtn: {
-    backgroundColor: 'rgba(99, 102, 241, 0.15)',
     paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
+    paddingVertical: 3,
+    borderRadius: 7,
     borderWidth: 1,
-    borderColor: 'rgba(99, 102, 241, 0.3)',
   },
   nowBtnText: {
     fontSize: 10,
-    fontWeight: '700',
-    color: '#818cf8',
+    fontWeight: '800',
+  },
+  timeStepperCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginBottom: 10,
+  },
+  stepperCol: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  stepBtn: {
+    width: 38,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepValue: {
+    fontSize: 18,
+    fontWeight: '900',
+    minWidth: 44,
+    textAlign: 'center',
+  },
+  stepLabel: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+  },
+  timeColon: {
+    fontSize: 22,
+    fontWeight: '900',
+    marginBottom: 14,
   },
   presetScroll: {
     gap: 6,
-    marginBottom: 10,
+    marginBottom: 8,
   },
   presetChip: {
-    backgroundColor: '#18181b',
     borderWidth: 1,
-    borderColor: '#27272a',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 10,
   },
   presetChipText: {
     fontSize: 11,
-    fontWeight: '600',
-    color: colors.textMuted,
+    fontWeight: '700',
   },
-  feedbackPast: {
+  feedbackBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    marginTop: 8,
+    marginTop: 6,
     padding: 10,
     borderRadius: 12,
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(245, 158, 11, 0.25)',
   },
   feedbackPastText: {
     fontSize: 11,
-    fontWeight: '600',
-    color: '#f59e0b',
+    fontWeight: '700',
+    color: '#d97706',
     flex: 1,
-  },
-  feedbackFuture: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    marginTop: 8,
-    padding: 10,
-    borderRadius: 12,
-    backgroundColor: 'rgba(99, 102, 241, 0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(99, 102, 241, 0.25)',
   },
   feedbackFutureText: {
     fontSize: 11,
-    fontWeight: '600',
-    color: '#818cf8',
+    fontWeight: '700',
     flex: 1,
   },
   selectorRow: {
@@ -1127,16 +1366,13 @@ const styles = StyleSheet.create({
   selectorChip: {
     flex: 1,
     paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: '#18181b',
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: '#27272a',
     alignItems: 'center',
   },
   selectorChipText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.textMuted,
+    fontWeight: '700',
   },
   categoryScroll: {
     gap: 8,
@@ -1144,28 +1380,16 @@ const styles = StyleSheet.create({
   catChip: {
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 12,
-    backgroundColor: '#18181b',
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: '#27272a',
-  },
-  catChipSelected: {
-    backgroundColor: 'rgba(99, 102, 241, 0.2)',
-    borderColor: '#6366f1',
   },
   catChipText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  catChipTextSelected: {
-    color: '#818cf8',
     fontWeight: '700',
   },
   saveButton: {
-    marginTop: 20,
-    backgroundColor: colors.primary,
-    borderRadius: 16,
+    marginTop: 18,
+    borderRadius: 14,
     paddingVertical: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1174,7 +1398,7 @@ const styles = StyleSheet.create({
   },
   saveButtonText: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
     color: '#ffffff',
   },
 });

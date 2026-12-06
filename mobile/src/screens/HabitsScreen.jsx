@@ -12,34 +12,32 @@ import {
   Alert,
   ScrollView,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Flame,
-  CircleCheck,
-  Circle,
   Plus,
   Trash2,
   Calendar,
-  Sparkles,
-  Trophy,
   X,
   Check,
-  RotateCcw,
 } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { api, unpack } from '../api';
-import { colors } from '../theme/colors';
+import { useTheme } from '../context/ThemeContext';
+import { useNavigationDrawer } from '../context/NavigationDrawerContext';
+import { Topbar } from '../components/Topbar';
 
 const CATEGORIES = ['Health', 'Focus', 'Fitness', 'Learning', 'Mindset', 'Personal'];
 const PRESET_COLORS = ['#10b981', '#6366f1', '#f59e0b', '#ec4899', '#06b6d4', '#8b5cf6'];
 
 const DAY_OPTIONS = [
-  { day: 1, label: 'Mon', short: 'M' },
-  { day: 2, label: 'Tue', short: 'T' },
-  { day: 3, label: 'Wed', short: 'W' },
-  { day: 4, label: 'Thu', short: 'T' },
-  { day: 5, label: 'Fri', short: 'F' },
-  { day: 6, label: 'Sat', short: 'S' },
-  { day: 0, label: 'Sun', short: 'S' },
+  { day: 1, label: 'Mon' },
+  { day: 2, label: 'Tue' },
+  { day: 3, label: 'Wed' },
+  { day: 4, label: 'Thu' },
+  { day: 5, label: 'Fri' },
+  { day: 6, label: 'Sat' },
+  { day: 0, label: 'Sun' },
 ];
 
 const getISOWeekKey = (date) => {
@@ -51,7 +49,11 @@ const getISOWeekKey = (date) => {
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 };
 
-export default function HabitsScreen({ navigation }) {
+export default function HabitsScreen() {
+  const insets = useSafeAreaInsets();
+  const { palette } = useTheme();
+  const { refreshCounts } = useNavigationDrawer();
+
   const [habits, setHabits] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -76,6 +78,7 @@ export default function HabitsScreen({ navigation }) {
     try {
       const res = await api.getHabits();
       setHabits(unpack(res));
+      refreshCounts();
     } catch (e) {
       console.warn('Fetch habits error', e);
     } finally {
@@ -150,6 +153,7 @@ export default function HabitsScreen({ navigation }) {
         setHabits((prev) => [created, ...prev]);
       }
 
+      refreshCounts();
       setModalVisible(false);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
     } catch (err) {
@@ -159,7 +163,6 @@ export default function HabitsScreen({ navigation }) {
     }
   };
 
-  // Instant optimistic toggle with Haptics
   const handleToggleSlot = async (habit, slotKey) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
 
@@ -181,6 +184,7 @@ export default function HabitsScreen({ navigation }) {
 
     try {
       await api.toggleHabitDate(habit._id, slotKey);
+      refreshCounts();
     } catch {
       fetchHabits();
     }
@@ -197,6 +201,7 @@ export default function HabitsScreen({ navigation }) {
           setHabits((prev) => prev.filter((h) => h._id !== id));
           try {
             await api.deleteHabit(id);
+            refreshCounts();
           } catch {
             fetchHabits();
           }
@@ -205,11 +210,9 @@ export default function HabitsScreen({ navigation }) {
     ]);
   };
 
-  // Compute tracking slots based on cadence and selected days
   const getTrackingSlotsForHabit = (habit) => {
     const freq = habit.frequency || 'daily';
 
-    // 1. Monthly Once Habit
     if (freq === 'monthly') {
       const slots = [];
       const now = new Date();
@@ -227,7 +230,6 @@ export default function HabitsScreen({ navigation }) {
       return slots;
     }
 
-    // 2. Weekly Habit
     if (freq === 'weekly') {
       const slots = [];
       const now = new Date();
@@ -246,7 +248,6 @@ export default function HabitsScreen({ navigation }) {
       return slots;
     }
 
-    // 3. Daily or Custom Days Habit: Only show selected days!
     const activeDays = habit.customDays || [1, 2, 3, 4, 5, 6, 0];
     const slots = [];
     const now = new Date();
@@ -274,12 +275,12 @@ export default function HabitsScreen({ navigation }) {
     return slots;
   };
 
-  // Stats
   const stats = useMemo(() => {
     const total = habits.length;
     let maxStreak = 0;
     let completedToday = 0;
-    const todayStr = new Date().toISOString().slice(0, 10);
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
     habits.forEach((h) => {
       if ((h.streak || 0) > maxStreak) maxStreak = h.streak;
@@ -303,44 +304,62 @@ export default function HabitsScreen({ navigation }) {
   }, [habits, activeCadenceFilter]);
 
   return (
-    <View style={styles.container}>
-      {/* 1. TOP HEADER */}
+    <View style={[styles.container, { backgroundColor: palette.bg }]}>
+      <Topbar title="Habit Tracker" />
+
       <View style={styles.header}>
         <View>
-          <Text style={styles.headerSubtitle}>ROUTINES & STREAKS</Text>
-          <Text style={styles.headerTitle}>Habit Tracker</Text>
+          <Text style={[styles.headerSubtitle, { color: '#f59e0b' }]}>ROUTINES &amp; STREAKS</Text>
+          <Text style={[styles.headerTitle, { color: palette.text }]}>Habit Tracker</Text>
         </View>
 
-        <TouchableOpacity style={styles.addButton} onPress={openCreateModal}>
-          <Plus size={18} color="#ffffff" strokeWidth={2.4} />
+        <TouchableOpacity
+          style={[styles.addButton, { backgroundColor: palette.primary }]}
+          onPress={openCreateModal}
+        >
+          <Plus size={17} color="#ffffff" strokeWidth={2.4} />
           <Text style={styles.addButtonText}>New</Text>
         </TouchableOpacity>
       </View>
 
-      {/* 2. STATS OVERVIEW CARDS (PWA PARITY) */}
+      {/* STATS */}
       <View style={styles.statsRow}>
-        <View style={styles.statBox}>
-          <Text style={styles.statVal}>{stats.total}</Text>
-          <Text style={styles.statLbl}>Routines</Text>
+        <View style={[styles.statBox, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <Text style={[styles.statVal, { color: palette.text }]}>{stats.total}</Text>
+          <Text style={[styles.statLbl, { color: palette.textMuted }]}>Routines</Text>
         </View>
 
-        <View style={[styles.statBox, { borderColor: 'rgba(245, 158, 11, 0.3)' }]}>
+        <View
+          style={[
+            styles.statBox,
+            { backgroundColor: palette.card, borderColor: 'rgba(245, 158, 11, 0.35)' },
+          ]}
+        >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Flame size={16} color="#f59e0b" fill="#f59e0b" />
+            <Flame size={15} color="#f59e0b" fill="#f59e0b" />
             <Text style={[styles.statVal, { color: '#f59e0b' }]}>{stats.maxStreak}</Text>
           </View>
-          <Text style={styles.statLbl}>Best Streak</Text>
+          <Text style={[styles.statLbl, { color: palette.textMuted }]}>Best Streak</Text>
         </View>
 
-        <View style={[styles.statBox, { borderColor: 'rgba(16, 185, 129, 0.3)' }]}>
+        <View
+          style={[
+            styles.statBox,
+            { backgroundColor: palette.card, borderColor: 'rgba(16, 185, 129, 0.35)' },
+          ]}
+        >
           <Text style={[styles.statVal, { color: '#10b981' }]}>{stats.completedToday}</Text>
-          <Text style={styles.statLbl}>Done Today</Text>
+          <Text style={[styles.statLbl, { color: palette.textMuted }]}>Done Today</Text>
         </View>
       </View>
 
-      {/* 3. CADENCE FILTER TABS */}
+      {/* CADENCE TABS */}
       <View style={styles.filterTabsContainer}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.filterScroll}
+        >
           {[
             { id: 'all', label: 'All Cadences' },
             { id: 'daily', label: 'Daily / Custom' },
@@ -355,9 +374,20 @@ export default function HabitsScreen({ navigation }) {
                   Haptics.selectionAsync().catch(() => {});
                   setActiveCadenceFilter(tab.id);
                 }}
-                style={[styles.filterChip, active && styles.filterChipActive]}
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor: active ? palette.primary : palette.surface,
+                    borderColor: active ? palette.primary : palette.border,
+                  },
+                ]}
               >
-                <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    { color: active ? '#ffffff' : palette.textMuted },
+                  ]}
+                >
                   {tab.label}
                 </Text>
               </TouchableOpacity>
@@ -366,10 +396,9 @@ export default function HabitsScreen({ navigation }) {
         </ScrollView>
       </View>
 
-      {/* 4. HABITS LIST */}
       {loading ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primaryLight} />
+          <ActivityIndicator size="large" color={palette.primary} />
         </View>
       ) : (
         <FlatList
@@ -383,14 +412,16 @@ export default function HabitsScreen({ navigation }) {
                 setRefreshing(true);
                 fetchHabits();
               }}
-              tintColor={colors.primaryLight}
+              tintColor={palette.primary}
             />
           }
           ListEmptyComponent={
             <View style={styles.emptyContainer}>
-              <Flame size={42} color={colors.textSubtle} strokeWidth={1.5} />
-              <Text style={styles.emptyTitle}>No Habits Configured</Text>
-              <Text style={styles.emptySub}>
+              <Flame size={40} color={palette.textSubtle} strokeWidth={1.5} />
+              <Text style={[styles.emptyTitle, { color: palette.text }]}>
+                No Habits Configured
+              </Text>
+              <Text style={[styles.emptySub, { color: palette.textMuted }]}>
                 Tap "+ New" above to build a consistent daily, weekly or monthly routine.
               </Text>
             </View>
@@ -404,12 +435,16 @@ export default function HabitsScreen({ navigation }) {
             if (freq === 'weekly') cadenceLabel = 'Weekly';
             if (freq === 'monthly') cadenceLabel = 'Monthly';
             if (freq === 'custom') {
-              const activeCount = (item.customDays || []).length;
-              cadenceLabel = `${activeCount} days/wk`;
+              cadenceLabel = `${(item.customDays || []).length} days/wk`;
             }
 
             return (
-              <View style={styles.card}>
+              <View
+                style={[
+                  styles.card,
+                  { backgroundColor: palette.card, borderColor: palette.border },
+                ]}
+              >
                 <View style={styles.cardHeader}>
                   <View style={{ flex: 1 }}>
                     <View style={styles.cardMetaRow}>
@@ -419,42 +454,44 @@ export default function HabitsScreen({ navigation }) {
                         </Text>
                       </View>
 
-                      <View style={styles.cadencePill}>
-                        <Calendar size={11} color={colors.textMuted} />
-                        <Text style={styles.cadencePillText}>{cadenceLabel}</Text>
+                      <View style={[styles.cadencePill, { backgroundColor: palette.surfaceAlt }]}>
+                        <Calendar size={11} color={palette.textMuted} />
+                        <Text style={[styles.cadencePillText, { color: palette.textMuted }]}>
+                          {cadenceLabel}
+                        </Text>
                       </View>
 
                       <View style={styles.streakBadge}>
-                        <Flame size={13} color="#f59e0b" fill="#f59e0b" />
+                        <Flame size={12} color="#f59e0b" fill="#f59e0b" />
                         <Text style={styles.streakBadgeText}>{item.streak || 0} streak</Text>
                       </View>
                     </View>
 
-                    <Text style={styles.habitName}>{item.name}</Text>
+                    <Text style={[styles.habitName, { color: palette.text }]}>{item.name}</Text>
                     {item.description ? (
-                      <Text style={styles.habitDesc} numberOfLines={1}>{item.description}</Text>
+                      <Text
+                        style={[styles.habitDesc, { color: palette.textMuted }]}
+                        numberOfLines={1}
+                      >
+                        {item.description}
+                      </Text>
                     ) : null}
                   </View>
 
                   <View style={styles.cardActions}>
-                    <TouchableOpacity
-                      style={styles.iconBtn}
-                      onPress={() => openEditModal(item)}
-                    >
-                      <Text style={styles.editBtnText}>Edit</Text>
+                    <TouchableOpacity style={styles.iconBtn} onPress={() => openEditModal(item)}>
+                      <Text style={[styles.editBtnText, { color: palette.primary }]}>Edit</Text>
                     </TouchableOpacity>
-
                     <TouchableOpacity
                       style={styles.iconBtn}
                       onPress={() => handleDelete(item._id)}
                     >
-                      <Trash2 size={15} color={colors.textSubtle} />
+                      <Trash2 size={15} color={palette.textSubtle} />
                     </TouchableOpacity>
                   </View>
                 </View>
 
-                {/* Tracking Slots Strip (Only shows scheduled cadence days!) */}
-                <View style={styles.slotsStrip}>
+                <View style={[styles.slotsStrip, { borderTopColor: palette.border }]}>
                   {slots.map((slot) => {
                     const isCompleted = (item.completedDates || []).includes(slot.key);
                     return (
@@ -462,19 +499,28 @@ export default function HabitsScreen({ navigation }) {
                         key={slot.key}
                         style={[
                           styles.slotButton,
-                          isCompleted && {
-                            backgroundColor: habitColor,
-                            borderColor: habitColor,
+                          {
+                            backgroundColor: isCompleted ? habitColor : palette.inputBg,
+                            borderColor: isCompleted
+                              ? habitColor
+                              : slot.isCurrent
+                              ? palette.primary
+                              : palette.border,
+                            borderWidth: slot.isCurrent && !isCompleted ? 1.5 : 1,
                           },
-                          slot.isCurrent && !isCompleted && styles.slotButtonCurrent,
                         ]}
                         onPress={() => handleToggleSlot(item, slot.key)}
                       >
                         <Text
                           style={[
                             styles.slotLabel,
-                            isCompleted && styles.slotTextCompleted,
-                            slot.isCurrent && !isCompleted && { color: colors.primaryLight },
+                            {
+                              color: isCompleted
+                                ? '#ffffff'
+                                : slot.isCurrent
+                                ? palette.primary
+                                : palette.textMuted,
+                            },
                           ]}
                         >
                           {slot.label}
@@ -486,7 +532,10 @@ export default function HabitsScreen({ navigation }) {
                           <Text
                             style={[
                               styles.slotSub,
-                              slot.isCurrent && { color: colors.primaryLight, fontWeight: '700' },
+                              {
+                                color: slot.isCurrent ? palette.primary : palette.textSubtle,
+                                fontWeight: slot.isCurrent ? '800' : '600',
+                              },
                             ]}
                           >
                             {slot.subLabel}
@@ -502,54 +551,78 @@ export default function HabitsScreen({ navigation }) {
         />
       )}
 
-      {/* 5. CREATE & EDIT HABIT MODAL */}
+      {/* CREATE & EDIT HABIT MODAL */}
       <Modal
         visible={modalVisible}
         animationType="slide"
-        transparent={true}
+        transparent
         onRequestClose={() => setModalVisible(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalHandle} />
+        <View style={[styles.modalOverlay, { backgroundColor: palette.backdrop }]}>
+          <View
+            style={[
+              styles.modalContainer,
+              {
+                backgroundColor: palette.surface,
+                borderColor: palette.border,
+                paddingBottom: Math.max(insets.bottom, 20) + 10,
+              },
+            ]}
+          >
+            <View style={[styles.modalHandle, { backgroundColor: palette.borderLight }]} />
 
-            <View style={styles.modalHeader}>
+            <View style={[styles.modalHeader, { borderBottomColor: palette.border }]}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                 <View style={styles.modalIconWrap}>
                   <Flame size={18} color="#f59e0b" />
                 </View>
-                <Text style={styles.modalTitle}>
+                <Text style={[styles.modalTitle, { color: palette.text }]}>
                   {editingHabit ? 'Edit Habit Routine' : 'Create Habit Routine'}
                 </Text>
               </View>
               <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.modalCloseBtn}>
-                <X size={20} color={colors.textMuted} />
+                <X size={20} color={palette.textMuted} />
               </TouchableOpacity>
             </View>
 
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.modalScroll}>
-              {/* Routine Name */}
-              <Text style={styles.inputLabel}>Routine Name *</Text>
+              <Text style={[styles.inputLabel, { color: palette.textMuted }]}>Routine Name *</Text>
               <TextInput
-                style={styles.textInput}
+                style={[
+                  styles.textInput,
+                  {
+                    backgroundColor: palette.inputBg,
+                    borderColor: palette.border,
+                    color: palette.text,
+                  },
+                ]}
                 placeholder="e.g. Read 20 pages, Gym workout, Morning meditation"
-                placeholderTextColor={colors.textSubtle}
+                placeholderTextColor={palette.textSubtle}
                 value={name}
                 onChangeText={setName}
               />
 
-              {/* Description */}
-              <Text style={[styles.inputLabel, { marginTop: 14 }]}>Description (Optional)</Text>
+              <Text style={[styles.inputLabel, { color: palette.textMuted, marginTop: 14 }]}>
+                Description (Optional)
+              </Text>
               <TextInput
-                style={styles.textInput}
-                placeholder="Why is this routine important to you?"
-                placeholderTextColor={colors.textSubtle}
+                style={[
+                  styles.textInput,
+                  {
+                    backgroundColor: palette.inputBg,
+                    borderColor: palette.border,
+                    color: palette.text,
+                  },
+                ]}
+                placeholder="Why is this routine important?"
+                placeholderTextColor={palette.textSubtle}
                 value={description}
                 onChangeText={setDescription}
               />
 
-              {/* Cadence / Frequency Selector */}
-              <Text style={[styles.inputLabel, { marginTop: 14 }]}>Tracking Frequency *</Text>
+              <Text style={[styles.inputLabel, { color: palette.textMuted, marginTop: 14 }]}>
+                Tracking Frequency *
+              </Text>
               <View style={styles.frequencyRow}>
                 {[
                   { id: 'daily', label: 'Daily' },
@@ -563,14 +636,22 @@ export default function HabitsScreen({ navigation }) {
                       key={f.id}
                       style={[
                         styles.frequencyChip,
-                        isSelected && styles.frequencyChipSelected,
+                        {
+                          backgroundColor: isSelected ? palette.primaryMuted : palette.inputBg,
+                          borderColor: isSelected ? palette.primary : palette.border,
+                        },
                       ]}
                       onPress={() => {
                         Haptics.selectionAsync().catch(() => {});
                         setFrequency(f.id);
                       }}
                     >
-                      <Text style={[styles.frequencyChipText, isSelected && styles.frequencyChipTextSelected]}>
+                      <Text
+                        style={[
+                          styles.frequencyChipText,
+                          { color: isSelected ? palette.primary : palette.textMuted },
+                        ]}
+                      >
                         {f.label}
                       </Text>
                     </TouchableOpacity>
@@ -578,10 +659,16 @@ export default function HabitsScreen({ navigation }) {
                 })}
               </View>
 
-              {/* Custom Days Selector (Only when frequency === 'custom') */}
               {frequency === 'custom' && (
-                <View style={styles.customDaysContainer}>
-                  <Text style={styles.customDaysTitle}>Select Active Days in Week:</Text>
+                <View
+                  style={[
+                    styles.customDaysContainer,
+                    { backgroundColor: palette.inputBg, borderColor: palette.border },
+                  ]}
+                >
+                  <Text style={[styles.customDaysTitle, { color: palette.textMuted }]}>
+                    Select Active Days in Week:
+                  </Text>
                   <View style={styles.daysRow}>
                     {DAY_OPTIONS.map((d) => {
                       const isActive = customDays.includes(d.day);
@@ -590,11 +677,19 @@ export default function HabitsScreen({ navigation }) {
                           key={d.day}
                           style={[
                             styles.dayCircle,
-                            isActive && { backgroundColor: color, borderColor: color },
+                            {
+                              backgroundColor: isActive ? color : palette.surface,
+                              borderColor: isActive ? color : palette.border,
+                            },
                           ]}
                           onPress={() => toggleCustomDay(d.day)}
                         >
-                          <Text style={[styles.dayCircleText, isActive && { color: '#ffffff' }]}>
+                          <Text
+                            style={[
+                              styles.dayCircleText,
+                              { color: isActive ? '#ffffff' : palette.textMuted },
+                            ]}
+                          >
                             {d.label}
                           </Text>
                         </TouchableOpacity>
@@ -604,9 +699,14 @@ export default function HabitsScreen({ navigation }) {
                 </View>
               )}
 
-              {/* Category */}
-              <Text style={[styles.inputLabel, { marginTop: 14 }]}>Category</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryScroll}>
+              <Text style={[styles.inputLabel, { color: palette.textMuted, marginTop: 14 }]}>
+                Category
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.categoryScroll}
+              >
                 {CATEGORIES.map((cat) => {
                   const isSelected = category === cat;
                   return (
@@ -614,14 +714,22 @@ export default function HabitsScreen({ navigation }) {
                       key={cat}
                       style={[
                         styles.catChip,
-                        isSelected && styles.catChipSelected,
+                        {
+                          backgroundColor: isSelected ? palette.primaryMuted : palette.inputBg,
+                          borderColor: isSelected ? palette.primary : palette.border,
+                        },
                       ]}
                       onPress={() => {
                         Haptics.selectionAsync().catch(() => {});
                         setCategory(cat);
                       }}
                     >
-                      <Text style={[styles.catChipText, isSelected && styles.catChipTextSelected]}>
+                      <Text
+                        style={[
+                          styles.catChipText,
+                          { color: isSelected ? palette.primary : palette.textMuted },
+                        ]}
+                      >
                         {cat}
                       </Text>
                     </TouchableOpacity>
@@ -629,8 +737,9 @@ export default function HabitsScreen({ navigation }) {
                 })}
               </ScrollView>
 
-              {/* Color Theme */}
-              <Text style={[styles.inputLabel, { marginTop: 14 }]}>Accent Color</Text>
+              <Text style={[styles.inputLabel, { color: palette.textMuted, marginTop: 14 }]}>
+                Accent Color
+              </Text>
               <View style={styles.colorsRow}>
                 {PRESET_COLORS.map((c) => {
                   const isSelected = color === c;
@@ -653,7 +762,6 @@ export default function HabitsScreen({ navigation }) {
                 })}
               </View>
 
-              {/* Save Button */}
               <TouchableOpacity
                 style={[styles.saveButton, { backgroundColor: color }, saving && { opacity: 0.7 }]}
                 disabled={saving}
@@ -679,44 +787,26 @@ export default function HabitsScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
+  container: { flex: 1 },
   header: {
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 12,
     paddingBottom: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  headerSubtitle: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#f59e0b',
-    letterSpacing: 0.8,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: colors.text,
-    letterSpacing: -0.5,
-  },
+  headerSubtitle: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
+  headerTitle: { fontSize: 22, fontWeight: '900', letterSpacing: -0.4 },
   addButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: colors.primary,
-    paddingHorizontal: 14,
+    paddingHorizontal: 13,
     paddingVertical: 8,
-    borderRadius: 14,
+    borderRadius: 12,
   },
-  addButtonText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
-  },
+  addButtonText: { color: '#ffffff', fontSize: 12, fontWeight: '800' },
   statsRow: {
     flexDirection: 'row',
     gap: 10,
@@ -725,62 +815,26 @@ const styles = StyleSheet.create({
   },
   statBox: {
     flex: 1,
-    backgroundColor: '#18181b',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#27272a',
     padding: 12,
     alignItems: 'center',
   },
-  statVal: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: colors.text,
-  },
-  statLbl: {
-    fontSize: 11,
-    color: colors.textMuted,
-    fontWeight: '600',
-    marginTop: 2,
-  },
-  filterTabsContainer: {
-    marginBottom: 8,
-  },
-  filterScroll: {
-    paddingHorizontal: 16,
-    gap: 8,
-  },
+  statVal: { fontSize: 18, fontWeight: '800' },
+  statLbl: { fontSize: 11, fontWeight: '600', marginTop: 2 },
+  filterTabsContainer: { marginBottom: 8 },
+  filterScroll: { paddingHorizontal: 16, gap: 8 },
   filterChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 12,
-    backgroundColor: '#18181b',
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: '#27272a',
   },
-  filterChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  filterChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  filterChipTextActive: {
-    color: '#ffffff',
-    fontWeight: '700',
-  },
-  listContent: {
-    paddingHorizontal: 16,
-    paddingBottom: 32,
-    gap: 12,
-  },
+  filterChipText: { fontSize: 12, fontWeight: '700' },
+  listContent: { paddingHorizontal: 16, paddingBottom: 28, gap: 12 },
   card: {
-    backgroundColor: '#18181b',
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#27272a',
     padding: 14,
   },
   cardHeader: {
@@ -794,149 +848,71 @@ const styles = StyleSheet.create({
     gap: 6,
     marginBottom: 6,
   },
-  categoryBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  categoryBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-  },
+  categoryBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
+  categoryBadgeText: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase' },
   cadencePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: '#202024',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
   },
-  cadencePillText: {
-    fontSize: 10,
-    color: colors.textMuted,
-    fontWeight: '600',
-  },
+  cadencePillText: { fontSize: 10, fontWeight: '700' },
   streakBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: 'rgba(245, 158, 11, 0.12)',
+    backgroundColor: 'rgba(245, 158, 11, 0.14)',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
   },
-  streakBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#f59e0b',
-  },
-  habitName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  habitDesc: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginTop: 2,
-  },
-  cardActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  iconBtn: {
-    padding: 4,
-  },
-  editBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.primaryLight,
-  },
+  streakBadgeText: { fontSize: 10, fontWeight: '700', color: '#f59e0b' },
+  habitName: { fontSize: 16, fontWeight: '800' },
+  habitDesc: { fontSize: 12, marginTop: 2 },
+  cardActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  iconBtn: { padding: 4 },
+  editBtnText: { fontSize: 12, fontWeight: '700' },
   slotsStrip: {
     flexDirection: 'row',
     gap: 8,
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#222226',
     justifyContent: 'space-between',
   },
   slotButton: {
     flex: 1,
     aspectRatio: 1,
     borderRadius: 14,
-    backgroundColor: '#202024',
-    borderWidth: 1,
-    borderColor: '#2b2b30',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 2,
   },
-  slotButtonCurrent: {
-    borderColor: colors.primaryLight,
-    borderWidth: 1.5,
-  },
-  slotLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.textMuted,
-    textTransform: 'uppercase',
-  },
-  slotSub: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textSubtle,
-    marginTop: 2,
-  },
-  slotTextCompleted: {
-    color: '#ffffff',
-    fontWeight: '800',
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+  slotLabel: { fontSize: 10, fontWeight: '800', textTransform: 'uppercase' },
+  slotSub: { fontSize: 11, marginTop: 2 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   emptyContainer: {
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 48,
     gap: 8,
   },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  emptySub: {
-    fontSize: 12,
-    color: colors.textSubtle,
-    textAlign: 'center',
-    maxWidth: 240,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.75)',
-    justifyContent: 'flex-end',
-  },
+  emptyTitle: { fontSize: 16, fontWeight: '800' },
+  emptySub: { fontSize: 12, textAlign: 'center', maxWidth: 240 },
+  modalOverlay: { flex: 1, justifyContent: 'flex-end' },
   modalContainer: {
-    backgroundColor: '#121215',
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
     borderTopWidth: 1,
-    borderColor: '#27272a',
     maxHeight: '90%',
     paddingHorizontal: 20,
-    paddingBottom: 32,
   },
   modalHandle: {
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#3f3f46',
     alignSelf: 'center',
     marginTop: 10,
     marginBottom: 12,
@@ -945,9 +921,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 14,
+    paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#222226',
   },
   modalIconWrap: {
     width: 32,
@@ -957,122 +932,52 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  modalTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.text,
-  },
-  modalCloseBtn: {
-    padding: 4,
-  },
-  modalScroll: {
-    paddingTop: 14,
-    paddingBottom: 24,
-  },
-  inputLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textMuted,
-    marginBottom: 6,
-  },
+  modalTitle: { fontSize: 16, fontWeight: '800' },
+  modalCloseBtn: { padding: 4 },
+  modalScroll: { paddingTop: 14, paddingBottom: 20 },
+  inputLabel: { fontSize: 12, fontWeight: '700', marginBottom: 6 },
   textInput: {
-    backgroundColor: '#18181b',
     borderWidth: 1,
-    borderColor: '#27272a',
-    borderRadius: 14,
+    borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 13,
-    color: colors.text,
   },
-  frequencyRow: {
-    flexDirection: 'row',
-    gap: 6,
-  },
+  frequencyRow: { flexDirection: 'row', gap: 6 },
   frequencyChip: {
     flex: 1,
     paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: '#18181b',
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: '#27272a',
     alignItems: 'center',
   },
-  frequencyChipSelected: {
-    backgroundColor: 'rgba(99, 102, 241, 0.2)',
-    borderColor: '#6366f1',
-  },
-  frequencyChipText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  frequencyChipTextSelected: {
-    color: '#818cf8',
-    fontWeight: '700',
-  },
+  frequencyChipText: { fontSize: 11, fontWeight: '700' },
   customDaysContainer: {
     marginTop: 12,
     padding: 12,
     borderRadius: 14,
-    backgroundColor: '#18181b',
     borderWidth: 1,
-    borderColor: '#27272a',
   },
-  customDaysTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textMuted,
-    marginBottom: 8,
-  },
-  daysRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
+  customDaysTitle: { fontSize: 11, fontWeight: '700', marginBottom: 8 },
+  daysRow: { flexDirection: 'row', justifyContent: 'space-between' },
   dayCircle: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#202024',
     borderWidth: 1,
-    borderColor: '#2b2b30',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dayCircleText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: colors.textMuted,
-  },
-  categoryScroll: {
-    gap: 8,
-  },
+  dayCircleText: { fontSize: 10, fontWeight: '800' },
+  categoryScroll: { gap: 8 },
   catChip: {
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 12,
-    backgroundColor: '#18181b',
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: '#27272a',
   },
-  catChipSelected: {
-    backgroundColor: 'rgba(99, 102, 241, 0.2)',
-    borderColor: '#6366f1',
-  },
-  catChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textMuted,
-  },
-  catChipTextSelected: {
-    color: '#818cf8',
-    fontWeight: '700',
-  },
-  colorsRow: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 4,
-  },
+  catChipText: { fontSize: 12, fontWeight: '700' },
+  colorsRow: { flexDirection: 'row', gap: 12, marginTop: 4 },
   colorBall: {
     width: 32,
     height: 32,
@@ -1080,22 +985,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  colorBallSelected: {
-    borderWidth: 2,
-    borderColor: '#ffffff',
-  },
+  colorBallSelected: { borderWidth: 2.5, borderColor: '#ffffff' },
   saveButton: {
-    marginTop: 20,
-    borderRadius: 16,
+    marginTop: 18,
+    borderRadius: 14,
     paddingVertical: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
-  saveButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#ffffff',
-  },
+  saveButtonText: { fontSize: 14, fontWeight: '800', color: '#ffffff' },
 });

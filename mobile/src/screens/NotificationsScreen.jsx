@@ -7,25 +7,25 @@ import {
   TouchableOpacity,
   RefreshControl,
   ActivityIndicator,
-  Alert,
 } from 'react-native';
-import {
-  Bell,
-  CheckCheck,
-  Trash,
-  ChevronLeft,
-  CircleCheck,
-  Clock,
-  Sparkles,
-} from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Bell, CheckCheck, Trash2, ShieldAlert, Volume2 } from 'lucide-react-native';
 import { api, unpack } from '../api';
-import { colors } from '../theme/colors';
+import { useTheme } from '../context/ThemeContext';
+import { useNotification } from '../context/NotificationContext';
+import { useNavigationDrawer } from '../context/NavigationDrawerContext';
+import { Topbar } from '../components/Topbar';
 
 export default function NotificationsScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
+  const { palette, isDark } = useTheme();
+  const { permissionGranted, requestPermissions, triggerTestAlert } = useNotification();
+  const { refreshCounts } = useNavigationDrawer();
+
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [filter, setFilter] = useState('all'); // 'all' | 'unread'
+  const [filter, setFilter] = useState('all');
 
   useEffect(() => {
     fetchNotifications();
@@ -35,6 +35,7 @@ export default function NotificationsScreen({ navigation }) {
     try {
       const res = await api.getNotifications();
       setNotifications(unpack(res));
+      refreshCounts();
     } catch (e) {
       console.warn('Fetch notifications error', e);
     } finally {
@@ -44,115 +45,120 @@ export default function NotificationsScreen({ navigation }) {
   };
 
   const handleMarkAsRead = async (id) => {
-    setNotifications(
-      notifications.map((n) => (n._id === id ? { ...n, read: true } : n))
-    );
+    setNotifications((prev) => prev.map((n) => (n._id === id ? { ...n, read: true } : n)));
     try {
       await api.markNotificationAsRead(id);
+      refreshCounts();
     } catch {
       fetchNotifications();
     }
   };
 
   const handleMarkAllRead = async () => {
-    setNotifications(notifications.map((n) => ({ ...n, read: true })));
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
     try {
       await api.markAllNotificationsAsRead();
+      refreshCounts();
     } catch {
       fetchNotifications();
     }
   };
 
   const handleDeleteNotif = async (id) => {
-    setNotifications(notifications.filter((n) => n._id !== id));
+    setNotifications((prev) => prev.filter((n) => n._id !== id));
     try {
       await api.deleteNotification(id);
+      refreshCounts();
     } catch {
       fetchNotifications();
     }
   };
 
-  const filteredNotifs = notifications.filter((n) => {
-    if (filter === 'unread') return !n.read;
-    return true;
-  });
-
+  const filteredNotifs = notifications.filter((n) => (filter === 'unread' ? !n.read : true));
   const unreadCount = notifications.filter((n) => !n.read).length;
 
-  const renderNotifItem = ({ item }) => (
-    <TouchableOpacity
-      style={[styles.notifCard, !item.read && styles.notifCardUnread]}
-      onPress={() => handleMarkAsRead(item._id)}
-      activeOpacity={0.7}
-    >
-      <View style={styles.notifIconBox}>
-        <Bell size={18} color={item.read ? colors.textSubtle : colors.primaryLight} />
-      </View>
-
-      <View style={styles.notifBody}>
-        <Text style={[styles.notifTitle, !item.read && styles.notifTitleUnread]}>
-          {item.title || 'Notification'}
-        </Text>
-        <Text style={styles.notifMessage} numberOfLines={2}>
-          {item.message || item.content || 'No details provided'}
-        </Text>
-        <Text style={styles.notifTime}>
-          {new Date(item.createdAt || Date.now()).toLocaleDateString([], {
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          })}
-        </Text>
-      </View>
-
-      <TouchableOpacity
-        style={styles.deleteBtn}
-        onPress={() => handleDeleteNotif(item._id)}
-      >
-        <Trash size={16} color={colors.textSubtle} />
-      </TouchableOpacity>
-    </TouchableOpacity>
-  );
-
   return (
-    <View style={styles.container}>
-      {/* Header */}
+    <View style={[styles.container, { backgroundColor: palette.bg }]}>
+      <Topbar
+        title="Notifications"
+        showBack={navigation?.canGoBack?.()}
+        onBack={() => navigation.goBack()}
+      />
+
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-            <ChevronLeft size={22} color={colors.text} />
-          </TouchableOpacity>
-          <View>
-            <Text style={styles.headerSub}>INBOX &amp; ALERTS</Text>
-            <Text style={styles.headerTitle}>Notifications</Text>
-          </View>
+        <View>
+          <Text style={[styles.headerSub, { color: palette.primary }]}>INBOX &amp; ALERTS</Text>
+          <Text style={[styles.headerTitle, { color: palette.text }]}>Notifications</Text>
         </View>
 
-        {unreadCount > 0 && (
-          <TouchableOpacity style={styles.markAllBtn} onPress={handleMarkAllRead}>
-            <CheckCheck size={16} color={colors.primaryLight} />
-            <Text style={styles.markAllText}>Mark read</Text>
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <TouchableOpacity
+            style={[styles.pillBtn, { backgroundColor: 'rgba(16, 185, 129, 0.14)' }]}
+            onPress={() => triggerTestAlert(0)}
+          >
+            <Volume2 size={14} color="#10b981" />
+            <Text style={[styles.pillBtnText, { color: '#10b981' }]}>Test</Text>
           </TouchableOpacity>
-        )}
+
+          {unreadCount > 0 && (
+            <TouchableOpacity
+              style={[styles.pillBtn, { backgroundColor: palette.primaryMuted }]}
+              onPress={handleMarkAllRead}
+            >
+              <CheckCheck size={14} color={palette.primary} />
+              <Text style={[styles.pillBtnText, { color: palette.primary }]}>Read all</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
-      {/* Filter Tabs */}
+      {!permissionGranted && (
+        <TouchableOpacity
+          style={[
+            styles.permCard,
+            {
+              backgroundColor: isDark ? 'rgba(245, 158, 11, 0.14)' : '#fffbeb',
+              borderColor: isDark ? 'rgba(245, 158, 11, 0.35)' : '#fde68a',
+            },
+          ]}
+          onPress={() => requestPermissions({ interactiveAlert: true })}
+        >
+          <ShieldAlert size={16} color="#d97706" />
+          <Text style={styles.permText}>
+            Device notifications are disabled — Tap to allow permissions
+          </Text>
+        </TouchableOpacity>
+      )}
+
       <View style={styles.filterBar}>
         <TouchableOpacity
-          style={[styles.filterChip, filter === 'all' && styles.filterChipActive]}
+          style={[
+            styles.filterChip,
+            {
+              backgroundColor: filter === 'all' ? palette.primary : palette.surface,
+              borderColor: filter === 'all' ? palette.primary : palette.border,
+            },
+          ]}
           onPress={() => setFilter('all')}
         >
-          <Text style={[styles.filterText, filter === 'all' && styles.filterTextActive]}>
+          <Text style={[styles.filterText, { color: filter === 'all' ? '#fff' : palette.textMuted }]}>
             All ({notifications.length})
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          style={[styles.filterChip, filter === 'unread' && styles.filterChipActive]}
+          style={[
+            styles.filterChip,
+            {
+              backgroundColor: filter === 'unread' ? palette.primary : palette.surface,
+              borderColor: filter === 'unread' ? palette.primary : palette.border,
+            },
+          ]}
           onPress={() => setFilter('unread')}
         >
-          <Text style={[styles.filterText, filter === 'unread' && styles.filterTextActive]}>
+          <Text
+            style={[styles.filterText, { color: filter === 'unread' ? '#fff' : palette.textMuted }]}
+          >
             Unread ({unreadCount})
           </Text>
         </TouchableOpacity>
@@ -160,14 +166,16 @@ export default function NotificationsScreen({ navigation }) {
 
       {loading && !refreshing ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
+          <ActivityIndicator size="large" color={palette.primary} />
         </View>
       ) : (
         <FlatList
           data={filteredNotifs}
           keyExtractor={(item) => item._id}
-          renderItem={renderNotifItem}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: Math.max(insets.bottom, 20) + 24 },
+          ]}
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
@@ -175,18 +183,64 @@ export default function NotificationsScreen({ navigation }) {
                 setRefreshing(true);
                 fetchNotifications();
               }}
-              tintColor={colors.primary}
+              tintColor={palette.primary}
             />
           }
           ListEmptyComponent={
-            <View style={styles.emptyCard}>
-              <CircleCheck size={36} color="#10b981" style={{ marginBottom: 12 }} />
-              <Text style={styles.emptyTitle}>All caught up!</Text>
-              <Text style={styles.emptySubtitle}>
-                You have no new alerts, mentions, or team task assignments right now.
+            <View
+              style={[
+                styles.emptyCard,
+                { backgroundColor: palette.card, borderColor: palette.border },
+              ]}
+            >
+              <Bell size={34} color={palette.textSubtle} style={{ marginBottom: 10 }} />
+              <Text style={[styles.emptyTitle, { color: palette.text }]}>All caught up!</Text>
+              <Text style={[styles.emptySub, { color: palette.textMuted }]}>
+                No {filter === 'unread' ? 'unread ' : ''}notifications right now.
               </Text>
             </View>
           }
+          renderItem={({ item }) => (
+            <TouchableOpacity
+              style={[
+                styles.notifCard,
+                {
+                  backgroundColor: !item.read ? palette.primaryMuted : palette.card,
+                  borderColor: !item.read ? palette.primaryBorder : palette.border,
+                },
+              ]}
+              onPress={() => handleMarkAsRead(item._id)}
+              activeOpacity={0.75}
+            >
+              <View style={[styles.notifIconBox, { backgroundColor: palette.surfaceAlt }]}>
+                <Bell size={17} color={item.read ? palette.textSubtle : palette.primary} />
+              </View>
+
+              <View style={styles.notifBody}>
+                <Text style={[styles.notifTitle, { color: palette.text }]}>
+                  {item.title || 'Notification'}
+                </Text>
+                <Text style={[styles.notifMessage, { color: palette.textMuted }]} numberOfLines={2}>
+                  {item.message || item.content || 'No details provided'}
+                </Text>
+                <Text style={[styles.notifTime, { color: palette.textSubtle }]}>
+                  {new Date(item.createdAt || Date.now()).toLocaleDateString([], {
+                    month: 'short',
+                    day: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                style={styles.deleteBtn}
+                onPress={() => handleDeleteNotif(item._id)}
+              >
+                <Trash2 size={16} color={palette.textSubtle} />
+              </TouchableOpacity>
+            </TouchableOpacity>
+          )}
         />
       )}
     </View>
@@ -194,166 +248,74 @@ export default function NotificationsScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  center: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
+  container: { flex: 1 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 54,
-    paddingBottom: 16,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    paddingTop: 12,
+    paddingBottom: 10,
   },
-  headerLeft: {
+  headerSub: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
+  headerTitle: { fontSize: 22, fontWeight: '900' },
+  pillBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-  },
-  backBtn: {
-    padding: 4,
-  },
-  headerSub: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: colors.primaryLight,
-    letterSpacing: 0.8,
-  },
-  headerTitle: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: colors.text,
-  },
-  markAllBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: colors.card,
+    gap: 5,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: 10,
+  },
+  pillBtnText: { fontSize: 12, fontWeight: '800' },
+  permCard: {
+    marginHorizontal: 16,
+    marginBottom: 10,
+    padding: 11,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: colors.border,
-  },
-  markAllText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.primaryLight,
-  },
-  filterBar: {
     flexDirection: 'row',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    alignItems: 'center',
     gap: 8,
   },
+  permText: { fontSize: 11.5, fontWeight: '700', color: '#b45309', flex: 1 },
+  filterBar: { flexDirection: 'row', paddingHorizontal: 16, gap: 8, marginBottom: 10 },
   filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 10,
-    backgroundColor: colors.card,
+    paddingHorizontal: 13,
+    paddingVertical: 7,
+    borderRadius: 11,
     borderWidth: 1,
-    borderColor: colors.border,
   },
-  filterChipActive: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
-  filterText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.textMuted,
-  },
-  filterTextActive: {
-    color: '#ffffff',
-  },
-  listContent: {
-    padding: 16,
-    paddingBottom: 40,
-    gap: 10,
-  },
+  filterText: { fontSize: 12, fontWeight: '700' },
+  listContent: { paddingHorizontal: 16, gap: 10 },
   notifCard: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    backgroundColor: colors.card,
+    padding: 14,
     borderRadius: 18,
-    padding: 16,
     borderWidth: 1,
-    borderColor: colors.border,
     gap: 12,
   },
-  notifCardUnread: {
-    borderColor: 'rgba(99, 102, 241, 0.4)',
-    backgroundColor: 'rgba(99, 102, 241, 0.05)',
-  },
   notifIconBox: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     borderRadius: 12,
-    backgroundColor: colors.surface,
-    justifyContent: 'center',
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
+    justifyContent: 'center',
   },
-  notifBody: {
-    flex: 1,
-  },
-  notifTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.textMuted,
-    marginBottom: 4,
-  },
-  notifTitleUnread: {
-    fontWeight: '800',
-    color: colors.text,
-  },
-  notifMessage: {
-    fontSize: 12,
-    color: colors.textMuted,
-    lineHeight: 18,
-    marginBottom: 6,
-  },
-  notifTime: {
-    fontSize: 11,
-    color: colors.textSubtle,
-    fontWeight: '600',
-  },
-  deleteBtn: {
-    padding: 6,
-  },
+  notifBody: { flex: 1 },
+  notifTitle: { fontSize: 14, fontWeight: '800' },
+  notifMessage: { fontSize: 12.5, marginTop: 2, lineHeight: 17 },
+  notifTime: { fontSize: 10.5, marginTop: 4, fontWeight: '600' },
+  deleteBtn: { padding: 4 },
   emptyCard: {
-    backgroundColor: colors.card,
+    padding: 32,
     borderRadius: 20,
-    padding: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 30,
     borderWidth: 1,
-    borderColor: colors.border,
+    alignItems: 'center',
+    marginTop: 12,
   },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: colors.text,
-    marginBottom: 6,
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    color: colors.textSubtle,
-    textAlign: 'center',
-    lineHeight: 18,
-  },
+  emptyTitle: { fontSize: 16, fontWeight: '800', marginBottom: 4 },
+  emptySub: { fontSize: 12, textAlign: 'center' },
 });

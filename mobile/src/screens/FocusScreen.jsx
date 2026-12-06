@@ -5,22 +5,14 @@ import {
   Text,
   TouchableOpacity,
   Vibration,
-  Platform,
   Alert,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Haptics from 'expo-haptics';
-import {
-  Timer,
-  Play,
-  Pause,
-  RotateCcw,
-  Sparkles,
-  ChevronLeft,
-  Flame,
-  Award,
-} from 'lucide-react-native';
-import { api, unpack } from '../api';
-import { colors } from '../theme/colors';
+import { Play, Pause, RotateCcw } from 'lucide-react-native';
+import { api } from '../api';
+import { useTheme } from '../context/ThemeContext';
+import { Topbar } from '../components/Topbar';
 
 const MODES = [
   { id: 'pomodoro', label: 'Pomodoro (25m)', duration: 25 * 60 },
@@ -29,6 +21,9 @@ const MODES = [
 ];
 
 export default function FocusScreen({ navigation }) {
+  const insets = useSafeAreaInsets();
+  const { palette } = useTheme();
+
   const [activeMode, setActiveMode] = useState('pomodoro');
   const [timeLeft, setTimeLeft] = useState(25 * 60);
   const [isRunning, setIsRunning] = useState(false);
@@ -44,7 +39,6 @@ export default function FocusScreen({ navigation }) {
       setIsRunning(false);
       setCompletedSessions((prev) => prev + 1);
       Vibration.vibrate([500, 500, 500]);
-      // Log session to backend
       const durationMins = activeMode === 'pomodoro' ? 25 : activeMode === 'shortBreak' ? 5 : 15;
       api.logFocusSession({ duration: durationMins, mode: activeMode }).catch(() => {});
       Alert.alert('Session Complete! 🎉', 'Great work staying in deep flow. Take a mindful breath!');
@@ -83,94 +77,126 @@ export default function FocusScreen({ navigation }) {
   );
 
   return (
-    <View style={styles.container}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          {navigation?.canGoBack() && (
-            <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-              <ChevronLeft size={22} color={colors.text} />
-            </TouchableOpacity>
-          )}
-          <View>
-            <Text style={styles.headerSub}>DEEP WORK ENGINE</Text>
-            <Text style={styles.headerTitle}>Focus Timer</Text>
-          </View>
-        </View>
-      </View>
+    <View style={[styles.container, { backgroundColor: palette.bg }]}>
+      <Topbar
+        title="Focus Timer"
+        showBack={navigation?.canGoBack?.()}
+        onBack={() => navigation.goBack()}
+      />
 
-      {/* Mode Switcher */}
-      <View style={styles.modeRow}>
-        {MODES.map((mode) => {
-          const isSelected = activeMode === mode.id;
-          return (
-            <TouchableOpacity
-              key={mode.id}
-              style={[styles.modePill, isSelected && styles.modePillActive]}
-              onPress={() => selectMode(mode)}
-            >
-              <Text style={[styles.modeText, isSelected && styles.modeTextActive]}>
-                {mode.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {/* Circular Timer Display */}
-      <View style={styles.timerCircleWrapper}>
+      <View
+        style={[
+          styles.body,
+          { paddingBottom: Math.max(insets.bottom, 20) + 18 },
+        ]}
+      >
         <View
           style={[
-            styles.timerCircle,
-            isRunning && { borderColor: colors.primary, shadowColor: colors.primary },
+            styles.modeRow,
+            { backgroundColor: palette.surface, borderColor: palette.border },
           ]}
         >
-          <Text style={styles.timerDisplay}>{formatTime(timeLeft)}</Text>
-          <Text style={styles.sessionStatus}>
-            {isRunning ? '🎯 IN DEEP FLOW' : 'INTERVAL PAUSED'}
-          </Text>
-          <Text style={styles.progressText}>{progressPercent}% Elapsed</Text>
+          {MODES.map((mode) => {
+            const isSelected = activeMode === mode.id;
+            return (
+              <TouchableOpacity
+                key={mode.id}
+                style={[
+                  styles.modePill,
+                  isSelected && { backgroundColor: palette.primary },
+                ]}
+                onPress={() => selectMode(mode)}
+              >
+                <Text
+                  style={[
+                    styles.modeText,
+                    { color: isSelected ? '#ffffff' : palette.textMuted },
+                  ]}
+                >
+                  {mode.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
-      </View>
 
-      {/* Control Buttons */}
-      <View style={styles.controlsRow}>
-        <TouchableOpacity style={styles.resetBtn} onPress={resetTimer}>
-          <RotateCcw size={18} color={colors.textMuted} />
-          <Text style={styles.resetText}>Reset</Text>
-        </TouchableOpacity>
+        <View style={styles.timerCircleWrapper}>
+          <View
+            style={[
+              styles.timerCircle,
+              {
+                backgroundColor: palette.card,
+                borderColor: isRunning ? palette.primary : palette.border,
+              },
+            ]}
+          >
+            <Text style={[styles.timerDisplay, { color: palette.text }]}>
+              {formatTime(timeLeft)}
+            </Text>
+            <Text style={[styles.sessionStatus, { color: palette.primary }]}>
+              {isRunning ? '🎯 IN DEEP FLOW' : 'INTERVAL PAUSED'}
+            </Text>
+            <Text style={[styles.progressText, { color: palette.textMuted }]}>
+              {progressPercent}% Elapsed
+            </Text>
+          </View>
+        </View>
 
-        <TouchableOpacity
-          style={[styles.primaryActionBtn, isRunning && styles.pauseBtn]}
-          onPress={toggleTimer}
-          activeOpacity={0.85}
+        <View style={styles.controlsRow}>
+          <TouchableOpacity
+            style={[
+              styles.resetBtn,
+              { backgroundColor: palette.surface, borderColor: palette.border },
+            ]}
+            onPress={resetTimer}
+          >
+            <RotateCcw size={18} color={palette.textMuted} />
+            <Text style={[styles.resetText, { color: palette.textMuted }]}>Reset</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.primaryActionBtn,
+              { backgroundColor: isRunning ? '#f59e0b' : palette.primary },
+            ]}
+            onPress={toggleTimer}
+            activeOpacity={0.85}
+          >
+            {isRunning ? (
+              <>
+                <Pause size={20} color="#fff" />
+                <Text style={styles.primaryActionText}>Pause</Text>
+              </>
+            ) : (
+              <>
+                <Play size={20} color="#fff" fill="#fff" />
+                <Text style={styles.primaryActionText}>Start Deep Work</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+
+        <View
+          style={[
+            styles.statsCard,
+            { backgroundColor: palette.card, borderColor: palette.border },
+          ]}
         >
-          {isRunning ? (
-            <>
-              <Pause size={20} color="#fff" />
-              <Text style={styles.primaryActionText}>Pause</Text>
-            </>
-          ) : (
-            <>
-              <Play size={20} color="#fff" fill="#fff" />
-              <Text style={styles.primaryActionText}>Start Deep Work</Text>
-            </>
-          )}
-        </TouchableOpacity>
-      </View>
-
-      {/* Stats footer */}
-      <View style={styles.statsCard}>
-        <View style={styles.statCol}>
-          <Text style={styles.statNum}>{completedSessions}</Text>
-          <Text style={styles.statLabel}>Sessions Completed</Text>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.statCol}>
-          <Text style={[styles.statNum, { color: colors.primaryLight }]}>
-            {completedSessions * 25}m
-          </Text>
-          <Text style={styles.statLabel}>Total Focus Logged</Text>
+          <View style={styles.statCol}>
+            <Text style={[styles.statNum, { color: palette.text }]}>{completedSessions}</Text>
+            <Text style={[styles.statLabel, { color: palette.textMuted }]}>
+              Sessions Completed
+            </Text>
+          </View>
+          <View style={[styles.statDivider, { backgroundColor: palette.border }]} />
+          <View style={styles.statCol}>
+            <Text style={[styles.statNum, { color: palette.primary }]}>
+              {completedSessions * 25}m
+            </Text>
+            <Text style={[styles.statLabel, { color: palette.textMuted }]}>
+              Total Focus Logged
+            </Text>
+          </View>
         </View>
       </View>
     </View>
@@ -178,166 +204,71 @@ export default function FocusScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  container: {
+  container: { flex: 1 },
+  body: {
     flex: 1,
-    backgroundColor: colors.bg,
     paddingHorizontal: 20,
+    paddingTop: 14,
     justifyContent: 'space-between',
-    paddingBottom: 40,
-  },
-  header: {
-    paddingTop: 54,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  backBtn: {
-    padding: 4,
-  },
-  headerSub: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: colors.primaryLight,
-    letterSpacing: 0.8,
-  },
-  headerTitle: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: colors.text,
   },
   modeRow: {
     flexDirection: 'row',
-    backgroundColor: colors.surface,
     borderRadius: 16,
     padding: 4,
     borderWidth: 1,
-    borderColor: colors.border,
-    marginTop: 10,
   },
   modePill: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 9,
     borderRadius: 12,
     alignItems: 'center',
   },
-  modePillActive: {
-    backgroundColor: colors.card,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  modeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textSubtle,
-  },
-  modeTextActive: {
-    color: colors.text,
-    fontWeight: '800',
-  },
-  timerCircleWrapper: {
-    alignItems: 'center',
-    marginVertical: 16,
-  },
+  modeText: { fontSize: 11, fontWeight: '700' },
+  timerCircleWrapper: { alignItems: 'center', justifyContent: 'center' },
   timerCircle: {
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: colors.card,
-    borderWidth: 8,
-    borderColor: colors.border,
+    width: 245,
+    height: 245,
+    borderRadius: 125,
+    borderWidth: 4,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 8,
   },
-  timerDisplay: {
-    fontSize: 52,
-    fontWeight: '900',
-    color: colors.text,
-    letterSpacing: -1,
-  },
-  sessionStatus: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: colors.primaryLight,
-    letterSpacing: 0.8,
-    marginTop: 6,
-  },
-  progressText: {
-    fontSize: 12,
-    color: colors.textSubtle,
-    marginTop: 4,
-    fontWeight: '600',
-  },
-  controlsRow: {
-    flexDirection: 'row',
-    gap: 12,
-    alignItems: 'center',
-  },
+  timerDisplay: { fontSize: 54, fontWeight: '900', letterSpacing: -1 },
+  sessionStatus: { fontSize: 11, fontWeight: '800', letterSpacing: 1 },
+  progressText: { fontSize: 12, fontWeight: '600' },
+  controlsRow: { flexDirection: 'row', gap: 12 },
   resetBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
-    backgroundColor: colors.card,
-    paddingVertical: 16,
-    paddingHorizontal: 20,
-    borderRadius: 18,
+    paddingVertical: 15,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.border,
   },
-  resetText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: colors.textMuted,
-  },
+  resetText: { fontSize: 14, fontWeight: '700' },
   primaryActionBtn: {
-    flex: 1,
+    flex: 2,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: colors.primary,
-    paddingVertical: 16,
-    borderRadius: 18,
+    paddingVertical: 15,
+    borderRadius: 16,
   },
-  pauseBtn: {
-    backgroundColor: '#f59e0b',
-  },
-  primaryActionText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '900',
-  },
+  primaryActionText: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
   statsCard: {
     flexDirection: 'row',
-    backgroundColor: colors.card,
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
+    alignItems: 'center',
     justifyContent: 'space-around',
-    alignItems: 'center',
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingVertical: 16,
   },
-  statCol: {
-    alignItems: 'center',
-  },
-  statNum: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: colors.text,
-  },
-  statLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.textSubtle,
-    marginTop: 2,
-  },
-  statDivider: {
-    width: 1,
-    height: 30,
-    backgroundColor: colors.border,
-  },
+  statCol: { alignItems: 'center' },
+  statNum: { fontSize: 22, fontWeight: '900' },
+  statLabel: { fontSize: 11, fontWeight: '600', marginTop: 2 },
+  statDivider: { width: 1, height: 32 },
 });
