@@ -1,9 +1,28 @@
 import express from 'express';
+import mongoose from 'mongoose';
 import { eventStore } from '../services/storeService.js';
 import { requireAuth } from '../middleware/auth.js';
+import Team from '../models/Team.js';
+import { isMongoActive } from '../storage/dataStore.js';
 
 const router = express.Router();
 router.use(requireAuth);
+
+const isUserTeamMember = async (teamId, userId, userEmail = '') => {
+  if (!teamId) return true;
+  if (!isMongoActive || !Team) return false;
+  if (!mongoose.Types.ObjectId.isValid(teamId)) return false;
+  const team = await Team.findById(teamId).lean();
+  if (!team) return null;
+  const uid = userId.toString();
+  const email = (userEmail || '').toLowerCase().trim();
+  return (
+    team.owner?.toString() === uid ||
+    (team.members || []).some(
+      (m) => (m.user && m.user.toString() === uid) || (m.email && m.email.toLowerCase().trim() === email)
+    )
+  );
+};
 
 // GET /api/events
 router.get('/', async (req, res) => {
@@ -11,9 +30,16 @@ router.get('/', async (req, res) => {
     const { teamId } = req.query;
     let query;
     if (teamId) {
+      const access = await isUserTeamMember(teamId, req.userId, req.user?.email);
+      if (access === null) {
+        return res.status(404).json({ success: false, message: 'Team workspace not found' });
+      }
+      if (!access) {
+        return res.status(403).json({ success: false, message: 'Access denied: You are not a member of this team workspace.' });
+      }
       query = { team: teamId };
     } else {
-      // Find events created by user OR where user is an attendee OR public team event
+      // Find events created by user OR where user is an attendee
       query = {
         $or: [
           { userId: req.userId },
@@ -54,6 +80,16 @@ router.post('/', async (req, res) => {
 
     if (!title || !startDate) {
       return res.status(400).json({ success: false, message: 'Title and start date are required' });
+    }
+
+    if (teamId) {
+      const access = await isUserTeamMember(teamId, req.userId, req.user?.email);
+      if (access === null) {
+        return res.status(404).json({ success: false, message: 'Team workspace not found' });
+      }
+      if (!access) {
+        return res.status(403).json({ success: false, message: 'Access denied: You are not a member of this team workspace.' });
+      }
     }
 
     const event = await eventStore.create({

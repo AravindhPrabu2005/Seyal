@@ -353,18 +353,31 @@ router.delete('/:teamId/members/:memberId', async (req, res) => {
   }
 });
 
+// Helper to verify user belongs to team
+const isTeamMemberOrOwner = (team, userId, userEmail = '') => {
+  if (!team) return false;
+  const uid = userId.toString();
+  const email = (userEmail || '').toLowerCase().trim();
+  return (
+    team.owner?.toString() === uid ||
+    (team.members || []).some(
+      (m) => (m.user && m.user.toString() === uid) || (m.email && m.email.toLowerCase().trim() === email)
+    )
+  );
+};
+
 // @route   GET /api/teams/:teamId/analytics
 // @desc    Team productivity velocity & task breakdown (Cached 30s with lean parallel aggregation)
 router.get(
   '/:teamId/analytics',
-  cacheRoute(30, (req) => `team_analytics:${req.params.teamId}`),
+  cacheRoute(30, (req) => `team_analytics:${req.params.teamId}:user:${req.userId}`),
   async (req, res) => {
     try {
       const teamId = req.params.teamId;
 
       // Parallel Lean Queries with minimal projections
       const [team, tasks] = await Promise.all([
-        Team.findById(teamId, { name: 1, members: 1, customStatuses: 1 }).lean(),
+        Team.findById(teamId, { name: 1, owner: 1, members: 1, customStatuses: 1 }).lean(),
         TeamTask.find(
           { team: teamId },
           { status: 1, priority: 1, 'assignedTo.email': 1, 'assignedTo.name': 1, 'assignedTo.avatar': 1, storyPoints: 1, timeSpentMinutes: 1, deadline: 1, createdAt: 1, completedAt: 1 }
@@ -372,6 +385,9 @@ router.get(
       ]);
 
       if (!team) return res.status(404).json({ success: false, message: 'Team not found' });
+      if (!isTeamMemberOrOwner(team, req.userId, req.user?.email)) {
+        return res.status(403).json({ success: false, message: 'Access denied. You are not a member of this team.' });
+      }
 
       const total = tasks.length;
       const completed = tasks.filter((t) => t.status === 'done').length;
@@ -460,6 +476,11 @@ router.get(
 // @desc    Member activity tracking stream
 router.get('/:teamId/activities', async (req, res) => {
   try {
+    const team = await Team.findById(req.params.teamId).select('owner members').lean();
+    if (!team) return res.status(404).json({ success: false, message: 'Team not found' });
+    if (!isTeamMemberOrOwner(team, req.userId, req.user?.email)) {
+      return res.status(403).json({ success: false, message: 'Access denied. You are not a member of this team.' });
+    }
     const logs = await ActivityLog.find({ team: req.params.teamId })
       .sort({ createdAt: -1 })
       .limit(50);

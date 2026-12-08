@@ -17,6 +17,18 @@ const focusSessionSchema = new mongoose.Schema(
       type: Number,
       required: true,
     },
+    plannedDurationMinutes: {
+      type: Number,
+      default: null,
+    },
+    startedAt: {
+      type: Date,
+      default: Date.now,
+    },
+    endedAt: {
+      type: Date,
+      default: null,
+    },
     completed: {
       type: Boolean,
       default: true,

@@ -67,6 +67,24 @@ router.get('/:orgId/overview', async (req, res) => {
     });
     if (!org) return res.status(404).json({ success: false, message: 'Organization not found' });
 
+    const uid = req.userId.toString();
+    const userEmail = (req.user?.email || '').toLowerCase().trim();
+    const isOrgAdmin =
+      org.owner?.toString() === uid ||
+      (org.admins || []).some((a) => a.toString() === uid);
+    const isOrgTeamMember = (org.teams || []).some(
+      (t) =>
+        t.owner?.toString() === uid ||
+        (t.members || []).some(
+          (m) =>
+            (m.user && (m.user._id || m.user).toString() === uid) ||
+            (m.email && m.email.toLowerCase().trim() === userEmail)
+        )
+    );
+    if (!isOrgAdmin && !isOrgTeamMember) {
+      return res.status(403).json({ success: false, message: 'Access denied. You do not belong to this organization.' });
+    }
+
     const teams = org.teams || [];
     const teamIds = teams.map((t) => t._id);
 

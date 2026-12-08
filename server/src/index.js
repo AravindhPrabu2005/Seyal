@@ -28,6 +28,7 @@ import organizationRoutes from './routes/organizations.js';
 import salesRoutes from './routes/sales.js';
 import searchRoutes from './routes/search.js';
 import notificationRoutes from './routes/notifications.js';
+import { createSeyalMcpRouter } from './mcp/server.js';
 import {
   userStore,
   todoStore,
@@ -47,6 +48,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+app.set('trust proxy', 1);
 const PORT = process.env.PORT || 5000;
 
 // Connect to Database (with intelligent fallback)
@@ -72,7 +74,9 @@ app.use((req, res, next) => {
     }
   }
 
-  const apiIndex = req.url.indexOf('/api');
+  const queryIndex = req.url.indexOf('?');
+  const pathPart = queryIndex === -1 ? req.url : req.url.slice(0, queryIndex);
+  const apiIndex = pathPart.indexOf('/api');
   if (apiIndex > 0) {
     req.url = req.url.slice(apiIndex);
   }
@@ -87,8 +91,9 @@ app.use((req, res, next) => {
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'Origin, X-Requested-With, Content-Type, Accept, Authorization'
+    'Origin, X-Requested-With, Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version'
   );
+  res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, WWW-Authenticate');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -100,7 +105,8 @@ app.use(cors({
   origin: true,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization'],
+  allowedHeaders: ['Origin', 'X-Requested-With', 'Content-Type', 'Accept', 'Authorization', 'Mcp-Session-Id', 'MCP-Protocol-Version'],
+  exposedHeaders: ['Mcp-Session-Id', 'WWW-Authenticate'],
 }));
 
 app.options('*', (req, res) => {
@@ -110,8 +116,9 @@ app.options('*', (req, res) => {
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
   res.setHeader(
     'Access-Control-Allow-Headers',
-    'Origin, X-Requested-With, Content-Type, Accept, Authorization'
+    'Origin, X-Requested-With, Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version'
   );
+  res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id, WWW-Authenticate');
   return res.status(200).end();
 });
 // Gzip / Brotli compression for fast transfer and lower AWS egress costs
@@ -122,9 +129,15 @@ if (process.env.NODE_ENV !== 'production') {
   app.use(morgan('dev'));
 }
 
-// Ensure DB is connected before handling API operations
+// Ensure DB is connected before handling API or MCP/OAuth operations
 app.use(async (req, res, next) => {
-  if (req.url.startsWith('/api') && req.url !== '/api/health') {
+  const isMcpOrOAuth =
+    req.url.startsWith('/mcp') ||
+    req.url.startsWith('/authorize') ||
+    req.url.startsWith('/token') ||
+    req.url.startsWith('/register') ||
+    req.url.startsWith('/revoke');
+  if ((req.url.startsWith('/api') && req.url !== '/api/health') || isMcpOrOAuth) {
     await connectDB();
   }
   next();
@@ -291,6 +304,12 @@ app.all('/api/*', (req, res) => {
     message: `API endpoint not found: ${req.method} ${req.originalUrl}`,
   });
 });
+
+// Mount ChatGPT Remote MCP Server & OAuth 2.1 Endpoints
+if (process.env.MCP_MOUNT_IN_APP !== 'false') {
+  const { router: mcpRouter } = createSeyalMcpRouter({ inProcessApp: app });
+  app.use(mcpRouter);
+}
 
 // Serve frontend dist if available
 const clientDist = path.resolve(__dirname, '../../client/dist');

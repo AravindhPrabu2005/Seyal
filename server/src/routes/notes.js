@@ -684,6 +684,14 @@ router.patch('/:id/pin', async (req, res) => {
       return res.status(404).json({ success: false, message: 'Note not found' });
     }
 
+    const access = await getNoteAccess(note, req.userId, req.user?.email);
+    if (!access || !access.canEdit) {
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have permission to pin or unpin this note.',
+      });
+    }
+
     const updated = await noteStore.findByIdAndUpdate(
       req.params.id,
       { isPinned: !note.isPinned },

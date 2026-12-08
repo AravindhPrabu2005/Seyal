@@ -15,6 +15,11 @@ provider:
       allowedHeaders:
         - Content-Type
         - Authorization
+        - Mcp-Session-Id
+        - MCP-Protocol-Version
+      exposedHeaders:
+        - Mcp-Session-Id
+        - WWW-Authenticate
       allowedMethods:
         - GET
         - POST
@@ -27,6 +32,10 @@ provider:
     NODE_ENV: production
     MONGODB_URI: ${env:MONGODB_URI}
     JWT_SECRET: ${env:JWT_SECRET}
+    MCP_OAUTH_SECRET: ${env:MCP_OAUTH_SECRET}
+    MCP_PUBLIC_URL: ${env:MCP_PUBLIC_URL, ''}
+    SEYAL_API_BASE_URL: ${env:SEYAL_API_BASE_URL, ''}
+    MCP_MOUNT_IN_APP: ${env:MCP_MOUNT_IN_APP, 'true'}
     CLOUDINARY_CLOUD_NAME: ${env:CLOUDINARY_CLOUD_NAME, ''}
     CLOUDINARY_API_KEY: ${env:CLOUDINARY_API_KEY, ''}
     CLOUDINARY_API_SECRET: ${env:CLOUDINARY_API_SECRET, ''}
@@ -36,3 +45,8 @@ functions:
     handler: lambda.lambdaHandler
     events:
       - httpApi: '*'
+  # Optional standalone MCP Lambda (set MCP_MOUNT_IN_APP=false on api and configure SEYAL_API_BASE_URL):
+  # mcp:
+  #   handler: src/mcp/index.handler
+  #   events:
+  #     - httpApi: '*'
